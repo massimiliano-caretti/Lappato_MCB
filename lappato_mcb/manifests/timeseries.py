@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/timeseries.py
+# ║ FUNCTION  Weakness manifest of the 'timeseries' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Time-series manifest — single-step forecasting on synthetic AR + seasonal data.
 
 LAPPATO_MCB's evidence-gated entries fire on residual diagnostics
@@ -6,7 +12,7 @@ fit signal), heteroscedasticity (variance increases with horizon or
 level), and held-out vs in-sample MAPE gap.
 
 Diagnostic CSVs expected in ``checkpoints/`` (emitted by
-``examples/demo_timeseries.py``):
+``examples/demos/demo_timeseries.py``):
 
   - timeseries_per_horizon.csv         per-horizon MAPE / RMSE on the test split
   - timeseries_residual_acf.csv        residual autocorrelation at lags 1..K
@@ -21,10 +27,12 @@ from pathlib import Path
 RUN_TAG = "timeseries"
 
 
-# ─── Activation thresholds (auditable & overridable) ───────────────────
+# ******************************************************************************
+# ** ACTIVATION THRESHOLDS (AUDITABLE & OVERRIDABLE)
+# ******************************************************************************
 # Same auditable-policy contract as the WDBC/NLP manifests. Defaults
 # are calibrated to the synthetic AR + seasonal demo bundled in
-# ``examples/demo_timeseries.py``; rebind via :func:`override_thresholds`
+# ``examples/demos/demo_timeseries.py``; rebind via :func:`override_thresholds`
 # for series with very different sample sizes.
 DEFAULT_THRESHOLDS: dict[str, float] = {
     # Maximum absolute residual ACF over lags 1..5. The 0.20 threshold
@@ -56,7 +64,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── Evidence checkers ────────────────────────────────────────────────
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ******************************************************************************
 def _residual_acf_significant(csv_path: Path) -> bool:
     """Active when |ACF(lag k)| exceeds the configured warning threshold
     at any lag k ≤ 5 (default 0.20 — see ``THRESHOLDS``).
@@ -163,7 +173,9 @@ def _horizon_severity(csv_path: Path) -> str:
     return "low"
 
 
-# ─── Manifest ─────────────────────────────────────────────────────────
+# ******************************************************************************
+# ** MANIFEST
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "residual_autocorrelation",

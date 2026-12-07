@@ -1,3 +1,8 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/rerankers/trigram.py
+# ║ FUNCTION  Standard-library reranker baseline: character-trigram Jaccard
+# ║           similarity between the query and each paper's title + abstract.
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Stdlib-only trigram-Jaccard reranker.
 
 This is the baseline reranker we use to **decide whether shipping a
@@ -18,9 +23,12 @@ layer extends to the reranking layer.
 """
 from __future__ import annotations
 
-from ..fingerprint import jaccard, normalise_title, trigrams
+from ..retrieval.fingerprint import jaccard, normalise_title, trigrams
 
 
+# ******************************************************************************
+# ** RERANKER
+# ******************************************************************************
 class TrigramJaccardReranker:
     """Reranker scoring papers by char-trigram Jaccard vs the query.
 
@@ -29,7 +37,7 @@ class TrigramJaccardReranker:
     in ``[0.0, 1.0]``.
 
     Determinism: identical to the existing
-    :func:`lappato_mcb.fingerprint.jaccard` used by the cross-source
+    :func:`lappato_mcb.retrieval.fingerprint.jaccard` used by the cross-source
     dedup layer.
 
     Limitations (stated honestly so the user can decide whether

@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/mathematics.py
+# ║ FUNCTION  Weakness manifest of the 'mathematics' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Mathematics manifest — numerical analysis, optimization, symbolic computation.
 
 For pipelines whose computational core is numerical (linear systems,
@@ -18,6 +24,10 @@ from pathlib import Path
 
 from ._common import f, max_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "mathematics"
 
 DEFAULT_THRESHOLDS = {
@@ -35,7 +45,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── detector 1 — numerical instability (ill-conditioning) ─────────────
+# ******************************************************************************
+# ** DETECTOR 1 — NUMERICAL INSTABILITY (ILL-CONDITIONING)
+# ******************************************************************************
 def _numerical_instability(path: Path) -> bool:
     return max_value(path, "condition_number", "kappa", "cond") > THRESHOLDS["condition_number_warning"]
 
@@ -44,7 +56,9 @@ def _conditioning_summary(path: Path) -> dict:
     return summary(path, "max_condition_number", max_value(path, "condition_number", "kappa", "cond"))
 
 
-# ─── detector 2 — convergence failure / plateau ────────────────────────
+# ******************************************************************************
+# ** DETECTOR 2 — CONVERGENCE FAILURE / PLATEAU
+# ******************************************************************************
 def _convergence_values(path: Path) -> list[float]:
     return values(path, "loss", "residual", "objective", "error")
 
@@ -74,7 +88,9 @@ def _convergence_summary(path: Path) -> dict:
     }
 
 
-# ─── detector 3 — discretization error too large ───────────────────────
+# ******************************************************************************
+# ** DETECTOR 3 — DISCRETIZATION ERROR TOO LARGE
+# ******************************************************************************
 def _discretization_error(path: Path) -> bool:
     return max_value(path, "error", "global_error", "step_error") > THRESHOLDS["discretization_error_warning"]
 
@@ -83,7 +99,9 @@ def _discretization_summary(path: Path) -> dict:
     return summary(path, "max_error", max_value(path, "error", "global_error", "step_error"))
 
 
-# ─── detector 4 — benchmark orders-of-magnitude mismatch ───────────────
+# ******************************************************************************
+# ** DETECTOR 4 — BENCHMARK ORDERS-OF-MAGNITUDE MISMATCH
+# ******************************************************************************
 def _benchmark_log_gaps(path: Path) -> list[float]:
     out: list[float] = []
     for row in rows(path):
@@ -108,7 +126,9 @@ def _benchmark_summary(path: Path) -> dict:
     return {"rows": len(gaps), "max_log10_gap": round(max(gaps), 4) if gaps else 0.0}
 
 
-# ─── detector 5 — proof assumption unverified ──────────────────────────
+# ******************************************************************************
+# ** DETECTOR 5 — PROOF ASSUMPTION UNVERIFIED
+# ******************************************************************************
 def _assumption_unverified_share(path: Path) -> float:
     items = rows(path)
     if not items:
@@ -138,6 +158,10 @@ def _assumption_summary(path: Path) -> dict:
     return summary(path, "unverified_share", _assumption_unverified_share(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "numerical_instability",

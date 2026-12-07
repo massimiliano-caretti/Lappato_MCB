@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/quantum_computing.py
+# ║ FUNCTION  Weakness manifest of the 'quantum_computing' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Quantum-computing manifest — circuits, noise, error mitigation.
 
 For pipelines on quantum-circuit simulation, NISQ benchmarks, variational
@@ -16,6 +22,10 @@ from pathlib import Path
 
 from ._common import f, max_value, min_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "quantum_computing"
 
 DEFAULT_THRESHOLDS = {
@@ -32,6 +42,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _fidelity_low(path: Path) -> bool:
     vals = values(path, "fidelity", "process_fidelity", "average_fidelity")
     return bool(vals) and min(vals) < THRESHOLDS["circuit_fidelity_warning"]
@@ -88,6 +102,10 @@ def _compilation_summary(path: Path) -> dict:
     return summary(path, "max_non_native_share", _non_native_gate_share(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "fidelity_low",

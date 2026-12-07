@@ -1,39 +1,83 @@
-"""Read-only MCP resources: manifests and evidence schemas as JSON documents.
-
-Same content as the ``describe_manifest`` tool, addressable by URI so
-clients can attach a manifest or schema to a conversation as context.
-"""
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/mcp_server/resources.py
+# ║ FUNCTION  Read-only MCP resources: manifests, evidence schemas, thresholds
+# ║           and templates per domain, plus the configuration, the source list
+# ║           and the operation catalogue, all as JSON documents.
+# ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
+import json
+from typing import Any
+
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ResourceError, ToolError
+from mcp.server.mcpserver.exceptions import ResourceError
 
+from ..foundation.errors import describe_error
+from ..operations import OperationContext, invoke
 from ..validation import load_schema
-from .models import ManifestDescription
-from .tools.manifests import describe_manifest
 
+# ******************************************************************************
+# ** RESOURCE TABLE
+# ** URI -> operation that produces its JSON body.
+# ******************************************************************************
 _JSON = "application/json"
 
+# URI template -> (operation, description); {domain} is passed through.
+DOMAIN_RESOURCES = {
+    "lappato://manifests/{domain}": ("describe_manifest", "Weaknesses a manifest detects, with evidence files and guidance."),
+    "lappato://thresholds/{domain}": ("get_thresholds", "Detector thresholds of a domain, defaults and overrides."),
+    "lappato://templates/{domain}": ("evidence_templates", "Python code that writes each evidence CSV of a domain."),
+}
+STATIC_RESOURCES = {
+    "lappato://configuration": ("get_configuration", "Effective configuration of the server (API keys masked)."),
+    "lappato://sources": ("list_sources", "Configured literature sources, lanes and rate limits."),
+    "lappato://operations": ("list_operations", "Every operation with its arguments and side effects."),
+    "lappato://manifests": ("list_manifests", "Registered domain manifests."),
+}
 
-def register(server: MCPServer) -> None:
-    @server.resource(
-        "lappato://manifests/{domain}",
-        mime_type=_JSON,
-        description="Weaknesses a manifest detects, with their evidence files and guidance.",
-    )
-    def manifest_resource(domain: str) -> ManifestDescription:
-        try:
-            return describe_manifest(domain)
-        except ToolError as exc:
-            raise ResourceError(str(exc)) from exc
 
-    @server.resource(
-        "lappato://schemas/{domain}",
-        mime_type=_JSON,
-        description="JSON Schema of the evidence CSVs a manifest's detectors read.",
-    )
-    def schema_resource(domain: str) -> dict:
+# ******************************************************************************
+# ** REGISTRATION AND READERS
+# ******************************************************************************
+def register_resources(server: MCPServer, ctx: OperationContext) -> list[str]:
+    """Register every resource; returns their URIs."""
+    for uri, (op_name, description) in DOMAIN_RESOURCES.items():
+        server.resource(uri, mime_type=_JSON, description=description)(_domain_reader(op_name, ctx))
+    for uri, (op_name, description) in STATIC_RESOURCES.items():
+        server.resource(uri, mime_type=_JSON, description=description)(_static_reader(op_name, ctx))
+
+    @server.resource("lappato://schemas/{domain}", mime_type=_JSON,
+                     description="JSON Schema of the evidence CSVs a manifest's detectors read.")
+    def schema_resource(domain: str) -> str:
         try:
-            return load_schema(domain)
-        except FileNotFoundError as exc:
-            raise ResourceError(f"no evidence schema for domain {domain!r}") from exc
+            return json.dumps(load_schema(domain), ensure_ascii=False)
+        except Exception as exc:
+            raise ResourceError(json.dumps({"error": describe_error(exc).to_dict()})) from exc
+
+    return [*DOMAIN_RESOURCES, *STATIC_RESOURCES, "lappato://schemas/{domain}"]
+
+
+def _domain_reader(op_name: str, ctx: OperationContext) -> Any:
+    async def read(domain: str) -> str:
+        return await _read(op_name, ctx, {"domain": domain})
+
+    read.__name__ = f"{op_name}_resource"
+    return read
+
+
+def _static_reader(op_name: str, ctx: OperationContext) -> Any:
+    async def read() -> str:
+        return await _read(op_name, ctx, {})
+
+    read.__name__ = f"{op_name}_resource"
+    return read
+
+
+async def _read(op_name: str, ctx: OperationContext, arguments: dict) -> str:
+    try:
+        return json.dumps(await invoke(op_name, ctx, arguments), ensure_ascii=False, default=str)
+    except Exception as exc:
+        raise ResourceError(json.dumps({"error": describe_error(exc).to_dict()})) from exc
+
+
+__all__ = ["DOMAIN_RESOURCES", "STATIC_RESOURCES", "register_resources"]

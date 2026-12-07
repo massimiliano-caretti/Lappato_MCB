@@ -37,6 +37,8 @@ abstract: >-
   OpenAlex, Crossref and JOSS. It ships 35 domain manifests with 193
   detectors (155 evidence-gated, 38 structural), offline replay from a
   local corpus, a pluggable reranker interface with a standard-library
-  baseline, and an optional Model Context Protocol server.
-version: "1.7.0"
-date-released: "2026-10-22"
+  baseline, a command line and an optional Model Context Protocol server
+  generated from one catalogue of 17 operations, and an optional local web
+  interface distributed as a separate package.
+version: "2.0.0"
+date-released: "2026-12-07"

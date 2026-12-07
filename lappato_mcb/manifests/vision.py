@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/vision.py
+# ║ FUNCTION  Weakness manifest of the 'vision' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Computer-vision classification/detection manifest."""
 from __future__ import annotations
 
@@ -6,6 +12,10 @@ from pathlib import Path
 
 from ._common import max_value, min_value, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "vision"
 
 DEFAULT_THRESHOLDS = {
@@ -20,6 +30,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _low_class_score(path: Path) -> bool:
     vals = values(path, "f1", "ap", "map", "dice")
     return bool(vals and min(vals) < THRESHOLDS["min_class_score_warning"])
@@ -45,6 +59,10 @@ def _augmentation_summary(path: Path) -> dict:
     return summary(path, "max_aug_gap", max_value(path, "aug_gap", "clean_aug_gap"))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST = [
     {
         "id": "low_per_class_performance",

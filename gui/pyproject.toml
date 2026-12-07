@@ -1,0 +1,41 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    gui/pyproject.toml
+# ║ FUNCTION  Packaging of the optional web GUI (lappato_mcb_gui), installed
+# ║           separately from the library; the library never imports it.
+# ╚═════════════════════════════════════════════════════════════════════════════
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lappato_mcb_gui"
+dynamic = ["version"]
+description = "Optional local web interface for the LAPPATO_MCB library."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Massimiliano Caretti" }]
+dependencies = [
+  "lappato_mcb>=2.0",
+  "starlette>=0.40",
+  "uvicorn>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+
+[project.scripts]
+lappato-mcb-gui = "lappato_mcb_gui.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "lappato_mcb_gui.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["lappato_mcb_gui*"]
+
+[tool.setuptools.package-data]
+lappato_mcb_gui = ["defaults.toml", "static/*.html", "static/css/*.css", "static/js/*.js", "static/js/views/*.js", "static/*.svg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

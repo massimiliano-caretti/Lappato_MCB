@@ -1,0 +1,32 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    gui/lappato_mcb_gui/defaults.toml
+# ║ FUNCTION  Default settings of the web GUI. Override with ./lappato_mcb_gui.toml,
+# ║           $LAPPATO_MCB_GUI_CONFIG, LAPPATO_MCB_GUI__SECTION__KEY variables
+# ║           or the command-line flags. Library settings stay in the library.
+# ╚═════════════════════════════════════════════════════════════════════════════
+
+# ******************************************************************************
+# ** SERVER — where the GUI listens. Keep it on the loopback interface: the GUI
+# ** has no authentication and can run audits that write files.
+# ******************************************************************************
+[server]
+host = "127.0.0.1"
+port = 8765
+open_browser = true
+allowed_hosts = ["127.0.0.1", "localhost", "[::1]"]
+max_body_bytes = 2000000
+
+# ******************************************************************************
+# ** SANDBOX — the folder every project path must stay inside, and whether
+# ** literature searches go online when a form leaves the choice open.
+# ******************************************************************************
+[sandbox]
+root = ""          # empty = current directory
+online = false
+
+# ******************************************************************************
+# ** ACTIVITY — in-memory feed of operation spans shown on the Activity page.
+# ******************************************************************************
+[activity]
+capacity = 1000
+level = "INFO"

@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/robotics.py
+# ║ FUNCTION  Weakness manifest of the 'robotics' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Robotics manifest — control, locomotion, manipulation, sim2real.
 
 For pipelines on robot learning, model-based / model-free control,
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, mean, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "robotics"
 
 DEFAULT_THRESHOLDS = {
@@ -33,6 +43,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _sim2real_gap(path: Path) -> float:
     gaps: list[float] = []
     for row in rows(path):
@@ -108,6 +122,10 @@ def _seeds_summary(path: Path) -> dict:
     }
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "sim2real_gap_high",

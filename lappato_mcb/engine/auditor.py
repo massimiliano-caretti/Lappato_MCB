@@ -1,0 +1,516 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/engine/auditor.py
+# ║ FUNCTION  The audit cycle orchestrator (class LAPPATO_MCB): detection ->
+# ║           query rendering -> concurrent, rate-limited retrieval ->
+# ║           deduplication and scoring -> optional reranking -> cards, log
+# ║           and metrics. Runs once (sync or async) or as a daemon thread.
+# ╚═════════════════════════════════════════════════════════════════════════════
+from __future__ import annotations
+
+import asyncio
+import threading
+import traceback
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import aclosing
+from dataclasses import dataclass, field, fields
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from ..detection import Detection, detect
+from ..foundation.concurrency import offload, run_sync
+from ..foundation.errors import InvalidArgumentError
+from ..foundation.settings import Settings, get_settings
+from ..foundation.structured_logging import get_logger
+from ..foundation.tracing import span
+from ..retrieval.corpus import CorpusCache, CorpusGateway
+from ..retrieval.reranking import Reranker, apply_reranker, audit_metadata
+from ..retrieval.scoring import ScoreWeights, score_hit
+from ..sources import FetchOutcome, FetchRequest, Gateway, OnlineGateway, fetch_in_order
+from . import cards as render
+from .artefacts import ArtefactWriter, RunArtefacts, iter_jsonl
+from .harvest import HarvestState, paper_key
+from .metrics import CycleMetrics, MetaLogWriter
+from .queries import load_context, render_query
+
+_LOG = get_logger("engine")
+
+# ******************************************************************************
+# ** CYCLE RESULT
+# ******************************************************************************
+
+
+@dataclass(frozen=True)
+class CycleReport:
+    """What one cycle produced.
+
+    Attributes:
+        cycle: Cycle number within this instance.
+        run_tag: Run tag.
+        offline: Whether the corpus replaced the network.
+        detections: Outcome of every detector, in manifest order.
+        cards: One card per active weakness.
+        metrics: The meta-log row of the cycle.
+        stopped: True when ``stop()`` interrupted the retrieval.
+    """
+
+    cycle: int
+    run_tag: str
+    offline: bool
+    detections: list[Detection]
+    cards: list[dict[str, Any]]
+    metrics: dict[str, Any]
+    stopped: bool = False
+
+    @property
+    def active_weaknesses(self) -> list[str]:
+        """Ids of the weaknesses that fired."""
+        return [d.weakness for d in self.detections if d.active]
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-serialisable view."""
+        return {
+            "cycle": self.cycle, "run_tag": self.run_tag, "offline": self.offline,
+            "stopped": self.stopped, "active_weaknesses": self.active_weaknesses,
+            "detections": [d.to_dict() for d in self.detections],
+            "cards": self.cards, "metrics": self.metrics,
+        }
+
+
+@dataclass
+class _WeaknessPlan:
+    """Per-weakness working state inside one cycle."""
+
+    weakness: dict
+    detection: Detection
+    queries: list[str]
+    requests: list[FetchRequest]
+    raw_hits: dict[str, int]
+    papers: list[tuple[str, dict]] = field(default_factory=list)
+    rows: list[dict] = field(default_factory=list)
+    answered: int = 0
+
+
+# ******************************************************************************
+# ** AUDITOR
+# ******************************************************************************
+
+
+class LAPPATO_MCB:
+    """Audit an ML pipeline's evidence files and retrieve targeted literature.
+
+    Every keyword argument left as None takes its value from the
+    configuration (``foundation/defaults.toml`` and user overrides).
+
+    Args:
+        project_root: Folder containing ``checkpoints/`` (created if needed).
+        manifest: Weakness entries; defaults to ``engine.default_domain``.
+        run_tag: Prefix of the output files; required with a custom manifest.
+        poll_interval: Seconds between daemon cycles.
+        offline: Search the local corpus instead of the network.
+        corpus_path: Corpus file (default ``checkpoints/corpus.jsonl``).
+        fp_tau: Title-similarity threshold for deduplication.
+        score_weights: Weights of the local relevance score.
+        http_max_retries: Retries per failed request.
+        reranker: Optional object satisfying :class:`Reranker`.
+        reranker_weight: Blend weight of the reranker.
+        reranker_floor: Additive mode: reranker scores below are ignored.
+        blend_mode: ``"additive"`` or ``"rrf"``.
+        stages: Stage switches, e.g. ``{"search": False}`` (see ``[stages]``).
+        settings: Base settings instead of the process-wide ones.
+        gateway: Custom source backend (tests, alternative transports).
+
+    Raises:
+        InvalidArgumentError: A custom manifest without ``run_tag``.
+        ConfigurationError: An override is invalid (e.g. unknown blend mode).
+
+    Example:
+        >>> from lappato_mcb import LAPPATO_MCB, manifests
+        >>> manifest, tag = manifests.get("timeseries")
+        >>> report = LAPPATO_MCB(".", manifest=manifest, run_tag=tag, offline=True).run_once()
+        >>> report.active_weaknesses  # doctest: +SKIP
+    """
+
+    def __init__(
+        self,
+        project_root: str | Path,
+        manifest: Sequence[dict] | None = None,
+        run_tag: str | None = None,
+        poll_interval: float | None = None,
+        *,
+        offline: bool = False,
+        corpus_path: str | Path | None = None,
+        fp_tau: float | None = None,
+        score_weights: ScoreWeights | None = None,
+        http_max_retries: int | None = None,
+        reranker: Reranker | None = None,
+        reranker_weight: float | None = None,
+        reranker_floor: float | None = None,
+        blend_mode: str | None = None,
+        stages: Mapping[str, bool] | None = None,
+        settings: Settings | None = None,
+        gateway: Gateway | None = None,
+    ):
+        self._settings = _instance_settings(
+            settings or get_settings(),
+            poll_interval=poll_interval, fp_tau=fp_tau, score_weights=score_weights,
+            http_max_retries=http_max_retries, reranker_weight=reranker_weight,
+            reranker_floor=reranker_floor, blend_mode=blend_mode, stages=stages,
+        )
+        s = self._settings
+        self._manifest, self._run_tag = _resolve_manifest(manifest, run_tag, s)
+        self._root = Path(project_root)
+        self._artefacts = RunArtefacts.for_project(self._root, self._run_tag, s)
+        self._checkpoints = self._artefacts.checkpoints
+        self._offline = bool(offline)
+        self._cache = CorpusCache(Path(corpus_path) if corpus_path else self._checkpoints / s.paths.corpus_filename)
+        self._gateway = gateway
+        self._weights = ScoreWeights.from_settings(s)
+        self._reranker = reranker
+        self._reranker_audit = audit_metadata(reranker) if reranker is not None else {}
+
+        self._writer = ArtefactWriter(self._artefacts)
+        self._meta = MetaLogWriter(self._artefacts.meta_log, tuple(s.sources))
+        self._state = HarvestState(s.dedup.jaccard_tau)
+        self._prior_keys = self._state.seed(iter_jsonl(self._artefacts.papers_jsonl))
+
+        self._cycle_n = 0
+        self._cycle_lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    # **************************************************************************
+    # ** PUBLIC SURFACE
+    # **************************************************************************
+
+    @property
+    def artefacts(self) -> RunArtefacts:
+        """Paths of the files this instance writes."""
+        return self._artefacts
+
+    @property
+    def settings(self) -> Settings:
+        """Effective settings of this instance (base + constructor overrides)."""
+        return self._settings
+
+    @property
+    def run_tag(self) -> str:
+        """Prefix of the output files."""
+        return self._run_tag
+
+    def run_once(self) -> CycleReport:
+        """Run one complete cycle on the current evidence and wait for it.
+
+        Returns:
+            The cycle report (also written to the files in ``artefacts``).
+        """
+        return run_sync(self.arun_once)
+
+    async def arun_once(self) -> CycleReport:
+        """Async :meth:`run_once`; network requests to different hosts overlap."""
+        with self._cycle_lock:
+            self._cycle_n += 1
+            cycle = self._cycle_n
+        if cycle == 1 and self._settings.stages.write_log:
+            await offload(self._writer.append_log, self._banner())
+        return await self._run_cycle(cycle)
+
+    def start(self) -> None:
+        """Start the daemon thread (no-op when already running)."""
+        if self.is_running():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._daemon, name=f"lappato_mcb-{self._run_tag}", daemon=True)
+        self._thread.start()
+
+    def stop(self, *, timeout: float | None = None) -> None:
+        """Stop the daemon; a cycle in progress stops before its next request.
+
+        Args:
+            timeout: Seconds to wait for the thread (default ``engine.stop_timeout_s``).
+        """
+        self._stop.set()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=self._settings.engine.stop_timeout_s if timeout is None else timeout)
+        self._thread = None
+
+    def is_running(self) -> bool:
+        """True while the daemon thread is alive."""
+        return self._thread is not None and self._thread.is_alive()
+
+    # **************************************************************************
+    # ** DAEMON LOOP
+    # ** One event loop per cycle; a failing cycle is logged and the loop goes on.
+    # **************************************************************************
+
+    def _daemon(self) -> None:
+        stages = self._settings.stages
+        try:
+            if stages.write_log:
+                self._writer.append_log(self._banner())
+            while not self._stop.is_set():
+                with self._cycle_lock:
+                    self._cycle_n += 1
+                    cycle = self._cycle_n
+                try:
+                    asyncio.run(self._run_cycle(cycle))
+                except Exception:
+                    _LOG.exception("cycle failed", extra={"event": "cycle_error", "run_tag": self._run_tag, "cycle": cycle})
+                    if stages.write_log:
+                        self._writer.append_log(render.note_markdown(
+                            "⚠️  Cycle crashed", f"```\n{traceback.format_exc()}\n```"))
+                self._stop.wait(self._settings.engine.poll_interval_s)
+            if stages.write_log:
+                self._writer.append_log(self._stop_banner())
+        except Exception:  # last line of defence: the host pipeline must not die
+            _LOG.exception("daemon failed", extra={"event": "daemon_error", "run_tag": self._run_tag})
+
+    # **************************************************************************
+    # ** ONE CYCLE
+    # **************************************************************************
+
+    async def _run_cycle(self, cycle: int) -> CycleReport:
+        s = self._settings
+        started = datetime.now()
+        metrics = CycleMetrics(cycle=cycle, ts_started_iso=started.isoformat(timespec="seconds"))
+        with span("engine.cycle", run_tag=self._run_tag, cycle=cycle, offline=self._offline) as trace:
+            context, problems = load_context(self._checkpoints, self._run_tag, s.paths)
+            for problem in problems:
+                self._note("⚠️  Context file failed to parse",
+                           f"```\n{problem}\n```\nQuery placeholders stay empty until the file is fixed.")
+            detections = await offload(detect, self._manifest, self._checkpoints, s)
+            plans = self._plan(detections, context)
+            metrics.n_active_weaknesses = len(plans)
+            metrics.n_queries_executed = sum(len(p.queries) for p in plans) if s.stages.search else 0
+
+            sections: list[str] = []
+            cards: list[dict] = []
+            stopped = False
+            async with aclosing(self._fetch_all(plans)) as answers:
+                for plan in plans:
+                    async for request, outcome in _take(answers, len(plan.requests)):
+                        self._absorb(plan, request, outcome, metrics, cycle)
+                    stopped = stopped or plan.answered < len(plan.requests)
+                    card, lines = await self._finalise(plan, cycle)
+                    cards.append(card)
+                    sections.extend(lines)
+
+            row = metrics.finalise()
+            await offload(self._persist_cycle, cycle, started, plans, sections, row)
+            trace.update(n_active=len(plans), n_papers=metrics.n_papers_kept, stopped=stopped)
+        return CycleReport(cycle, self._run_tag, self._offline, detections, cards, row, stopped)
+
+    def _plan(self, detections: list[Detection], context: dict) -> list[_WeaknessPlan]:
+        """Render queries and fetch requests of every active weakness."""
+        s = self._settings
+        plans = []
+        for weakness, detection in zip(self._manifest, detections):
+            if not detection.active:
+                continue
+            queries = [
+                render_query(q, context, run_tag=self._run_tag, weakness=weakness, severity=detection.severity)
+                for q in weakness.get("queries") or []
+            ]
+            sources = _sources_for(weakness, s)
+            requests = [
+                FetchRequest(src, q, s.sources[src].max_results)
+                for q in queries for src in sources
+            ] if s.stages.search else []
+            plans.append(_WeaknessPlan(weakness, detection, queries, requests,
+                                       raw_hits={src: 0 for src in s.enabled_sources()}))
+        return plans
+
+    async def _fetch_all(self, plans: list[_WeaknessPlan]) -> AsyncIterator[tuple[FetchRequest, FetchOutcome]]:
+        requests = [r for plan in plans for r in plan.requests]
+        if not requests:
+            return
+        async for item in fetch_in_order(
+            requests, self._backend(),
+            concurrent=self._settings.engine.concurrent_sources,
+            should_stop=self._stop.is_set,
+        ):
+            yield item
+
+    def _backend(self) -> Gateway:
+        if self._gateway is not None:
+            return self._gateway
+        if self._offline:
+            return CorpusGateway(self._cache, self._settings.corpus.search_k)
+        return OnlineGateway(self._settings)
+
+    def _absorb(self, plan: _WeaknessPlan, request: FetchRequest, outcome: FetchOutcome,
+                metrics: CycleMetrics, cycle: int) -> None:
+        """Count, deduplicate and score the hits of one answered request."""
+        plan.answered += 1
+        plan.raw_hits[request.source] = plan.raw_hits.get(request.source, 0) + len(outcome.hits)
+        metrics.add_source_hits(request.source, len(outcome.hits))
+        if outcome.error:
+            metrics.add_source_error(request.source)
+        for hit in outcome.hits:
+            if not self._state.admit(request.source, hit, metrics):
+                continue
+            hit["lappato_score"] = score_hit(request.query, hit, self._weights, settings=self._settings)
+            hit["lappato_matched_query"] = request.query
+            metrics.n_papers_kept += 1
+            metrics.mark_first_paper()
+            plan.papers.append((request.source, hit))
+            plan.rows.append(self._paper_row(cycle, plan.weakness["id"], request, hit))
+
+    async def _finalise(self, plan: _WeaknessPlan, cycle: int) -> tuple[dict, list[str]]:
+        """Rerank, sort and turn one weakness into a card and a log section."""
+        s = self._settings
+        contributed = False
+        if self._reranker is not None and s.stages.rerank and plan.papers:
+            contributed = apply_reranker([p for _, p in plan.papers], self._reranker, s.reranker)
+        plan.papers.sort(key=lambda sp: float(sp[1].get("lappato_score", 0.0)), reverse=True)
+        weakness_id = plan.weakness["id"]
+        card = render.build_card(
+            weakness=plan.weakness, detection=plan.detection, cycle=cycle, run_tag=self._run_tag,
+            queries=plan.queries, raw_hits_by_source=plan.raw_hits, papers=plan.papers,
+            previous_card=self._writer.last_cards.get(weakness_id),
+            prior_keys=self._prior_keys.get(weakness_id, set()),
+            paper_keys={paper_key(p) for _, p in plan.papers},
+            top_n=s.engine.card_top_papers,
+            harvest_complete=plan.answered == len(plan.requests),
+            reranker=self._reranker_block(contributed),
+        )
+        await offload(self._store, plan.rows, card)
+        lines = render.weakness_markdown(
+            plan.weakness, plan.detection, plan.papers,
+            top_n=s.engine.log_top_papers, abstract_chars=s.engine.log_abstract_chars,
+            searched=s.stages.search,
+        )
+        return card, lines
+
+    # **************************************************************************
+    # ** OUTPUT HELPERS
+    # **************************************************************************
+
+    def _paper_row(self, cycle: int, weakness_id: str, request: FetchRequest, hit: dict) -> dict:
+        return {
+            "ts": datetime.now().isoformat(timespec="seconds"),
+            "cycle": cycle,
+            "run_tag": self._run_tag,
+            "weakness": weakness_id,
+            "source": request.source,
+            "query": request.query,
+            **{k: hit.get(k, d) for k, d in (("id", ""), ("title", ""), ("abstract", ""),
+                                              ("year", ""), ("url", ""), ("venue", ""),
+                                              ("cited_by_count", 0))},
+        }
+
+    def _store(self, rows: list[dict], card: dict) -> None:
+        """Write one weakness's papers, corpus rows and card (worker thread)."""
+        stages = self._settings.stages
+        if stages.write_papers:
+            self._writer.append_papers(rows)
+        if stages.record_corpus and not self._offline:
+            self._cache.record_many(rows)
+        self._writer.record_card(card, persist=stages.write_cards)
+
+    def _persist_cycle(self, cycle: int, started: datetime, plans: list[_WeaknessPlan],
+                       sections: list[str], row: dict) -> None:
+        stages = self._settings.stages
+        if stages.write_log:
+            evidence = sorted({w["evidence"] for w in self._manifest if w.get("evidence")})
+            visible = [(name, (self._checkpoints / name).exists()) for name in evidence]
+            active = [p.detection.weakness for p in plans]
+            self._writer.append_log(render.cycle_markdown(cycle, started, visible, sections, active))
+        if stages.write_meta_log:
+            self._meta.append(row)
+
+    def _reranker_block(self, contributed: bool) -> dict[str, Any] | None:
+        if self._reranker is None:
+            return None
+        r = self._settings.reranker
+        return {
+            "configured": True,
+            "contributed": bool(contributed),
+            "blend_mode": r.blend_mode,
+            "weight": r.weight,
+            "floor": r.floor if r.blend_mode == "additive" else None,
+            **self._reranker_audit,
+        }
+
+    def _note(self, heading: str, body: str) -> None:
+        _LOG.warning(heading, extra={"event": "note", "run_tag": self._run_tag, "detail": body})
+        if self._settings.stages.write_log:
+            self._writer.append_log(render.note_markdown(heading, body))
+
+    def _banner(self) -> str:
+        s = self._settings
+        mode = "OFFLINE (replay-from-corpus)" if self._offline else f"ONLINE ({' + '.join(s.enabled_sources())})"
+        return render.start_banner(self._run_tag, s.engine.poll_interval_s, len(self._manifest), mode)
+
+    def _stop_banner(self) -> str:
+        stats = self._state.titles.stats
+        per_source = "  ·  ".join(
+            f"unique {src} ids: {len(self._state.seen_ids.get(src, set()))}"
+            for src in self._settings.enabled_sources()
+        )
+        return (
+            f"\n---\n_LAPPATO_MCB stopped {datetime.now():%Y-%m-%d %H:%M:%S}_  ·  "
+            f"cycles run: {self._cycle_n}  ·  {per_source}  ·  "
+            f"trigram dedup: {stats['duplicates_blocked']} blocked / {stats['unique_kept']} kept "
+            f"(rate {stats['dedup_rate'] * 100:.1f}%, τ={stats['tau']:.2f})\n"
+        )
+
+
+# ******************************************************************************
+# ** CONSTRUCTION HELPERS
+# ******************************************************************************
+
+
+def _instance_settings(base: Settings, **kw: Any) -> Settings:
+    """Fold constructor keyword arguments into a settings copy."""
+    overrides: dict[str, Any] = {}
+
+    def put(section: str, key: str, value: Any) -> None:
+        if value is not None:
+            overrides.setdefault(section, {})[key] = value
+
+    put("engine", "poll_interval_s", None if kw["poll_interval"] is None else float(kw["poll_interval"]))
+    put("dedup", "jaccard_tau", None if kw["fp_tau"] is None else float(kw["fp_tau"]))
+    put("http", "max_retries", None if kw["http_max_retries"] is None else max(0, int(kw["http_max_retries"])))
+    put("reranker", "weight", None if kw["reranker_weight"] is None else float(kw["reranker_weight"]))
+    put("reranker", "floor", None if kw["reranker_floor"] is None else float(kw["reranker_floor"]))
+    put("reranker", "blend_mode", kw["blend_mode"])
+    if kw["score_weights"] is not None:
+        overrides["scoring"] = {f.name: getattr(kw["score_weights"], f.name) for f in fields(ScoreWeights)}
+    if kw["stages"]:
+        overrides["stages"] = dict(kw["stages"])
+    return base.with_overrides(overrides) if overrides else base
+
+
+def _resolve_manifest(manifest: Sequence[dict] | None, run_tag: str | None,
+                      settings: Settings) -> tuple[list[dict], str]:
+    if manifest is None:
+        from ..manifests import get as get_manifest
+
+        default_manifest, default_tag = get_manifest(settings.engine.default_domain)
+        return list(default_manifest), run_tag or default_tag
+    if not run_tag:
+        raise InvalidArgumentError(
+            "run_tag is required with a custom manifest",
+            hint="Use manifests.get(domain), which returns (manifest, run_tag).",
+        )
+    return list(manifest), run_tag
+
+
+def _sources_for(weakness: dict, settings: Settings) -> list[str]:
+    """Sources a weakness asks for (enabled ones only), in configuration order."""
+    requested = set(weakness.get("sources") or settings.general_sources())
+    return [name for name in settings.enabled_sources() if name in requested]
+
+
+async def _take(stream: AsyncIterator, n: int) -> AsyncIterator:
+    """Yield at most ``n`` items of ``stream`` (fewer if it ends early)."""
+    for _ in range(n):
+        try:
+            yield await anext(stream)
+        except StopAsyncIteration:
+            return
+
+
+__all__ = ["CycleReport", "LAPPATO_MCB"]

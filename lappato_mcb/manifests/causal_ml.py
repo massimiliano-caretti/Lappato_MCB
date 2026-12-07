@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/causal_ml.py
+# ║ FUNCTION  Weakness manifest of the 'causal_ml' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Causal-ML manifest."""
 from __future__ import annotations
 
@@ -6,6 +12,10 @@ from pathlib import Path
 
 from ._common import max_value, min_value, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "causal_ml"
 
 DEFAULT_THRESHOLDS = {
@@ -20,6 +30,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _imbalance_high(path: Path) -> bool:
     return max_value(path, "smd", "standardized_mean_difference") > THRESHOLDS["standardized_mean_difference_warning"]
 
@@ -45,6 +59,10 @@ def _placebo_summary(path: Path) -> dict:
     return summary(path, "max_abs_placebo_effect", max_value(path, "abs_effect", "absolute_effect"))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST = [
     {
         "id": "covariate_imbalance",

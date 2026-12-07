@@ -1,0 +1,36 @@
+# Examples
+
+Scripts that use the installed library (`pip install -e .` from the repository
+root). None of them is imported by `lappato_mcb`; deleting this folder changes
+nothing in the library.
+
+The demos and the baseline comparison treat the repository root as the host
+project, so their files go to `<repo>/checkpoints/`.
+
+## demos/ — host pipelines with LAPPATO_MCB running alongside
+
+| Script | Extra dependencies | What it writes |
+|---|---|---|
+| `demos/demo_wdbc.py` | scikit-learn, lightgbm | `wdbc_per_fold.csv`, `wdbc_calibration.csv`, `wdbc_feature_importance.csv` |
+| `demos/demo_nlp.py` | scikit-learn (downloads 20 Newsgroups once) | `nlp_per_class.csv`, `nlp_confusion_top.csv`, `nlp_token_importance.csv` |
+| `demos/demo_timeseries.py` | numpy | `timeseries_per_horizon.csv`, `timeseries_residual_acf.csv`, `timeseries_residual_var.csv` |
+
+Each demo starts the background auditor before training and stops it at the
+end. The demos construct `LAPPATO_MCB` without `offline=True`, so they query
+the enabled online literature sources (arXiv, OpenAlex, Crossref, JOSS by
+default).
+
+## benchmarks/ — measurements reported in the documentation
+
+| Script | Network | Measures |
+|---|---|---|
+| `benchmarks/scoring/validate_score.py` | no | Spearman correlation of the relevance score with the bundled human ratings; exits 1 below `--min-spearman` (CI uses 0.70). |
+| `benchmarks/recall/measure_recall_synthetic.py` | no | Recall floor of the topic-matching logic on a synthetic harvest (one paper per gold topic). |
+| `benchmarks/recall/measure_recall.py` | no (reads a past harvest) | Recall of a real harvest against `docs/gold_sets/<domain>_gold.json`. |
+| `benchmarks/reranking/benchmark_reranker_stdlib.py` | no | Recall@5/10 with and without the trigram reranker on seeded synthetic fixtures. |
+| `benchmarks/baseline/compare_targeted_vs_naive.py` | optional (`--use-corpus` = offline) | Overlap between the papers found by weakness-targeted queries and by one generic query. |
+| `benchmarks/performance/measure_overheads.py` | no | Wall time of the per-host lane scheduler against a single lane (simulated latency), cost of a tracing span, offline corpus search on a synthetic corpus. |
+
+The synthetic benchmarks measure the matching and ranking code on fixtures built
+from the gold sets themselves. They are regression checks, not estimates of
+recall on real literature.

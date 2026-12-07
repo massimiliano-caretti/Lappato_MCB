@@ -1,3 +1,8 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/_common.py
+# ║ FUNCTION  CSV helpers shared by the compact domain manifests: row reading,
+# ║           column lookup with aliases, aggregates and summary dictionaries.
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Small CSV helpers shared by domain manifests.
 
 The helpers stay stdlib-only and intentionally conservative: malformed
@@ -11,6 +16,10 @@ from collections.abc import Iterable
 from pathlib import Path
 
 
+# ******************************************************************************
+# ** CSV ACCESS
+# ** Rows and numeric columns, looked up under several aliases.
+# ******************************************************************************
 def rows(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
@@ -42,6 +51,10 @@ def values(path: Path, *names: str) -> list[float]:
     return out
 
 
+# ******************************************************************************
+# ** AGGREGATES
+# ** Mean, extremes, spread, trend ratio and card summaries.
+# ******************************************************************************
 def mean(vals: Iterable[float]) -> float:
     vals = list(vals)
     return sum(vals) / len(vals) if vals else 0.0

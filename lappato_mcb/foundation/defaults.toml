@@ -1,0 +1,204 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/foundation/defaults.toml
+# ║ FUNCTION  Single source of every default value used by the library, the
+# ║           MCP server and the CLI. Nothing tunable is written in code.
+# ║
+# ║ Override any key, from highest to lowest precedence:
+# ║   1. environment variables  LAPPATO_MCB__<SECTION>__<KEY>=<toml value>
+# ║      e.g. LAPPATO_MCB__HTTP__TIMEOUT_S=30
+# ║           LAPPATO_MCB__SOURCES__ARXIV__ENABLED=false
+# ║   2. a user file            $LAPPATO_MCB_CONFIG, else ./lappato_mcb.toml
+# ║   3. this file
+# ║ A user file only needs the keys it changes. Unknown keys are rejected.
+# ╚═════════════════════════════════════════════════════════════════════════════
+
+# ******************************************************************************
+# ** PATHS — names of the files the library reads and writes under a project.
+# ******************************************************************************
+[paths]
+checkpoints_dirname = "checkpoints"        # <project>/checkpoints/ holds evidence and outputs
+corpus_filename = "corpus.jsonl"           # harvested papers, reused by offline replay
+context_filename = "lappato_context.json"  # optional query context (also <run_tag>_<name>)
+artefact_infix = "lappato_mcb"             # outputs are <run_tag>_<infix>_<suffix>
+
+# ******************************************************************************
+# ** ENGINE — the audit cycle.
+# ******************************************************************************
+[engine]
+default_domain = "wdbc"      # manifest used when LAPPATO_MCB() receives none
+poll_interval_s = 90.0       # seconds between two daemon cycles
+stop_timeout_s = 10.0        # how long stop() waits for the daemon thread
+concurrent_sources = true    # query different hosts in parallel (one request at a time per host)
+log_top_papers = 8           # papers listed per weakness in the Markdown log
+card_top_papers = 10         # papers stored per weakness card
+log_abstract_chars = 420     # abstract excerpt length in the Markdown log
+
+# ******************************************************************************
+# ** STAGES — each step of a cycle can be switched off on its own.
+# ** Detection (gate + severity + evidence summary) always runs.
+# ******************************************************************************
+[stages]
+search = true          # query literature sources for active weaknesses
+rerank = true          # apply the reranker passed to LAPPATO_MCB (no-op without one)
+write_log = true       # append the human-readable Markdown log
+write_cards = true     # append weakness cards (JSONL history + latest JSON)
+write_papers = true    # append every kept paper to the papers JSONL
+record_corpus = true   # append online hits to the offline corpus
+write_meta_log = true  # append one row of cycle metrics to the meta-log CSV
+
+# ******************************************************************************
+# ** SEVERITY — accepted grades, in increasing order.
+# ******************************************************************************
+[severity]
+levels = ["info", "low", "medium", "high", "critical"]
+fallback_evidence = "medium"   # grade of an evidence-gated weakness without a grader
+fallback_structural = "info"   # grade of a structural (always-on) weakness
+
+# ******************************************************************************
+# ** HTTP — transport shared by every literature source.
+# ******************************************************************************
+[http]
+timeout_s = 20.0
+max_retries = 2            # retries after the first attempt (exponential back-off)
+backoff_base_s = 1.0       # first back-off delay; doubles on every retry
+user_agent = "lappato_mcb/{version}"
+mailto = ""                # contact e-mail for polite pools; legacy alias $LAPPATO_MCB_MAILTO
+
+# ******************************************************************************
+# ** QUERY — keyword extraction shared by arXiv rewriting and scoring.
+# ******************************************************************************
+[query]
+min_token_length = 3
+stopwords = [
+  "the", "a", "an", "of", "for", "on", "in", "to", "with", "and", "or",
+  "by", "is", "are", "be", "this", "that", "from", "as", "at", "it",
+  "we", "our", "via", "using", "based",
+  "2023", "2024", "2025", "2026", "2027",
+]
+
+# ******************************************************************************
+# ** SOURCES — one table per literature source. `adapter` selects the code
+# ** that talks to the service; `lane` groups sources that share a host, and
+# ** requests within one lane are never concurrent. A new Crossref-backed
+# ** channel can be added here without code, by copying the JOSS table.
+# ******************************************************************************
+[sources.arXiv]
+adapter = "arxiv"
+enabled = true
+general = true             # queried when a weakness does not list its sources
+endpoint = "https://export.arxiv.org/api/query"
+lane = "export.arxiv.org"
+delay_s = 3.0              # arXiv API terms: at most one request every 3 s
+max_results = 5
+filter = ""                # arXiv has no date filter in this adapter
+venue = ""
+api_key = ""
+initial_keywords = 5       # AND-ed keywords on the first attempt
+min_keywords = 2           # widest query tried when earlier attempts return nothing
+
+[sources.OpenAlex]
+adapter = "openalex"
+enabled = true
+general = true
+endpoint = "https://api.openalex.org/works"
+lane = "api.openalex.org"
+delay_s = 0.25
+max_results = 5
+filter = "publication_year:>2023"
+venue = ""
+api_key = ""               # sent as the api_key query parameter when set
+initial_keywords = 0
+min_keywords = 0
+
+[sources.Crossref]
+adapter = "crossref"
+enabled = true
+general = true
+endpoint = "https://api.crossref.org/works"
+lane = "api.crossref.org"
+delay_s = 0.25
+max_results = 5
+filter = "from-pub-date:2024"
+venue = ""
+api_key = ""
+initial_keywords = 0
+min_keywords = 0
+
+[sources.JOSS]
+adapter = "crossref"
+enabled = true
+general = false            # opt-in per weakness: "sources": [..., "JOSS"]
+endpoint = "https://api.crossref.org/works"
+lane = "api.crossref.org"
+delay_s = 0.25
+max_results = 5
+filter = "issn:2475-9066,from-pub-date:2020"
+venue = "Journal of Open Source Software"
+api_key = ""
+initial_keywords = 0
+min_keywords = 0
+
+# ******************************************************************************
+# ** LITERATURE — ad-hoc search outside an audit.
+# ******************************************************************************
+[literature]
+max_results_per_source = 25
+
+# ******************************************************************************
+# ** SCORING — deterministic local relevance score of a hit for a query.
+# ** Validated by examples/benchmarks/scoring/validate_score.py.
+# ******************************************************************************
+[scoring]
+title_overlap = 4.0
+abstract_overlap = 1.5
+recency_per_year = 0.25
+recency_max_years = 4
+recency_base_year = 2022
+citation_log_weight = 0.15
+
+# ******************************************************************************
+# ** DEDUP — cross-source near-duplicate titles (character trigram Jaccard).
+# ******************************************************************************
+[dedup]
+jaccard_tau = 0.80
+
+# ******************************************************************************
+# ** RERANKER — how an optional reranker is blended into the lexical score.
+# ******************************************************************************
+[reranker]
+blend_mode = "additive"   # "additive" or "rrf" (reciprocal rank fusion)
+weight = 0.5
+floor = 0.30              # additive mode only: reranker scores below are ignored
+rrf_k = 60                # Cormack, Clarke & Buettcher (SIGIR 2009)
+
+# ******************************************************************************
+# ** CORPUS — offline replay from the local corpus.
+# ******************************************************************************
+[corpus]
+search_k = 5              # corpus hits considered per (query, source) in an audit
+
+# ******************************************************************************
+# ** LOGGING — structured diagnostics. The library emits through the standard
+# ** `logging` module and stays silent until an adapter or the caller enables it.
+# ******************************************************************************
+[logging]
+level = "WARNING"          # DEBUG | INFO | WARNING | ERROR
+format = "json"            # json | text
+destination = "stderr"     # stderr | file
+file = ""                  # used when destination = "file"
+
+# ******************************************************************************
+# ** MCP — defaults of the Model Context Protocol server (optional extra).
+# ******************************************************************************
+[mcp]
+root = ""                  # directory every project_root must stay in; "" = current directory
+online = false             # audits and searches use the local corpus unless the client asks otherwise
+transport = "stdio"
+
+# ******************************************************************************
+# ** THRESHOLDS — per-domain detector threshold overrides, applied when the
+# ** manifest is looked up. Example:
+# **   [thresholds.wdbc]
+# **   brier_warning = 0.12
+# ******************************************************************************
+[thresholds]

@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/physics.py
+# ║ FUNCTION  Weakness manifest of the 'physics' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Physics manifest — computational simulations (DFT, MD, MC, FEM, CFD).
 
 For pipelines that solve physical equations of motion, sample equilibrium
@@ -19,6 +25,10 @@ from pathlib import Path
 
 from ._common import f, max_value, mean, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "physics"
 
 DEFAULT_THRESHOLDS = {
@@ -35,7 +45,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── detector 1 — conservation-law violation ───────────────────────────
+# ******************************************************************************
+# ** DETECTOR 1 — CONSERVATION-LAW VIOLATION
+# ******************************************************************************
 def _conservation_drift(path: Path) -> float:
     vals = values(path, "energy", "momentum", "mass", "charge", "total_energy")
     if len(vals) < 2:
@@ -52,7 +64,9 @@ def _conservation_summary(path: Path) -> dict:
     return summary(path, "relative_drift", _conservation_drift(path))
 
 
-# ─── detector 2 — timestep / CFL violation ─────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 2 — TIMESTEP / CFL VIOLATION
+# ******************************************************************************
 def _timestep_or_cfl_violation(path: Path) -> bool:
     cfls = values(path, "cfl", "courant", "stability_number")
     if cfls and max(cfls) > THRESHOLDS["cfl_warning"]:
@@ -65,7 +79,9 @@ def _timestep_summary(path: Path) -> dict:
     return summary(path, "max_cfl", max_value(path, "cfl", "courant", "stability_number"))
 
 
-# ─── detector 3 — boundary-condition artifact ──────────────────────────
+# ******************************************************************************
+# ** DETECTOR 3 — BOUNDARY-CONDITION ARTIFACT
+# ******************************************************************************
 def _boundary_ratios(path: Path) -> list[float]:
     out: list[float] = []
     for row in rows(path):
@@ -87,7 +103,9 @@ def _boundary_summary(path: Path) -> dict:
     return {"rows": len(ratios), "max_boundary_anomaly": round(max(ratios), 4) if ratios else 0.0}
 
 
-# ─── detector 4 — equilibration insufficient ───────────────────────────
+# ******************************************************************************
+# ** DETECTOR 4 — EQUILIBRATION INSUFFICIENT
+# ******************************************************************************
 def _equilibration_gap(path: Path) -> float:
     vals = values(path, "observable", "energy", "magnetisation", "value")
     if len(vals) < 4:
@@ -107,7 +125,9 @@ def _equilibration_summary(path: Path) -> dict:
     return summary(path, "two_half_gap", _equilibration_gap(path))
 
 
-# ─── detector 5 — dimensional inconsistency ────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 5 — DIMENSIONAL INCONSISTENCY
+# ******************************************************************************
 def _dimensional_mismatch_share(path: Path) -> float:
     items = rows(path)
     if not items:
@@ -131,6 +151,10 @@ def _dimensional_summary(path: Path) -> dict:
     return summary(path, "mismatch_share", _dimensional_mismatch_share(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "conservation_law_violation",

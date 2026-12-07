@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/epidemiology.py
+# ║ FUNCTION  Weakness manifest of the 'epidemiology' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Epidemiology / public-health manifest.
 
 For pipelines on disease surveillance, infectious-disease modelling,
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "epidemiology"
 
 DEFAULT_THRESHOLDS = {
@@ -33,6 +43,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _case_definition_changes(path: Path) -> int:
     items = rows(path)
     if len(items) < 2:
@@ -119,6 +133,10 @@ def _intervention_overlap_summary(path: Path) -> dict:
     return summary(path, "n_overlapping_pairs", _intervention_overlap_count(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "case_definition_changed",

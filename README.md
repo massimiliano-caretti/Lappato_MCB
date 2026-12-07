@@ -4,29 +4,31 @@
 
 **Literature-Aware Pipeline Partner for Adaptive Transplant Optimization**
 
-A Python library that reads the diagnostic files a machine-learning pipeline
-already writes, flags methodological weaknesses when measured evidence crosses
-a documented threshold, and retrieves scientific literature targeted at each
-flagged weakness from arXiv, OpenAlex, Crossref and JOSS.
+A Python library and an MCP server. It reads the diagnostic files a
+machine-learning pipeline already writes. When measured evidence crosses a
+documented threshold, it flags a methodological weakness and retrieves
+scientific literature about that weakness from arXiv, OpenAlex, Crossref and
+JOSS. An optional web interface, shipped as a separate package, exposes the
+same functions in a browser.
 
 [![tests](https://github.com/massimiliano-caretti/Lappato_MCB/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/massimiliano-caretti/Lappato_MCB/actions/workflows/tests.yml)
-[![python](https://img.shields.io/badge/python-3.9%E2%80%933.13-blue.svg)](pyproject.toml)
+[![python](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue.svg)](pyproject.toml)
 [![dependencies](https://img.shields.io/badge/runtime%20dependencies-0-blue.svg)](pyproject.toml)
 [![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![release](https://img.shields.io/github/v/release/massimiliano-caretti/Lappato_MCB?display_name=tag&sort=semver)](https://github.com/massimiliano-caretti/Lappato_MCB/releases)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/overview-dark.svg">
-  <img alt="Three panels. 1, your pipeline writes evidence CSVs to checkpoints/. 2, LAPPATO_MCB compares them with documented thresholds (193 detectors in 35 manifests) and queries arXiv, OpenAlex, Crossref and JOSS. 3, it emits weakness cards, for example heteroscedastic_residuals with severity medium, variance ratio 1.848 above the 1.5 threshold, 31 papers kept." src="docs/figures/overview-light.svg" width="100%">
+  <img alt="Three panels. 1, your pipeline writes evidence CSVs to checkpoints/. 2, LAPPATO_MCB compares them with documented thresholds (193 detectors in 35 manifests) and queries arXiv, OpenAlex, Crossref and JOSS. 3, it emits weakness cards, for example heteroscedastic_residuals with severity medium." src="docs/figures/overview-light.svg" width="100%">
 </picture>
 
-<sub>Figure 1 — Every value in the figure comes from one complete cycle on the bundled
-time-series demo (2026-10-22). Figures are generated from the code and from frozen
-run data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures.py</code></a>.</sub>
+<sub>Figure 1. Every value in the figure comes from one complete cycle on the bundled
+time-series demo (2026-10-22). The figures are generated from the code and from frozen run
+data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures.py</code></a>.</sub>
 
 > [!IMPORTANT]
 > **Research software.** LAPPATO_MCB applies fixed, documented heuristics and returns
-> pointers to literature; it does not judge the quality of a model or of a paper.
+> pointers to literature. It does not judge the quality of a model or of a paper.
 > It is **not a medical device** and must not inform clinical, diagnostic or other
 > high-stakes decisions, even though some bundled examples use clinical datasets.
 > Read [Limitations](#11-limitations) and the full [Disclaimers](#13-disclaimers)
@@ -34,8 +36,8 @@ run data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_fig
 
 ## Contents
 
-1. [What it does — and what it does not](#1-what-it-does--and-what-it-does-not)
-2. [One library, two optional ways to drive it](#2-one-library-two-optional-ways-to-drive-it)
+1. [What it does, and what it does not](#1-what-it-does-and-what-it-does-not)
+2. [One catalogue, four entry points](#2-one-catalogue-four-entry-points)
 3. [Quick start](#3-quick-start)
 4. [What the output looks like (real runs)](#4-what-the-output-looks-like-real-runs)
 5. [How it works: anatomy and physiology](#5-how-it-works-anatomy-and-physiology)
@@ -52,26 +54,28 @@ run data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_fig
 
 ---
 
-## 1. What it does — and what it does not
+## 1. What it does, and what it does not
 
 | It does | It does not |
 | --- | --- |
-| Read CSV files your pipeline writes to `checkpoints/` (per-fold metrics, calibration, residuals, class counts …). | Instrument, wrap or modify your model or training loop. |
-| Evaluate **evidence-gated detectors**: each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on missing or unreadable evidence (detectors are fail-closed). |
+| Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
+| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on missing or unreadable evidence. Detectors are fail-closed. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
-| Send the manifest's queries to arXiv, OpenAlex, Crossref and (opt-in per detector) JOSS, then deduplicate across sources and score the hits. | Summarise, rank by meaning, or vouch for the papers it returns. |
-| Write a human-readable log, a machine-readable **weakness card** per active weakness, a paper list and per-cycle metrics. | Apply the suggested changes for you. |
-| Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the indices change). |
+| Send the manifest's queries to arXiv, OpenAlex, Crossref and JOSS (JOSS only for detectors that opt in), then deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
+| Write a human-readable log, a machine-readable **weakness card** per active weakness, a list of papers and per-cycle metrics. | Apply the suggested changes for you. |
+| Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change). |
 
-**Shipped coverage** (counted from the code, v1.7.0):
+**Shipped coverage** (counted from the code, v2.0.0):
 
 | | |
 | --- | --- |
 | Domain manifests | **35** |
-| Detectors | **193** — 155 evidence-gated, 38 structural (always on) |
-| Literature sources | arXiv, OpenAlex, Crossref, JOSS (via Crossref ISSN filter) |
-| Runtime dependencies of the library | **none** (Python standard library, Python ≥ 3.9) |
-| Optional extras | `[mcp]` MCP server · `[reports]` PDF/plots · `[examples]` demos · `[insights]` SciPy |
+| Detectors | **193**: 155 evidence-gated, 38 structural (always on) |
+| Literature sources | arXiv, OpenAlex, Crossref, and JOSS (through a Crossref ISSN filter) |
+| Operations (shared by Python, CLI, MCP and GUI) | **17** |
+| Runtime dependencies of the library | **none** (Python standard library, Python ≥ 3.11) |
+| Optional extras | `[mcp]` MCP server · `[reports]` PDF and plots · `[insights]` SciPy statistics · `[examples]` demo dependencies |
+| Optional separate package | `gui/`: local web interface (`lappato_mcb_gui`) |
 
 <details>
 <summary><b>Coverage by domain</b> (figure)</summary>
@@ -84,77 +88,103 @@ run data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_fig
 
 ---
 
-## 2. One library, two optional ways to drive it
+## 2. One catalogue, four entry points
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/interfaces-dark.svg">
-  <img alt="The Python API (required, no third-party dependencies) and the optional MCP server (pip install 'lappato_mcb[mcp]', Python 3.10 or later) both call the same lappato_mcb engine. The engine never imports the MCP server; a test checks this." src="docs/figures/interfaces-light.svg" width="100%">
+  <img alt="Four entry points (Python library, lappato-mcb command line, optional MCP server, optional web GUI in a separate package) run the same catalogue of 17 async operations on top of the library's layers. The library never imports the MCP server or the GUI." src="docs/figures/interfaces-light.svg" width="100%">
 </picture>
 
-- **Library (the product).** `import lappato_mcb` is all most users need. It has no
-  third-party dependencies and runs on Python 3.9–3.13.
-- **MCP server (optional adapter).** The same functions exposed as
-  [Model Context Protocol](https://modelcontextprotocol.io) tools, so an AI
-  assistant can call them. It is a separate sub-package, installed only with the
-  `[mcp]` extra. The library never imports it — enforced by
-  [`tests/mcp_server/test_config.py`](tests/mcp_server/test_config.py) — so not
-  installing it changes nothing.
+Every capability is an **operation**: a documented `async` function in
+[`lappato_mcb/operations/catalog/`](lappato_mcb/operations/catalog/). The
+command line, the MCP server and the GUI are generated from that one catalogue.
+Their arguments, defaults and descriptions therefore always agree.
+
+- **Library.** `import lappato_mcb` gives you the auditor (`LAPPATO_MCB`), the
+  detectors, the literature search and every operation. It has no third-party
+  dependencies.
+- **Command line.** `lappato-mcb <operation> --arg value` prints JSON. It is
+  installed with the library.
+- **MCP server (optional).** `lappato-mcb-mcp` exposes the 17 operations as
+  [Model Context Protocol](https://modelcontextprotocol.io) tools, with 7
+  resources and 4 prompts, so an AI assistant can call them. Install it with
+  the `[mcp]` extra.
+- **Web GUI (optional, separate).** [`gui/`](gui/) is its own package
+  (`lappato_mcb_gui`, command `lappato-mcb-gui`). The library does not depend on
+  it and keeps working if the folder is deleted. Two tests check this: an
+  architecture test and an import-blocking test in `gui/tests/`.
 
 ---
 
 ## 3. Quick start
 
 ```bash
-pip install -e .                 # from a clone; the library alone
-pip install -e ".[examples]"     # + NumPy, scikit-learn, LightGBM for the demos
+pip install -e .                  # from a clone: the library and the lappato-mcb command
+pip install -e ".[examples]"      # + NumPy, scikit-learn, LightGBM for the demos
 ```
 
-**A. Alongside training** — a background thread polls `checkpoints/`:
+**A. In Python, alongside training.** A background thread polls `checkpoints/`:
 
 ```python
 from pathlib import Path
-from lappato_mcb import LAPPATO_MCB
-from lappato_mcb.manifests import get as get_manifest
+from lappato_mcb import LAPPATO_MCB, manifests
 
-manifest, run_tag = get_manifest("pipeline_health")   # any of the 35 domains
+manifest, run_tag = manifests.get("pipeline_health")   # any of the 35 domains
 auditor = LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag)
 
 auditor.start()
-# … your training / evaluation writes CSVs into ./checkpoints/ …
+# ... your training / evaluation writes CSVs into ./checkpoints/ ...
 auditor.stop()
 ```
 
-**B. After training** — one synchronous cycle (recommended for short runs):
+**B. In Python, after training.** Run one complete cycle (recommended for short runs):
 
 ```python
-auditor = LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag)
-auditor.run_once()
-print(auditor.artefacts.cards_latest)   # checkpoints/pipeline_health_lappato_mcb_weakness_cards.latest.json
+report = LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag).run_once()
+report.active_weaknesses      # ids of the weaknesses that fired
+report.cards                  # one card per active weakness
 ```
 
-**C. From an AI assistant** (optional, Python ≥ 3.10):
+**C. From the shell:**
+
+```bash
+lappato-mcb list-manifests
+lappato-mcb validate-evidence --domain wdbc --project-root .
+lappato-mcb run-audit --domain wdbc --project-root . --offline
+```
+
+**D. From an AI assistant** (MCP, stdio transport):
 
 ```bash
 pip install -e ".[mcp]"
 claude mcp add lappato-mcb -- lappato-mcb-mcp --root /path/to/your/projects
 ```
 
-**Try it end to end** with a bundled demo (needs network for the literature step):
+**E. In a browser** (optional package):
 
 ```bash
-python examples/demo_timeseries.py      # synthetic series, about 1 minute
+pip install -e gui
+lappato-mcb-gui --root /path/to/your/project      # opens http://127.0.0.1:8765/
+```
+
+**Try it end to end** with a bundled demo. The literature step needs network access.
+
+```bash
+python examples/demos/demo_timeseries.py          # synthetic series, about 1 minute
 ```
 
 > The detectors only fire when the pipeline writes the CSV files a manifest expects.
-> Wiring `start()`/`stop()` takes two lines; emitting the evidence files is the
-> real integration work — see [How-to: emit the evidence files](#how-to-emit-the-evidence-files).
+> Wiring `start()` and `stop()` takes two lines. Writing the evidence files is the
+> real integration work: see [How-to: emit the evidence files](#how-to-emit-the-evidence-files).
 
 ---
 
 ## 4. What the output looks like (real runs)
 
-Everything in this section was produced on 2026-10-22 by the bundled demos and one
-complete `run_once()` cycle per demo; nothing is mocked.
+The cards, papers and report in this section come from the bundled demos run on
+2026-10-22. The screenshots were taken on 2026-12-07 with the GUI of this
+release, reading those files. The audit screenshot is an offline dry run that
+writes nothing. Nothing is mocked.
 
 ### A weakness card
 
@@ -163,49 +193,67 @@ complete `run_once()` cycle per demo; nothing is mocked.
   <img alt="An abridged real weakness card in JSON for heteroscedastic_residuals, annotated: evidence and evidence_summary explain why it fired; severity how serious; queries what was asked; raw_hits_by_source and n_papers_kept what came back; top_papers what to read; next_checks and success_criteria what to do next." src="docs/figures/weakness-card-light.svg" width="100%">
 </picture>
 
-### The optional desktop viewer
+### The optional web GUI
 
-[`examples/gui.py`](examples/gui.py) is a small Tk application that runs a demo
-and plots its outputs. It is a demonstration, not part of the library.
-
-<img alt="Tk window, time-series demo: residual variance per rolling-origin fold rising from 1.10 to 2.04, with a dashed threshold line at 1.5 times the variance of fold 0." src="docs/figures/screenshots/gui-residual-variance.png" width="100%">
-
-<sub>The evidence behind the active card: residual variance per fold crosses 1.5 × the variance of fold 0.</sub>
+<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, rank and deduplicate, record), counters (35 domain manifests, 193 weaknesses, 17 operations, 4 sources) and a table of the recorded runs nlp, timeseries and wdbc with their highest severity." src="docs/screenshots/overview.png" width="100%">
 
 <details>
-<summary>Summary tab of the same run</summary>
+<summary>More screenshots: audit, run summary, manifests, evidence validation, operation console</summary>
 <br>
-<img alt="Tk window, Summary tab: pipeline statistics, 123 unique papers (arXiv 33, OpenAlex 36, Crossref 32, JOSS 22), 3 weakness cards, 8 queries, 153 raw hits, 21 id-dedup and 9 trigram-dedup blocks." src="docs/figures/screenshots/gui-summary.png" width="100%">
+
+<img alt="Run audit page after an offline dry run of the timeseries manifest: cycle 1, 3 active weaknesses of 5 detectors, 10 papers kept from the offline corpus, 45 ms; a detections table with severities and the cards of the three active weaknesses." src="docs/screenshots/audit.png" width="100%">
+
+<sub>Offline dry run of the time-series manifest against the corpus harvested on 2026-10-22.</sub>
+
+<img alt="Results page in dark theme, Summary tab of the timeseries run: tiles for cycles, papers, high or critical cards, time to first paper, cycle wall time and HTTP errors; bar charts of papers by source, year and weakness and of cards by severity." src="docs/screenshots/results_summary_dark.png" width="100%">
+
+<img alt="Manifests page: list of the 35 domains on the left; the wdbc manifest on the right with its five weaknesses (three evidence-gated, two structural), one expanded, and the detector-threshold table." src="docs/screenshots/manifests.png" width="100%">
+
+<img alt="Evidence page: validation of the three timeseries evidence CSVs, all valid, with the detector that reads each file." src="docs/screenshots/evidence.png" width="100%">
+
+<img alt="Operation console in dark theme: the 17 operations grouped by category, a form generated from the describe_manifest schema, the JSON result, and the same call written for Python, the command line and MCP." src="docs/screenshots/console_dark.png" width="100%">
 </details>
 
 ### The PDF report (`[reports]` extra)
 
-<img alt="Four pages of the generated PDF report: cover with run statistics, residual-variance chart, weakness severity bar chart, and the ten most-cited harvested papers with a non-endorsement note." src="docs/figures/screenshots/report-pages.png" width="100%">
+<img alt="Four pages of the generated PDF report: cover with run statistics, residual-variance chart with the 1.5x threshold, weakness severity bar chart, and the ten most-cited harvested papers with a non-endorsement note." src="docs/screenshots/report-pages.png" width="100%">
 
-<sub>Pages 1, 4, 5 and 13 of the 13-page report for the time-series demo, built with
-<code>lappato_mcb.pdf_builder.build_pdf</code>.</sub>
+<sub>Pages 1, 4, 5 and 13 of the 13-page report for the time-series demo, built by
+<code>lappato-mcb build-report --domain timeseries</code> (module <code>lappato_mcb/reporting/pdf.py</code>).
+That demo run stopped the daemon before the harvest finished, so its papers are all from arXiv
+(see <a href="#11-limitations">Limitations</a>, short runs).</sub>
 
-### Other files written per run (`checkpoints/`)
+### Files written per run (`checkpoints/`)
 
 | File | Content | Reader |
 | --- | --- | --- |
-| `<run_tag>_lappato_mcb_log.md` | One section per cycle and weakness: evidence, severity, papers, transplant sketch | people |
+| `<run_tag>_lappato_mcb_log.md` | One section per cycle and weakness: evidence, severity, papers, suggested change | people |
 | `<run_tag>_lappato_mcb_weakness_cards.jsonl` | Append-only history of every card | tools, audits |
 | `<run_tag>_lappato_mcb_weakness_cards.latest.json` | Latest card per weakness | tools, AI assistants |
 | `<run_tag>_lappato_mcb_papers.jsonl` | Every kept paper, with the query that found it | tools |
 | `<run_tag>_lappato_mcb_meta.csv` | One row of metrics per cycle (queries, hits, dedup, errors, timing) | self-evaluation |
-| `corpus.jsonl` | All harvested papers across runs, for offline replay | the library |
+| `corpus.jsonl` | Papers harvested online across runs, for offline replay | the library |
+| `<run_tag>_report.pdf` | Optional PDF report (`build_report`) | people |
+
+Each of the first six files can be switched off in the `[stages]` configuration
+section, or for one call with `write_outputs=false` (a dry run).
 
 ---
 
 ## 5. How it works: anatomy and physiology
 
-### Anatomy — what the parts are
+### Anatomy: what the parts are
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/anatomy-dark.svg">
-  <img alt="Five layers. Interfaces: core.py LAPPATO_MCB, literature/, validation/, mcp_server/ (optional). Knowledge: manifests/ with 35 domains and 193 detectors, manifests/schemas/ with 35 JSON Schemas, docs/gold_sets/ with 505 topics. Engine: core.py cycle, fingerprint.py trigram dedup tau 0.80, rerankers/. Sources and memory: arXiv, OpenAlex, Crossref, JOSS adapters; cache.py corpus. Outputs: log, weakness cards, papers, meta-log, PDF (optional)." src="docs/figures/anatomy-light.svg" width="100%">
+  <img alt="Six rows. Entry points: cli/, mcp_server/ (optional), gui/ (separate package, optional). Operations: catalog with 17 operations, context with sandbox root and offline default. Engine: engine/ (LAPPATO_MCB, cycle, output files), reporting/. Knowledge: manifests/ (35 domains, 193 detectors), detection/, validation/ (35 JSON Schemas). Retrieval: sources/ (4 sources, per-host lanes), retrieval/ (score, dedup tau 0.80, corpus), rerankers/. Foundation: settings, errors, logging and tracing, concurrency." src="docs/figures/anatomy-light.svg" width="100%">
 </picture>
+
+Every package has one responsibility. A module may import only from its own
+row or from the rows below it. The core uses only the standard library.
+[`tests/architecture/test_layout.py`](tests/architecture/test_layout.py) enforces
+both rules, and also checks that every file starts with a header naming its path
+and function.
 
 A **manifest** is a plain Python list of weakness entries. The knowledge lives
 there, not in the engine:
@@ -214,7 +262,7 @@ there, not in the engine:
 {
     "id": "heteroscedastic_residuals",
     "title": "Residual variance grows across rolling-origin folds",
-    "evidence": "timeseries_residual_var.csv",       # None ⇒ structural (always on)
+    "evidence": "timeseries_residual_var.csv",       # None => structural (always on)
     "evidence_check": _heteroscedastic_residuals,    # CSV path -> bool
     "evidence_summary": _residual_var_summary,       # CSV path -> dict shown in the card
     "severity": _residual_var_severity,              # CSV path -> "medium" | "high" | ...
@@ -223,20 +271,20 @@ there, not in the engine:
         "log transform variance stabilisation forecasting time series",
     ],
     "sources": ["arXiv", "OpenAlex", "Crossref", "JOSS"],
-    "transplant": "Apply Box-Cox / log variance-stabilising transform; …",
-    "next_checks": ["Plot residual variance by rolling-origin fold.", …],
-    "success_criteria": ["Last/first residual variance ratio falls below 1.5.", …],
+    "transplant": "Apply Box-Cox / log variance-stabilising transform; ...",
+    "next_checks": ["Plot residual variance by rolling-origin fold.", ...],
+    "success_criteria": ["Last/first residual variance ratio falls below 1.5.", ...],
 }
 ```
 
 <sub>Abridged from <a href="lappato_mcb/manifests/timeseries.py"><code>lappato_mcb/manifests/timeseries.py</code></a>.
 Thresholds live in each manifest's <code>THRESHOLDS</code> table, with the literature source of each value in a comment.</sub>
 
-### Physiology — what happens in one cycle
+### Physiology: what happens in one cycle
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/physiology-dark.svg">
-  <img alt="Eight steps in code order: 1 read context (per cycle), 2 gate with evidence_check (per weakness), 3 grade severity (per active weakness), 4 render queries, 5 fetch from each source (per query and source), 6 filter and score each hit and record it, 7 optional rerank, 8 record the weakness card and log; one meta-log row per cycle; the daemon repeats every poll_interval." src="docs/figures/physiology-light.svg" width="100%">
+  <img alt="Eight steps in code order: 1 read context, 2 detect (evidence gate, severity, summary, in a worker thread), 3 plan queries, 4 fetch through per-host lanes or the local corpus, 5 admit hits after id and title-trigram dedup and score them, 6 optional rerank, 7 build the card, 8 persist papers, corpus, cards, log and meta-log. The daemon repeats the cycle every poll_interval_s = 90 s." src="docs/figures/physiology-light.svg" width="100%">
 </picture>
 
 ### How a detector decides
@@ -251,21 +299,28 @@ no network traffic for that weakness.
 
 ### Is all of this actually implemented?
 
-Each statement above maps to code you can read and to a test that exercises it.
+Each statement in this section maps to code you can read and to a test that exercises it.
 
 | Statement | Code | Test |
 | --- | --- | --- |
-| Detectors are fail-closed | `LAPPATO_MCB._is_active` in [`core.py`](lappato_mcb/core.py) | [`test_lappato_mcb.py`](tests/test_lappato_mcb.py), [`test_insight_detectors.py`](tests/test_insight_detectors.py) |
-| Thresholds are documented and overridable | `THRESHOLDS` + `override_thresholds()` in all 35 manifests | [`test_detector_thresholds.py`](tests/test_detector_thresholds.py) |
-| Four sources, JOSS opt-in per detector | `_SOURCE_FN`, `_source_pipeline_for` in [`core.py`](lappato_mcb/core.py) | [`test_lappato_mcb.py`](tests/test_lappato_mcb.py) |
-| Cross-source deduplication (τ = 0.80) | [`fingerprint.py`](lappato_mcb/fingerprint.py), `_consider_hit` | [`test_lappato_mcb.py`](tests/test_lappato_mcb.py) |
-| Optional reranker, additive or RRF blend | `Reranker`, `_apply_reranker` in [`core.py`](lappato_mcb/core.py) | [`test_reranker_protocol.py`](tests/test_reranker_protocol.py), [`test_trigram_reranker.py`](tests/test_trigram_reranker.py) |
-| Offline replay from a local corpus | [`cache.py`](lappato_mcb/cache.py) | [`test_lappato_mcb.py`](tests/test_lappato_mcb.py) |
-| Evidence-CSV contract per manifest | [`validation/`](lappato_mcb/validation/), [`manifests/schemas/`](lappato_mcb/manifests/schemas/) | [`test_gold_sets.py`](tests/test_gold_sets.py), [`test_validation_api.py`](tests/test_validation_api.py) |
-| Library never imports the MCP server | [`mcp_server/`](lappato_mcb/mcp_server/) | [`tests/mcp_server/test_config.py`](tests/mcp_server/test_config.py) |
-| MCP paths confined to `--root` | [`mcp_server/sandbox.py`](lappato_mcb/mcp_server/sandbox.py) | [`tests/mcp_server/test_sandbox.py`](tests/mcp_server/test_sandbox.py) |
+| Detectors are fail-closed | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py) | [`tests/unit/detection/test_evaluate.py`](tests/unit/detection/test_evaluate.py) |
+| Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py) |
+| Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
+| Retries with exponential back-off; a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| Cross-source deduplication (τ = 0.80) | [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`retrieval/fingerprint.py`](lappato_mcb/retrieval/fingerprint.py) | [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| Optional reranker, additive or RRF blend | [`retrieval/reranking.py`](lappato_mcb/retrieval/reranking.py) | [`test_reranker_integration.py`](tests/unit/engine/test_reranker_integration.py), [`test_trigram_reranker.py`](tests/unit/retrieval/test_trigram_reranker.py) |
+| Offline replay from an indexed local corpus | [`retrieval/corpus.py`](lappato_mcb/retrieval/corpus.py) | [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| Evidence-CSV contract per manifest | [`validation/`](lappato_mcb/validation/), [`manifests/schemas/`](lappato_mcb/manifests/schemas/) | [`test_validation_api.py`](tests/unit/validation/test_validation_api.py), [`test_knowledge_integrity.py`](tests/unit/manifests/test_knowledge_integrity.py) |
+| One catalogue drives CLI, MCP and GUI; every documented example runs | [`operations/`](lappato_mcb/operations/) | [`test_catalogue.py`](tests/unit/operations/test_catalogue.py), [`test_cli.py`](tests/integration/cli/test_cli.py), [`test_server.py`](tests/integration/mcp_server/test_server.py) |
+| Paths confined to a sandbox root (MCP, GUI) | [`operations/context.py`](lappato_mcb/operations/context.py) | [`test_catalogue.py`](tests/unit/operations/test_catalogue.py), [`gui/tests/test_api.py`](gui/tests/test_api.py) |
+| Structured errors; a failing tool never crashes the server | [`foundation/errors.py`](lappato_mcb/foundation/errors.py), [`mcp_server/tools.py`](lappato_mcb/mcp_server/tools.py) | [`test_errors.py`](tests/unit/foundation/test_errors.py), [`test_server.py`](tests/integration/mcp_server/test_server.py) |
+| Centralised configuration (defaults, TOML file, environment) | [`foundation/settings.py`](lappato_mcb/foundation/settings.py), [`defaults.toml`](lappato_mcb/foundation/defaults.toml) | [`test_settings.py`](tests/unit/foundation/test_settings.py) |
+| Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
+| Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite runs on Python 3.9–3.13 in CI: `pip install -e ".[dev]"` then `python -m pytest`.
+The test suite has 1005 tests for the library and 35 for the GUI. CI runs it on
+Python 3.11 to 3.14, once more without any optional extra, and lints with ruff.
+To run it locally: `pip install -e ".[reports,mcp,dev]"`, then `python -m pytest`.
 
 ---
 
@@ -273,31 +328,33 @@ The test suite runs on Python 3.9–3.13 in CI: `pip install -e ".[dev]"` then `
 
 The manual follows the [Diátaxis](https://diataxis.fr/) split: a tutorial to learn,
 how-to guides for specific goals, a reference to look things up, and explanations
-of the design. Reference sections are collapsed; click to expand.
+of the design. Most sections are collapsed; click to expand.
 
 ### Tutorial: your first audit
 
 1. **Install** the library and the demo dependencies: `pip install -e ".[examples]"`.
-2. **Produce evidence.** `python examples/demo_wdbc.py` trains LightGBM on the WDBC
+2. **Produce evidence.** `python examples/demos/demo_wdbc.py` trains LightGBM on the WDBC
    dataset and writes `wdbc_per_fold.csv`, `wdbc_calibration.csv` and
    `wdbc_feature_importance.csv` to `checkpoints/`.
-3. **Check the contract.** `python examples/validate_evidence_csv.py --domain wdbc`
-   reports `[ OK ]` for each file whose columns match the schema.
-4. **Run one complete cycle:**
+3. **Check the contract.** `lappato-mcb validate-evidence --domain wdbc --project-root .`
+   reports, for each file, whether its columns and types match the schema.
+4. **See which detectors fire**, without any network access:
+   `lappato-mcb detect-weaknesses --domain wdbc --project-root .`
+5. **Run one complete cycle:**
 
    ```python
    from pathlib import Path
-   from lappato_mcb import LAPPATO_MCB
-   from lappato_mcb.manifests import get as get_manifest
+   from lappato_mcb import LAPPATO_MCB, manifests
 
-   manifest, run_tag = get_manifest("wdbc")
+   manifest, run_tag = manifests.get("wdbc")
    LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag).run_once()
    ```
 
-5. **Read the result.** Open `checkpoints/wdbc_lappato_mcb_log.md`. In the run of
-   2026-10-22 the model was well calibrated (mean Brier 0.0272 < 0.10), so the
-   calibration detector stayed silent and only the two structural cards appeared.
-   That is the expected behaviour, not a failure.
+6. **Read the result.** Open `checkpoints/wdbc_lappato_mcb_log.md`, or run
+   `lappato-mcb get-weakness-cards --domain wdbc`. In the run of 2026-10-22 the model
+   was well calibrated (mean Brier 0.0272 < 0.10). The calibration detector therefore
+   stayed silent, and only the two structural cards appeared. That is the expected
+   behaviour, not a failure.
 
 ### How-to guides
 
@@ -305,9 +362,15 @@ of the design. Reference sections are collapsed; click to expand.
 <details>
 <summary><b>Emit the evidence files a manifest expects</b></summary>
 
-Each manifest documents its files in `lappato_mcb/manifests/schemas/<domain>.schema.json`
-(canonical column names, accepted aliases, which detectors read the file). Write them
-with the standard library where your pipeline already computes the numbers:
+Each manifest documents its files in `lappato_mcb/manifests/schemas/<domain>.schema.json`.
+The schema lists the canonical column names, the accepted aliases, and which detectors
+read each file. To get code that writes each file:
+
+```bash
+lappato-mcb evidence-templates --domain wdbc
+```
+
+Write the files with the standard library, where your pipeline already computes the numbers:
 
 ```python
 import csv
@@ -317,15 +380,15 @@ with open("checkpoints/wdbc_calibration.csv", "w", newline="") as fh:
     w.writerow({"fold": 0, "brier": 0.0367})
 ```
 
-Then check them. The validator prints a ready-to-paste `csv.DictWriter` snippet for
-every missing or incomplete file:
+Then check them:
 
 ```bash
-python examples/validate_evidence_csv.py --domain wdbc --checkpoints checkpoints/
+lappato-mcb validate-evidence --domain wdbc --project-root .
 ```
 
-Missing files are allowed (their detectors stay inactive); a present file that lacks
-a required column makes the validator exit with status 1, so it can gate CI.
+Missing files are allowed; their detectors stay inactive. When a present file lacks a
+required column, the result has `"ok": false` and the command exits with status 1, so it can
+gate CI. The result includes a ready-to-paste `csv.DictWriter` snippet for that file.
 </details>
 
 <details>
@@ -333,13 +396,15 @@ a required column makes the validator exit with status 1, so it can gate CI.
 
 ```python
 from lappato_mcb import manifests
-sorted(manifests.REGISTRY)                 # the 35 domain ids
-manifest, run_tag = manifests.get("nlp")   # KeyError lists valid ids on a typo
+manifests.DOMAINS                          # the 35 domain ids
+manifest, run_tag = manifests.get("nlp")   # on a typo, UnknownDomainError.details["known"] lists the valid ids
 ```
 
-`pipeline_health` (23 detectors) is domain-agnostic: class imbalance, cross-seed
-variance, train/test overlap, label noise, subgroup disparity, calibration gaps,
-threshold choice, drift across cycles, and more. Start there when no domain manifest fits.
+`lappato-mcb describe-manifest --domain nlp` prints the weaknesses, evidence files, queries
+and remediation of a domain. `pipeline_health` (23 detectors) is domain-agnostic. It covers
+class imbalance, cross-seed variance, train/test overlap, label noise, subgroup disparity,
+calibration gaps, threshold choice, drift across cycles and more. Start there when no
+domain manifest fits.
 </details>
 
 <details>
@@ -352,8 +417,8 @@ Write `checkpoints/lappato_context.json` (or `<run_tag>_lappato_context.json`):
  "model_family": "LightGBM", "dataset": "Wisconsin Breast Cancer Diagnostic"}
 ```
 
-Manifest queries may contain `{domain}`, `{task}`, `{model_family}`; missing keys are dropped.
-**Everything in this file is sent to the literature services as query text** — do not put
+Manifest queries may contain `{domain}`, `{task}` and `{model_family}`; missing keys are dropped.
+**Everything in this file is sent to the literature services as query text.** Do not put
 confidential information in it.
 </details>
 
@@ -367,8 +432,46 @@ that corpus instead of the network:
 LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag, offline=True).run_once()
 ```
 
-With the same corpus and the same evidence, offline runs give the same output: the code path
-contains no randomness.
+```bash
+lappato-mcb run-audit --domain wdbc --offline
+lappato-mcb corpus-stats
+```
+
+With the same corpus and the same evidence, offline runs give the same output, because the
+code path contains no randomness. The MCP server and the GUI are offline by default; pass
+`--online` to change that.
+</details>
+
+<details>
+<summary><b>Configure the library (file or environment)</b></summary>
+
+Every tunable value is in [`lappato_mcb/foundation/defaults.toml`](lappato_mcb/foundation/defaults.toml),
+with a comment. Override it in a TOML file (`$LAPPATO_MCB_CONFIG`, or `./lappato_mcb.toml`) or
+with environment variables named `LAPPATO_MCB__<SECTION>__<KEY>`. The environment wins over
+the file, and the file wins over the defaults.
+
+```toml
+# lappato_mcb.toml
+[http]
+mailto = "you@example.org"      # polite-pool contact for OpenAlex and Crossref
+
+[engine]
+poll_interval_s = 30
+
+[sources.OpenAlex]
+api_key = "..."                 # sent as the api_key query parameter
+
+[stages]
+record_corpus = false
+```
+
+```bash
+export LAPPATO_MCB__ENGINE__POLL_INTERVAL_S=30
+lappato-mcb get-configuration     # effective values (API keys masked) and the files they came from
+```
+
+Unknown sections or keys, and values of the wrong type, raise `ConfigurationError` at start-up.
+`LAPPATO_MCB_MAILTO`, `LAPPATO_MCB_MCP_ROOT` and `LAPPATO_MCB_MCP_ONLINE` from 1.x are still read.
 </details>
 
 <details>
@@ -380,7 +483,15 @@ wdbc.THRESHOLDS["brier_warning"]          # 0.10
 wdbc.override_thresholds({"brier_warning": 0.12})
 ```
 
-The defaults carry a citation in the manifest source. Changing them changes what fires;
+Or, without code:
+
+```toml
+[thresholds.wdbc]
+brier_warning = 0.12
+```
+
+`lappato-mcb get-thresholds --domain wdbc` shows the values in effect next to their defaults.
+The defaults carry a citation in the manifest source. Changing them changes what fires, so
 record the values you used when you report results.
 </details>
 
@@ -394,23 +505,26 @@ LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag,
 ```
 
 Any object with a deterministic `score(query, hits) -> list[float]` satisfies the `Reranker`
-Protocol. A reranker that raises is skipped and the lexical order is kept. When configured,
-every card records the blend mode, weight and the reranker's `model_name`/`model_version`/`model_sha`.
-See [Reranker benchmark](docs/reranker_benchmark_phase05.md) for why `"rrf"` is recommended over
-`"additive"` (measured on synthetic fixtures only).
+Protocol. If a reranker raises, it is skipped and the lexical order is kept. When a reranker
+is configured, every card records the blend mode, the weight, and the reranker's
+`model_name`, `model_version` and `model_sha`.
+The [reranker benchmark](docs/reranker_benchmark_phase05.md) explains why `"rrf"` is
+recommended over `"additive"`. That comparison was measured on synthetic fixtures only.
 </details>
 
 <details>
 <summary><b>Write your own manifest</b></summary>
 
 1. Create `lappato_mcb/manifests/<domain>.py` exporting `MANIFEST`, `RUN_TAG`, `THRESHOLDS`,
-   `override_thresholds` (copy [`wdbc.py`](lappato_mcb/manifests/wdbc.py) as a template).
-2. Register it in `REGISTRY` in [`manifests/__init__.py`](lappato_mcb/manifests/__init__.py).
-3. Add `manifests/schemas/<domain>.schema.json` and `docs/gold_sets/<domain>_gold.json`;
-   the test suite requires both for every registered domain.
+   `DEFAULT_THRESHOLDS` and `override_thresholds`. Copy [`wdbc.py`](lappato_mcb/manifests/wdbc.py)
+   as a template.
+2. Register it in [`manifests/__init__.py`](lappato_mcb/manifests/__init__.py).
+3. Add `manifests/schemas/<domain>.schema.json` and `docs/gold_sets/<domain>_gold.json`.
+   The test suite requires both for every registered domain.
 4. If you regenerate the README figures, assign the domain to a family in
-   [`build_figures.py`](docs/figures/build_figures.py) (the script refuses to run otherwise).
+   [`build_figures.py`](docs/figures/build_figures.py); the script refuses to run otherwise.
 
+The new domain appears automatically in the CLI choices, the MCP tool schemas and the GUI.
 The contract for proposals is in [`.github/ISSUE_TEMPLATE/new_manifest.md`](.github/ISSUE_TEMPLATE/new_manifest.md).
 </details>
 
@@ -418,22 +532,45 @@ The contract for proposals is in [`.github/ISSUE_TEMPLATE/new_manifest.md`](.git
 <summary><b>Search the literature without a manifest</b></summary>
 
 ```python
-from lappato_mcb.literature import search_literature
+from lappato_mcb import search_literature          # asearch_literature in async code
 out = search_literature("conformal prediction time series",
                         sources=["arXiv", "OpenAlex"], max_results=5)
 out["hits"]     # each hit carries a "source" key
-out["errors"]   # {"OpenAlex": "TimeoutError: …"} if a source failed; the others still answer
+out["errors"]   # {"OpenAlex": "TimeoutError: ..."} if a source failed; the others still answer
 ```
+</details>
+
+<details>
+<summary><b>Call any operation from Python</b></summary>
+
+```python
+import asyncio
+from lappato_mcb.operations import OperationContext, invoke
+
+ctx = OperationContext.local()          # online by default; .sandboxed(root) confines paths
+result = asyncio.run(invoke("detect_weaknesses", ctx, {"domain": "wdbc", "project_root": "."}))
+```
+
+Arguments are validated against the operation's schema. A failure raises a `LappatoError`
+subclass with a stable `code`, a `hint` and `details`.
+</details>
+
+<details>
+<summary><b>Use it from async code</b></summary>
+
+Every operation is a coroutine. The auditor offers `await auditor.arun_once()`, and the library
+exports `adetect` and `asearch_literature`. Blocking work (file reads, detector functions) runs
+in worker threads, so the event loop is not blocked. The synchronous APIs (`run_once`, `detect`,
+`search_literature`) wrap the async ones and also work when an event loop is already running
+(for example in Jupyter).
 </details>
 
 <details>
 <summary><b>Build the PDF report</b></summary>
 
-```python
-from pathlib import Path
-from lappato_mcb import analysis, pdf_builder        # needs the [reports] extra
-bundle = analysis.load_all(Path("checkpoints"), run_tag="timeseries")
-pdf_builder.build_pdf(bundle, Path("checkpoints/timeseries_report.pdf"))
+```bash
+pip install -e ".[reports]"
+lappato-mcb build-report --domain timeseries --project-root .   # writes checkpoints/timeseries_report.pdf
 ```
 </details>
 
@@ -441,57 +578,141 @@ pdf_builder.build_pdf(bundle, Path("checkpoints/timeseries_report.pdf"))
 <summary><b>Connect an AI assistant (MCP)</b></summary>
 
 ```bash
-pip install -e ".[mcp]"                                   # Python ≥ 3.10
+pip install -e ".[mcp]"
 claude mcp add lappato-mcb -- lappato-mcb-mcp --root /path/to/projects
 ```
 
-Any MCP client that launches stdio servers works the same way; for clients configured by
+Any MCP client that launches stdio servers works the same way. For clients configured with
 JSON, use `"command": "lappato-mcb-mcp", "args": ["--root", "/path/to/projects"]`.
-Full reference: [`docs/mcp_server.md`](docs/mcp_server.md).
+The full reference is in [`docs/mcp_server.md`](docs/mcp_server.md).
+</details>
+
+<details>
+<summary><b>Open the web GUI</b></summary>
+
+```bash
+pip install -e gui
+lappato-mcb-gui --root /path/to/project [--online] [--port 8765] [--no-browser]
+```
+
+The GUI has no authentication and is meant for one user on their own machine. By default it
+binds to `127.0.0.1`. Views, configuration and the security model are described in
+[`gui/README.md`](gui/README.md).
+</details>
+
+<details>
+<summary><b>Read the logs</b></summary>
+
+The library logs through the standard `logging` module under the `lappato_mcb` logger. Records
+are JSON lines by default and go to stderr; `[logging] destination = "file"` sends them to a file.
+At level `INFO`, every operation, cycle, fetch and corpus search emits a span record with
+`duration_ms` and `status`.
+
+```bash
+lappato-mcb --log-level INFO list-sources
+```
 </details>
 
 ### Reference
 
 <details>
-<summary><b><code>LAPPATO_MCB(project_root, manifest=None, run_tag="wdbc", poll_interval=90.0, *, …)</code></b></summary>
+<summary><b>Operations</b>: the 17 operations, with one example each</summary>
 
-| Parameter | Default | Meaning |
-| --- | --- | --- |
-| `project_root` | — | Folder containing `checkpoints/` (created if needed) |
-| `manifest` | WDBC manifest | List of weakness entries, usually from `manifests.get()` |
-| `run_tag` | `"wdbc"` | Prefix of every output file; lets domains share one folder |
-| `poll_interval` | `90.0` | Seconds between daemon cycles |
-| `offline` | `False` | Search `corpus.jsonl` instead of the network |
-| `corpus_path` | `checkpoints/corpus.jsonl` | Corpus file to read and append |
-| `fp_tau` | `0.80` | Jaccard threshold for title deduplication |
-| `score_weights` | `DEFAULT_SCORE_WEIGHTS` | `ScoreWeights(title_overlap=4.0, abstract_overlap=1.5, recency_per_year=0.25, recency_max_years=4, recency_base_year=2022, citation_log_weight=0.15)` |
-| `http_max_retries` | `2` | Retries per request (exponential back-off from 1 s) |
-| `reranker` | `None` | Object implementing the `Reranker` Protocol |
-| `reranker_weight` / `reranker_floor` | `0.5` / `0.30` | Blend parameters |
-| `blend_mode` | `"additive"` | `"additive"` or `"rrf"` (reciprocal rank fusion, k = 60) |
+The same names work as MCP tools and in the GUI console. On the command line, use dashes:
+`list_manifests` becomes `lappato-mcb list-manifests`. "Writes" means the operation appends
+files under `checkpoints/`. "Network" means it may query the online sources.
 
-| Member | Behaviour |
-| --- | --- |
-| `start()` / `stop(timeout=10.0)` / `is_running()` | Daemon thread lifecycle. `stop()` interrupts a cycle in progress. |
-| `run_once()` | One synchronous cycle on the current evidence. |
-| `artefacts` | `RunArtefacts` with the paths of `log`, `papers_jsonl`, `meta_log`, `cards_jsonl`, `cards_latest`. |
+| Operation | What it returns | Writes | Network | Example |
+| --- | --- | :-: | :-: | --- |
+| `list_manifests` | domains, run tags, detector counts | | | `lappato-mcb list-manifests` |
+| `describe_manifest` | weaknesses, evidence files, queries, remediation, schema | | | `lappato-mcb describe-manifest --domain timeseries` |
+| `get_thresholds` | thresholds with defaults and overrides | | | `lappato-mcb get-thresholds --domain wdbc` |
+| `evidence_templates` | per evidence file: columns and code that writes it | | | `lappato-mcb evidence-templates --domain pipeline_health` |
+| `validate_evidence` | per-file report and fix snippets | | | `lappato-mcb validate-evidence --domain wdbc --project-root .` |
+| `detect_weaknesses` | every detector's outcome, no retrieval | | | `lappato-mcb detect-weaknesses --domain timeseries --project-root .` |
+| `run_audit` | one complete cycle: detections, cards, metrics | ✓ | ✓ | `lappato-mcb run-audit --domain wdbc --project-root . --offline` |
+| `get_weakness_cards` | latest card of every weakness | | | `lappato-mcb get-weakness-cards --domain timeseries` |
+| `summarise_run` | papers, cycles, severities across past cycles | | | `lappato-mcb summarise-run --domain timeseries` |
+| `build_report` | path and size of the PDF report | ✓ | | `lappato-mcb build-report --domain timeseries` |
+| `search_literature` | hits and per-source errors for a free-text query | | ✓ | `lappato-mcb search-literature --query "conformal prediction time series" --sources arXiv OpenAlex` |
+| `list_sources` | configured sources, lanes, delays, filters | | | `lappato-mcb list-sources` |
+| `corpus_stats` | size of the local corpus per source | | | `lappato-mcb corpus-stats --project-root .` |
+| `score_papers` | papers ranked by the deterministic score (optionally reranked) | | | `lappato-mcb score-papers --query "probability calibration" --papers '{"title": "On calibration of modern neural networks", "year": "2017"}'` |
+| `deduplicate_titles` | duplicate flags by title-trigram similarity | | | `lappato-mcb deduplicate-titles --titles "Attention Is All You Need" "Attention is all you need."` |
+| `get_configuration` | effective settings (keys masked) and their origin | | | `lappato-mcb get-configuration` |
+| `list_operations` | this catalogue, with JSON schemas | | | `lappato-mcb list-operations` |
+
+`lappato-mcb <operation> --help` prints the arguments, the defaults and the shape of the
+result. These come from the function's docstring, as in the MCP tool descriptions.
 </details>
 
 <details>
-<summary><b>Other public functions and classes</b></summary>
+<summary><b><code>LAPPATO_MCB(project_root, manifest=None, run_tag=None, poll_interval=None, *, ...)</code></b></summary>
 
-| Name | Purpose |
+Arguments left at `None` take their value from the configuration.
+
+| Parameter | Default (configuration key) | Meaning |
+| --- | --- | --- |
+| `project_root` | required | Folder containing `checkpoints/` (created if needed) |
+| `manifest`, `run_tag` | manifest of `[engine] default_domain` (`wdbc`) | List of weakness entries, usually from `manifests.get()`; the run tag prefixes every output file |
+| `poll_interval` | `[engine] poll_interval_s` = 90 | Seconds between daemon cycles |
+| `offline` | `False` | Search `corpus.jsonl` instead of the network |
+| `corpus_path` | `checkpoints/corpus.jsonl` | Corpus file to read and append |
+| `fp_tau` | `[dedup] jaccard_tau` = 0.80 | Jaccard threshold for title deduplication |
+| `score_weights` | `[scoring]` | `ScoreWeights(title_overlap=4.0, abstract_overlap=1.5, recency_per_year=0.25, recency_max_years=4, recency_base_year=2022, citation_log_weight=0.15)` |
+| `http_max_retries` | `[http] max_retries` = 2 | Retries per request (exponential back-off from 1 s) |
+| `reranker` | `None` | Object implementing the `Reranker` Protocol |
+| `reranker_weight`, `reranker_floor`, `blend_mode` | `[reranker]` 0.5, 0.30, `"additive"` | Blend parameters (`"rrf"`: reciprocal rank fusion, k = 60) |
+| `stages` | `[stages]` | e.g. `{"search": False}` for detectors only |
+| `settings` | process-wide settings | A complete `Settings` object |
+
+| Member | Behaviour |
 | --- | --- |
-| `lappato_mcb.manifests.get(domain)` / `REGISTRY` | `(manifest, run_tag)` lookup; all domains |
-| `lappato_mcb.manifests.naive_baseline_manifest(run_tag)` | One-query baseline for comparisons |
-| `lappato_mcb.RunArtefacts.for_project(root, run_tag)` | Output paths without starting anything |
-| `lappato_mcb.literature.search_literature(query, *, sources, max_results, offline, corpus_path)` | Ad-hoc search |
-| `lappato_mcb.validation.validate_checkpoints(domain, folder)` / `render_report(report)` | Evidence-CSV checks |
-| `lappato_mcb.validation.load_schema(domain)` / `list_schema_domains()` | Schemas |
-| `lappato_mcb.cache.CorpusCache(path)` · `.search(query, k)` · `.stats` | Local corpus |
-| `lappato_mcb.cache.merge_jsonl_into_corpus(paths, corpus)` | Build a corpus from past paper files |
-| `lappato_mcb.rerankers.trigram.TrigramJaccardReranker` | Standard-library reranker baseline |
-| `lappato_mcb.analysis.load_all` · `plots.build_all` · `pdf_builder.build_pdf` | Reports (`[reports]` extra) |
+| `start()`, `stop(timeout=None)`, `is_running()` | Daemon thread lifecycle. `stop()` interrupts a cycle in progress. |
+| `run_once()`, `await arun_once()` | One cycle on the current evidence; returns a `CycleReport` (`cycle`, `detections`, `cards`, `metrics`, `stopped`, `active_weaknesses`, `to_dict()`). |
+| `artefacts` | `RunArtefacts` with the paths `log`, `papers_jsonl`, `meta_log`, `cards_jsonl`, `cards_latest`. |
+</details>
+
+<details>
+<summary><b>Configuration sections</b> (<code>defaults.toml</code>)</summary>
+
+| Section | Controls |
+| --- | --- |
+| `[paths]` | Names of `checkpoints/`, the corpus, the context file and the output-file infix |
+| `[engine]` | Default domain, poll interval, stop timeout, concurrent sources, papers per card and log |
+| `[stages]` | Turn search, rerank and each output file on or off |
+| `[severity]` | Accepted grades, in order |
+| `[http]` | Timeout, retries, back-off, User-Agent, contact e-mail |
+| `[query]` | Tokenisation: minimum token length, stop-words |
+| `[sources.<name>]` | Adapter, enabled, general, endpoint, lane (host), delay, results, filter, API key |
+| `[literature]` | Cap on results per source for ad-hoc search |
+| `[scoring]`, `[dedup]`, `[reranker]`, `[corpus]` | Score weights, dedup threshold, blend, corpus hits per request |
+| `[logging]` | Level, format (`json` or `text`), destination (`stderr` or `file`) |
+| `[mcp]` | Sandbox root and online default of the MCP server |
+| `[thresholds.<domain>]` | Detector-threshold overrides |
+
+A source whose adapter already exists (`arxiv`, `openalex`, `crossref`) can be added with
+configuration alone, as JOSS is: a Crossref adapter with an ISSN filter.
+</details>
+
+<details>
+<summary><b>Error codes</b></summary>
+
+Every failure is described by `ErrorInfo(code, message, type, hint, details)`. The MCP server
+returns it as a tool error whose text is `{"error": {...}}`. The CLI prints it on stderr and
+exits with status 2 (status 1 means the operation ran but reported `"ok": false`, for example
+invalid evidence files, so it can gate CI). The GUI shows it in the page.
+
+| Code | Meaning |
+| --- | --- |
+| `invalid_argument` | An argument is missing, has the wrong type or is not an accepted value (`details.accepted`) |
+| `unknown_domain`, `unknown_operation`, `schema_not_found` | A name that is not registered |
+| `project_not_found`, `path_outside_root` | The project folder does not exist, or leaves the sandbox root |
+| `source_error` | A literature source failed after its retries |
+| `dependency_missing` | An optional extra is not installed (for example `[reports]` for `build_report`) |
+| `configuration_error` | Invalid configuration file or variable |
+| `cancelled` | The operation was cancelled |
+| `internal_error` | An unexpected exception; the server keeps running and logs the traceback |
 </details>
 
 <details>
@@ -501,59 +722,71 @@ Full reference: [`docs/mcp_server.md`](docs/mcp_server.md).
 `previous_severity`, `severity_changed`, `evidence_summary`, `queries`, `raw_hits_by_source`,
 `n_raw_hits`, `n_papers_kept`, `n_new_vs_previous_runs`, `n_seen_before`,
 `top_papers[]` (`source`, `id`, `title`, `year`, `url`, `score`), `why_it_matters`,
-`next_checks`, `success_criteria`, `references`, `transplant`; plus a `reranker` block
-when a reranker is configured.
+`next_checks`, `success_criteria`, `references`, `transplant`, `harvest_complete`; plus a
+`reranker` block when a reranker is configured.
 </details>
 
 <details>
 <summary><b>Meta-log columns</b> (<code>&lt;run_tag&gt;_lappato_mcb_meta.csv</code>)</summary>
 
 `cycle`, `ts_started_iso`, `wall_seconds`, `n_active_weaknesses`, `n_queries_executed`,
-`n_{arxiv,openalex,crossref,joss}_hits_raw`, `n_{arxiv,openalex,crossref,joss}_errors`,
+`n_<source>_hits_raw` and `n_<source>_errors` for every configured source,
 `n_id_dedup_blocked`, `n_fp_dedup_blocked`, `n_papers_kept`, `first_paper_seconds`.
 </details>
 
 <details>
-<summary><b>MCP tools and resources</b></summary>
+<summary><b>MCP resources and prompts</b></summary>
 
-| Tool | Arguments | Result | Writes |
-| --- | --- | --- | --- |
-| `list_manifests` | — | domains, run tags, detector counts | no |
-| `describe_manifest` | `domain` | detectors, evidence files, queries, guidance, schema | no |
-| `validate_evidence` | `domain`, `project_root` | per-file report + `csv.DictWriter` snippets | no |
-| `run_audit` | `domain`, `project_root`, `offline` | the cards of this cycle | `checkpoints/` |
-| `get_weakness_cards` | `domain`, `project_root` | latest card per weakness | no |
-| `search_literature` | `query`, `sources`, `max_results`, `offline`, `project_root` | hits + per-source errors | no |
+| Resource | Content |
+| --- | --- |
+| `lappato://configuration` | Effective configuration (API keys masked) |
+| `lappato://sources` | Configured literature sources |
+| `lappato://operations` | The operation catalogue |
+| `lappato://manifests` | Registered manifests |
+| `lappato://manifests/{domain}` | Description of one manifest |
+| `lappato://thresholds/{domain}` | Thresholds of one domain |
+| `lappato://templates/{domain}` | Evidence-file templates of one domain |
 
-Resources: `lappato://manifests/{domain}`, `lappato://schemas/{domain}`. Audits are offline unless
-the client passes `offline=false` or the server runs with `--online`. Details:
-[`docs/mcp_server.md`](docs/mcp_server.md).
+| Prompt | Use |
+| --- | --- |
+| `audit_pipeline` | Validate the evidence, run an audit, explain the cards |
+| `instrument_pipeline` | Add the code that writes a domain's evidence files |
+| `act_on_weakness_card` | Turn one card into a concrete change and a check |
+| `literature_brief` | A short reading list for a topic |
+
+See [`docs/mcp_server.md`](docs/mcp_server.md) for the arguments, the security model and the
+list of tools with their read-only and network flags.
 </details>
 
 <details>
-<summary><b>Command line and environment</b></summary>
+<summary><b>Commands and environment variables</b></summary>
 
-| Command / variable | Purpose |
+| Command or variable | Purpose |
 | --- | --- |
-| `lappato-mcb-mcp [--root DIR] [--online]` | Start the MCP server (stdio) |
-| `python examples/validate_evidence_csv.py --domain D [--checkpoints DIR] [--csv FILE] [--no-suggest]` | Validate evidence files |
-| `python examples/measure_recall.py --domain D --checkpoints DIR` | Topic recall of a harvest against the gold sets |
-| `python examples/validate_score.py --min-spearman 0.70` | Regression check of the local relevance score |
-| `LAPPATO_MCB_MAILTO` | Contact e-mail sent in the User-Agent of every request and as the `mailto` parameter to OpenAlex and Crossref |
-| `LAPPATO_MCB_MCP_ROOT`, `LAPPATO_MCB_MCP_ONLINE` | MCP server defaults (flags take precedence) |
+| `lappato-mcb [--compact] [--log-level L] <operation> ...` | Run one operation; JSON on stdout |
+| `lappato-mcb-mcp [--root DIR] [--online] [--log-level L]` | MCP server over stdio (`[mcp]` extra) |
+| `lappato-mcb-gui [--root DIR] [--online] [--host H] [--port P] [--no-browser] [--config FILE]` | Web GUI (separate package `gui/`) |
+| `LAPPATO_MCB_CONFIG` | Path of the user configuration file |
+| `LAPPATO_MCB__<SECTION>__<KEY>` | Override one configuration value |
+| `LAPPATO_MCB_GUI_CONFIG`, `LAPPATO_MCB_GUI__<SECTION>__<KEY>` | Same, for the GUI's own settings |
+| `python examples/benchmarks/...` | Measurements; see [`examples/README.md`](examples/README.md) |
 </details>
 
 ### Explanation: design choices
 
 - **Evidence first.** A detector reads a number your pipeline measured; it does not guess.
-  Structural detectors (38) are the exception and are labelled `info`: they raise a design
-  question (for example "is there a probabilistic forecast?") on every run.
+  The 38 structural detectors are the exception. They are labelled `info`, and they raise a
+  design question on every run (for example, "is there a probabilistic forecast?").
 - **Standard library only.** The core can be dropped into any environment without
-  dependency conflicts; optional features sit behind extras.
+  dependency conflicts. Optional features sit behind extras or in the separate GUI package.
+- **One catalogue.** Each capability is written once, as a documented async function. The
+  CLI, the MCP tools and the GUI forms are generated from its signature and docstring, so the
+  interfaces cannot drift apart.
 - **Auditable knowledge.** Detectors, thresholds and queries are versioned Python and JSON,
-  reviewable in a diff, not learned weights or prompts.
+  reviewable in a diff. They are not learned weights or prompts.
 - **Determinism where it is possible.** Query rendering, deduplication, scoring and offline
-  search are deterministic. Online results depend on the indices on the day of the run.
+  search are deterministic. Online results depend on the state of the remote indices on the
+  day of the run.
 
 ---
 
@@ -561,14 +794,15 @@ the client passes `offline=false` or the server runs with `--online`. Details:
 
 | | People | AI assistants |
 | --- | --- | --- |
-| Entry point | Python API, demo GUI, PDF report | MCP tools, or the JSON files |
-| Reads | `…_log.md`, PDF | `…_weakness_cards.latest.json`, `describe_manifest` |
-| Typical action | Read the cited papers, decide | Implement a `next_check` in the user's code, emit a missing CSV |
-| Safeguards | — | Paths confined to `--root`; offline by default; the assistant's changes still need human review |
+| Entry point | Python API, `lappato-mcb`, web GUI, PDF report | MCP tools, resources and prompts, or the JSON files |
+| Reads | `..._log.md`, GUI views, PDF | `..._weakness_cards.latest.json`, `describe_manifest`, `evidence_templates` |
+| Typical action | Read the cited papers, decide | Write a missing evidence CSV, implement a `next_check` in the user's code |
+| Safeguards | | Paths confined to `--root`; offline by default; tools marked read-only or writing; structured errors with hints; the assistant's changes still need human review |
 
-A card gives an assistant a specific brief — the weakness, the evidence, the severity, the
-literature, the next checks and the success criteria — instead of a generic request such as
-"improve my model". Example prompt for an editor chat:
+A card gives an assistant a specific brief instead of a generic request such as
+"improve my model". The brief contains the weakness, the evidence, the severity, the
+literature, the next checks and the success criteria. The MCP prompt
+`act_on_weakness_card` packages this. In an editor chat without MCP:
 
 ```text
 Use this LAPPATO_MCB weakness card as context. Implement its first next_check in my
@@ -581,28 +815,49 @@ model or evaluation logic.
 
 ## 8. Modularity and scalability
 
-**Modularity — what you can extend, and how much code it touches** (verified in the current code):
+**Modularity: what you can extend, and how much code it touches** (verified in the current code):
 
-| Extension | Where | Files to change |
+| Extension | Where | What to add |
 | --- | --- | --- |
-| New domain | `lappato_mcb/manifests/` | 1 module + 1 registry line (+ schema and gold set, required by tests) |
-| New literature source | `core.py` | 1 search function + 1 entry in `_SOURCE_FN` and `_SOURCE_PIPELINE`; the meta-log has one column per named source, so a new source is not counted there until a column is added |
-| New ranking method | any module | 1 class implementing `Reranker` — no core change |
-| New MCP tool | `mcp_server/tools/` | 1 module + 1 entry in `TOOL_MODULES` |
-| New report for a domain | `lappato_mcb/reports/` | 1 report pack |
+| New domain | `lappato_mcb/manifests/` | 1 module + 1 registry line (+ schema and gold set, required by the tests); it then appears in the CLI, MCP and GUI |
+| New source using an existing adapter | configuration | 1 `[sources.<name>]` table |
+| New kind of source | `lappato_mcb/sources/` | 1 adapter class + 1 entry in `ADAPTER_FACTORIES`; lanes, retries, metrics and offline replay apply unchanged |
+| New ranking method | any module | 1 class implementing `Reranker`; no change to the engine |
+| New operation (CLI command, MCP tool and GUI form at once) | `lappato_mcb/operations/catalog/` | 1 async function with a Google docstring and the `@operation(...)` decorator |
+| New report for a domain | `lappato_mcb/reporting/packs/` | 1 report pack |
 
-**Scalability — what the code does today, with numbers:**
+Each layer can also be used alone. For example, `detect()` evaluates a manifest with no
+network access and no writes. `search_literature()` needs no manifest. The `retrieval`
+functions (`score_hit`, `TitleDeduper`, `CorpusCache`) work on plain dictionaries.
+
+**Scalability: what the code does today, with numbers.**
 
 - **Work per cycle** grows with the number of *active* weaknesses × queries (2–3 each) ×
-  sources (3–4). Requests are **sequential** on one thread, with polite delays of 3 s after
-  each arXiv request and 0.25 s after OpenAlex and Crossref.
-- **Measured:** complete online cycles took **48–61 s** for 2–4 active weaknesses (6–8 queries,
-  three demos, 2026-10-22). Inactive weaknesses cost nothing.
-- **Offline search** scans the whole corpus for each query (linear time, no index). The corpus
-  and the JSONL files are append-only and are never rotated.
-- **Detector evaluation** reads small CSVs; its cost is negligible next to network time.
-- The design target is one pipeline per process. There is no distributed mode, no shared
-  server state, no parallel fetching.
+  sources (3–4). Inactive weaknesses cost nothing.
+- **Fetching.** Requests are grouped into one lane per host (`export.arxiv.org`,
+  `api.openalex.org`, `api.crossref.org`; JOSS shares the Crossref lane). Lanes run
+  concurrently. Inside a lane, requests are sequential, with the configured delay
+  (3 s for arXiv, 0.25 s for the others). Results are consumed in plan order, so the
+  output does not depend on timing. `[engine] concurrent_sources = false` restores the single lane.
+- **Measured online** (one run each, 2026-12-07, time-series demo evidence, 8 queries,
+  153 raw hits, 122 papers kept): **49.2 s** with lanes, **60.6 s** with a single lane.
+  The arXiv lane, with its mandatory 3 s spacing, sets the lower bound, so the gain is small.
+  It cannot grow beyond what the slowest host allows. Network times vary from run to run.
+- **Offline corpus** search uses an inverted token index, built on the first search.
+  On a synthetic corpus of 20,000 rows, building the index took 5.1 s, and a search then
+  took 5.0 ms (median) or 7.7 ms (95th percentile). The real corpus in this repository has 132 rows.
+- **Logging cost.** A tracing span costs about 2 µs when INFO records are disabled (the
+  default level is WARNING), and about 15 µs when the record is emitted. Records go through a
+  queue, so the writing happens in a separate thread. The cost is small, but it is not zero.
+- **Limits.** The design target is one pipeline per process. There is no distributed mode
+  and no shared server state. The corpus and the JSONL files are append-only and are never
+  rotated. The index is held in memory.
+
+The machine-independent numbers come from
+[`examples/benchmarks/performance/measure_overheads.py`](examples/benchmarks/performance/measure_overheads.py)
+(Intel Core i7-12700H, Python 3.13). That script also compares the two schedules with
+simulated latency: 36 requests took 10.6 s with a single lane and 4.2 s with lanes (2.5×).
+That ratio is an upper bound reached only when the hosts answer at equal speed.
 
 ---
 
@@ -610,10 +865,12 @@ model or evaluation logic.
 
 | Measurement | Result | Scope |
 | --- | --- | --- |
-| Local relevance score vs. a hand-rated set (`validate_score.py`) | Spearman **+0.891** | Small maintainer-rated set; regression check, CI floor 0.70 |
-| Topic recall of real harvests, 2026-10-22 (`measure_recall.py`) | **22 of 25** gold topics found (WDBC 6/7, time series 9/11, NLP 7/7) | Weaknesses that fired only; gold topics curated by the author; keyword match |
-| Recall on a synthetic corpus (`measure_recall_synthetic.py`) | 1.000 on all 35 domains | Easy by construction — checks plumbing, not quality |
+| Local relevance score vs. a hand-rated set (`validate_score.py`) | Spearman **+0.891** | Small set rated by the maintainer; regression check, CI floor 0.70 |
+| Topic recall of real harvests, 2026-10-22 (`measure_recall.py`) | **22 of 25** gold topics found (WDBC 6/7, time series 9/11, NLP 7/7) | Only weaknesses that fired; gold topics curated by the author; keyword match |
+| Recall on a synthetic corpus (`measure_recall_synthetic.py`) | 1.000 on all 35 domains | Easy by construction: checks the plumbing, not the quality |
 | Reranker micro-benchmark | Recall@5 0.490 → 0.830 with `rrf` (w = 2) | Synthetic hard fixtures; [details](docs/reranker_benchmark_phase05.md) |
+| Online cycle, lanes vs single lane | 49.2 s vs 60.6 s | One run each; see [Scalability](#8-modularity-and-scalability) |
+| Span cost, corpus search | 2 µs / 15 µs; 5.0 ms on 20,000 rows | `measure_overheads.py`, one machine |
 
 **Not measured:** retrieval quality against an external gold standard, and whether using
 LAPPATO_MCB improves real pipelines. See [Not yet implemented](#12-not-yet-implemented).
@@ -622,9 +879,9 @@ LAPPATO_MCB improves real pipelines. See [Not yet implemented](#12-not-yet-imple
 
 ## 10. Relation to existing tools
 
-LAPPATO_MCB combines properties found separately in other tools; no single component is
-new. The comparison is a design-level audit of what each family is built to do, not a
-performance benchmark. ✓ by design · ~ partial or deployment-dependent · – absent.
+LAPPATO_MCB combines properties that other tools offer separately; no single component is
+new. The comparison is a design-level audit of what each family of tools is built to do. It
+is not a performance benchmark. ✓ by design · ~ partial or deployment-dependent · – absent.
 
 | Property | Literature search¹ | Experiment trackers² | LLM research agents³ | LAPPATO_MCB |
 | --- | :-: | :-: | :-: | :-: |
@@ -643,7 +900,7 @@ performance benchmark. ✓ by design · ~ partial or deployment-dependent · –
 
 Use an experiment tracker to record runs, a literature tool to explore a field, and
 LAPPATO_MCB to connect a measured weakness of one run to literature about that weakness.
-It is **not** the right tool if you need paper summaries, semantic search, or automated fixes.
+It is **not** the right tool if you need paper summaries, semantic search or automated fixes.
 
 <details>
 <summary>References for this comparison</summary>
@@ -661,25 +918,30 @@ It is **not** the right tool if you need paper summaries, semantic search, or au
 
 ## 11. Limitations
 
-- **Lexical, not semantic.** Queries and scores use words, not meaning. Papers with different
-  vocabulary are missed, and off-topic papers can rank high: in the 2026-10-22 NLP run the
-  top hit for *text-classifier calibration* was a paper on magnetic-tweezer force calibration.
-- **Thresholds are generic.** Defaults come from the cited literature, not from your data. A
+- **Lexical, not semantic.** Queries and scores use words, not meaning. Papers that use
+  different vocabulary are missed, and off-topic papers can rank high. In the 2026-10-22 NLP
+  run, the top hit for *text-classifier calibration* was a paper on magnetic-tweezer force
+  calibration.
+- **Thresholds are generic.** The defaults come from the cited literature, not from your data. A
   detector that does not fire is not evidence that the weakness is absent.
 - **Manifests are written by people.** Output quality depends on how well a manifest's
-  checks and queries match your pipeline; the framework checks structure, not correctness.
-- **Recency filters.** OpenAlex queries keep works published after 2023, Crossref queries works
-  from 2024, the JOSS channel works from 2020; arXiv has no date filter. Older foundational work
-  is therefore reached mainly through arXiv.
-- **Results change over time.** arXiv, OpenAlex and Crossref add and re-rank records daily;
-  only offline replay is reproducible.
+  checks and queries match your pipeline. The framework checks structure, not correctness.
+- **Recency filters.** By default, OpenAlex queries keep works published after 2023, Crossref
+  queries keep works from 2024, and the JOSS channel keeps works from 2020. arXiv has no date
+  filter, so older foundational work is reached mainly through arXiv. The filters can be
+  changed in `[sources.<name>] filter`.
+- **Results change over time.** arXiv, OpenAlex and Crossref add and re-rank records daily.
+  Only offline replay is reproducible.
 - **Short runs.** `stop()` interrupts a cycle in progress. The bundled demos stop the daemon
-  when training ends, which on 2026-10-22 left part of their harvest incomplete; use
-  `run_once()` after training for a complete cycle. A daemon may also read a CSV while the
-  pipeline is still writing it, and act on the partial content.
-- **Service changes.** The code follows the 2025 etiquette of the sources (contact e-mail,
-  polite delays). OpenAlex changed its access rules in 2026 (API keys, quotas); the library
-  has no API-key support yet, so heavy use may be rate-limited.
+  when training ends, which on 2026-10-22 left part of their harvest incomplete. Use
+  `run_once()` after training for a complete cycle (the card field `harvest_complete` records
+  this). A daemon may also read a CSV while the pipeline is still writing it, and act on the
+  partial content.
+- **Service rules.** The code follows the published etiquette of the sources (contact
+  e-mail, polite delays, optional OpenAlex API key). Heavy use can still be rate-limited, and
+  the services may change their rules.
+- **GUI.** The web interface has no authentication and no user accounts. It is safe only on
+  the local machine (the default bind address is `127.0.0.1`).
 
 ---
 
@@ -689,16 +951,16 @@ Listed so that nobody mistakes them for features.
 
 | Item | Status |
 | --- | --- |
-| Online retrieval benchmark against an external gold standard | Not started — the open empirical question |
-| Study of effect on real pipelines (more than one deployment) | Not started |
+| Online retrieval benchmark against an external gold standard | Not started; the open empirical question |
+| Study of the effect on real pipelines (more than one deployment) | Not started |
 | Semantic (embedding) reranker as an `[embed]` extra | Deferred until users report retrieval failures the trigram reranker cannot fix |
-| OpenAlex API-key support | Not implemented |
-| HTTPS for the arXiv endpoint (the code calls `http://export.arxiv.org`) | Not implemented |
-| Parallel fetching, corpus index, log rotation | Not implemented (see [Scalability](#8-modularity-and-scalability)) |
-| MCP: HTTP transport, progress notifications for long audits | Only stdio, no progress events |
-| Archival DOI (Zenodo) | Not yet assigned; `CITATION.cff` has a placeholder |
+| Rotation or compaction of the corpus and the JSONL outputs | Not implemented; files only grow |
+| Persistent corpus index | The index is rebuilt in memory by each process |
+| MCP over HTTP, progress notifications for long audits | Only stdio; no progress events |
+| GUI: authentication, cancelling a running operation, live progress of an audit | Not implemented |
+| Docker image | Not provided |
+| Archival DOI (Zenodo) | Not yet assigned; `CITATION.cff` has no DOI |
 | English version of the reranker benchmark report | The report is in Italian |
-| Reorganisation of `examples/` into demos and benchmarks | Planned |
 
 ---
 
@@ -707,21 +969,27 @@ Listed so that nobody mistakes them for features.
 - **No warranty.** The software is provided "as is", without warranty of any kind, as stated
   in the [MIT License](LICENSE). The author is not liable for any claim, damage or other
   liability arising from its use.
-- **Not medical, clinical or professional advice.** LAPPATO_MCB is not a medical device and has
-  not been validated for any clinical, diagnostic, regulatory, financial, legal or safety-critical
-  use. Examples that use clinical datasets (such as WDBC) demonstrate software behaviour only.
+- **Not medical, clinical or professional advice.** LAPPATO_MCB is not a medical device. It has
+  not been validated for any clinical, diagnostic, regulatory, financial, legal or
+  safety-critical use. Examples that use clinical datasets (such as WDBC) demonstrate software
+  behaviour only.
 - **Heuristics, not verdicts.** Detector outputs and severities are rule-based heuristics. A card
-  is a prompt to investigate; the absence of a card is not proof that a pipeline is sound.
+  is a prompt to investigate. The absence of a card is not proof that a pipeline is sound.
 - **No endorsement of retrieved works.** Papers are selected automatically and may be irrelevant,
-  outdated, low-quality or retracted. Their listing is not an endorsement; read and assess the
-  primary sources yourself. Retrieved titles and abstracts remain the property of their copyright holders.
-- **Third-party services.** Online use sends queries — derived from manifests and from your
-  `lappato_context.json` — to arXiv, OpenAlex and Crossref, and your contact e-mail if you set
-  `LAPPATO_MCB_MAILTO`. You are responsible for complying with each service's terms and rate
-  limits, and for not sending confidential information. Availability of these services is not guaranteed.
-- **AI assistants.** When driven through MCP, actions are chosen by an AI model. The server confines
-  file access to `--root` and defaults to offline mode, but you remain responsible for reviewing
-  any change an assistant makes to your code or data.
+  outdated, low-quality or retracted. Listing a paper is not an endorsement; read and assess the
+  primary sources yourself. Retrieved titles and abstracts remain the property of their
+  copyright holders.
+- **Third-party services.** Online use sends queries to arXiv, OpenAlex and Crossref. The queries
+  come from the manifests and from your `lappato_context.json`. Your contact e-mail and API key
+  are also sent if you configure them. You are responsible for complying with each service's
+  terms and rate limits, and for not sending confidential information. The availability of these
+  services is not guaranteed.
+- **AI assistants.** When the tools are driven through MCP, an AI model chooses the actions. The
+  server confines file access to `--root` and defaults to offline mode. You remain responsible
+  for reviewing any change an assistant makes to your code or data.
+- **Local web interface.** The optional GUI executes library operations, including ones that
+  write files and contact online services, for anyone who can reach its address. Do not expose it
+  on a network.
 - **Independence.** This is an independent project. It is not affiliated with, sponsored by or
   endorsed by any organisation named in this document. Views and code are the author's own.
 
@@ -730,63 +998,76 @@ Listed so that nobody mistakes them for features.
 ## 14. Third-party software, data and trademarks
 
 **Software.** The library has no runtime dependencies and redistributes no third-party code.
-Optional extras install packages under their own licenses, all permissive and compatible with MIT:
+Optional extras, the GUI package and development tools install packages under their own
+licenses. All are permissive and compatible with distributing this project under MIT:
 
-| Extra | Packages | Licenses |
+| Where | Packages | Licenses |
 | --- | --- | --- |
 | `[examples]` | NumPy, scikit-learn, LightGBM | BSD-3-Clause (NumPy also bundles other permissive terms), BSD-3-Clause, MIT |
 | `[reports]` | matplotlib | Matplotlib License (PSF-based) |
 | `[insights]` | SciPy | BSD-3-Clause |
-| `[mcp]` | `mcp` (Model Context Protocol Python SDK) and its dependencies | MIT; dependencies MIT, BSD, Apache-2.0, PSF; `certifi` MPL-2.0 (unmodified) |
-| `[dev]` | pytest, build | MIT |
+| `[mcp]` | `mcp` (Model Context Protocol Python SDK) and its dependencies | MIT; dependencies MIT, BSD, Apache-2.0, PSF; `certifi` MPL-2.0 (used unmodified) |
+| `gui/` package | Starlette, Uvicorn | BSD-3-Clause, BSD-3-Clause |
+| `gui[dev]` | pytest, HTTPX | MIT, BSD-3-Clause |
+| `[dev]` | pytest, build, ruff | MIT, MIT, MIT |
+
+The GUI front end contains no third-party code, fonts or icons. Its logo and icons were
+drawn for this project, and text is rendered with the operating system's fonts.
 
 **Data sources** queried at runtime:
 
 | Source | Terms |
 | --- | --- |
-| [arXiv API](https://info.arxiv.org/help/api/tou.html) | Metadata, including abstracts, under CC0 1.0; at most one request every 3 s (the code waits 3 s). *Thank you to arXiv for use of its open access interoperability.* |
-| [OpenAlex](https://openalex.org/about) | Data under CC0. Cite Priem, Piwowar & Orr (2022). Access rules changed in 2026. |
+| [arXiv API](https://info.arxiv.org/help/api/tou.html) | Metadata, including abstracts, under CC0 1.0; at most one request every 3 s (the arXiv lane waits 3 s). *Thank you to arXiv for use of its open access interoperability.* |
+| [OpenAlex](https://openalex.org/about) | Data under CC0. Cite Priem, Piwowar & Orr (2022). Access rules changed in 2026; an API key can be configured. |
 | [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | Metadata reusable for any purpose; some abstracts may be copyrighted by publishers or authors. |
 | [JOSS](https://joss.theoj.org/about) | Reached through Crossref metadata; papers are CC BY 4.0. |
 
-**Example datasets** (downloaded or loaded at runtime, not stored in this repository):
+**Example datasets** are loaded or downloaded at runtime and are not stored in this repository:
 
-- *Breast Cancer Wisconsin (Diagnostic)* — Wolberg, W., Mangasarian, O., Street, N., Street, W. (1993),
+- *Breast Cancer Wisconsin (Diagnostic)*: Wolberg, W., Mangasarian, O., Street, N., Street, W. (1993),
   UCI Machine Learning Repository, <https://doi.org/10.24432/C5DW2B>, CC BY 4.0, as shipped with scikit-learn.
-- *20 Newsgroups* — fetched by scikit-learn at runtime; no license is stated by its original distributor.
+- *20 Newsgroups*: fetched by scikit-learn at runtime; its original distributor states no license.
 - The time-series demo uses synthetic data.
 
-**Versioned samples.** `docs/sample_outputs/` and `docs/figures/data/` keep titles, identifiers and
-URLs of retrieved records; abstracts are kept only for arXiv records (CC0).
+**Versioned samples.** `docs/sample_outputs/` and `docs/figures/data/` keep the titles,
+identifiers and URLs of retrieved records. Abstracts are kept only for arXiv records (CC0).
+The screenshots in `docs/screenshots/` show titles of retrieved records as bibliographic
+references.
 
 **Trademarks.** arXiv is a registered trademark of Cornell University. OpenAlex, Crossref, the Journal
 of Open Source Software, Python, GitHub, Model Context Protocol, Claude, Claude Code, Visual Studio Code,
-Cursor, JetBrains, ChatGPT, Gemini, MLflow, Weights & Biases, TensorBoard, LightGBM, scikit-learn and all
-other names are trademarks or registered trademarks of their respective owners, used here only to identify
-products and services. Their use implies no affiliation or endorsement.
+Cursor, JetBrains, ChatGPT, Gemini, MLflow, Weights & Biases, TensorBoard, LightGBM, scikit-learn,
+Starlette, Uvicorn, Intel and all other names are trademarks or registered trademarks of their respective
+owners. They are used here only to identify products and services. Their use implies no affiliation
+or endorsement.
 
 ---
 
 ## 15. License, citation, author
 
-**License.** [MIT](LICENSE) © 2026 Massimiliano Caretti.
+**License.** [MIT](LICENSE) © 2026 Massimiliano Caretti. The MIT license applies to the
+library, the GUI package, the examples, the figures and the documentation in this repository.
 
-**Citation.** Please cite the software using [`CITATION.cff`](CITATION.cff) (GitHub shows a
-"Cite this repository" button), or:
+**Citation.** Please cite the software using [`CITATION.cff`](CITATION.cff); GitHub shows a
+"Cite this repository" button for it. Alternatively:
 
 ```bibtex
 @software{caretti_lappato_mcb,
   author  = {Caretti, Massimiliano},
   title   = {{LAPPATO\_MCB}: Literature-Aware Pipeline Partner for Adaptive Transplant Optimization},
-  version = {1.7.0},
+  version = {2.0.0},
   year    = {2026},
   url     = {https://github.com/massimiliano-caretti/Lappato_MCB},
   license = {MIT}
 }
 ```
 
-**Contributing.** See [`CONTRIBUTING.md`](CONTRIBUTING.md); issues and proposals for new manifests are
-welcome through the [issue templates](.github/ISSUE_TEMPLATE/).
+**Changes.** [`CHANGELOG.md`](CHANGELOG.md). Version 2.0.0 is a clean break, with a migration
+table for the 1.x names.
+
+**Contributing.** See [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues and proposals for new manifests
+are welcome through the [issue templates](.github/ISSUE_TEMPLATE/).
 
 **Author.** Massimiliano Caretti — massimiliano.caretti@gmail.com
 

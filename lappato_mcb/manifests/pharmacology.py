@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/pharmacology.py
+# ║ FUNCTION  Weakness manifest of the 'pharmacology' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Pharmacology manifest — PK/PD, dose-response, clinical-trial endpoints.
 
 For pipelines on pharmacokinetics, pharmacodynamics, dose-response
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, rows, summary
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "pharmacology"
 
 DEFAULT_THRESHOLDS = {
@@ -33,6 +43,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _doses_per_compound(path: Path) -> int:
     items = rows(path)
     if not items:
@@ -115,6 +129,10 @@ def _trial_summary(path: Path) -> dict:
     return summary(path, "endpoint_unspecified_share", _trial_endpoint_unspecified_share(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "dose_response_undersampled",

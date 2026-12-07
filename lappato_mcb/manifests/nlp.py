@@ -1,10 +1,16 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/nlp.py
+# ║ FUNCTION  Weakness manifest of the 'nlp' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """NLP manifest — 20newsgroups text classification with sklearn.
 
 Mirrors the WDBC manifest's 5-entry shape (3 evidence-gated +
 2 structural) for direct cross-domain comparability.
 
 Diagnostic CSVs expected in ``checkpoints/`` (emitted by
-``examples/demo_nlp.py``):
+``examples/demos/demo_nlp.py``):
 
   - nlp_per_class.csv          per-class precision/recall/F1 across folds
   - nlp_confusion_top.csv      top off-diagonal confusion pairs
@@ -19,7 +25,9 @@ from pathlib import Path
 RUN_TAG = "nlp"
 
 
-# ─── Activation thresholds (auditable & overridable) ───────────────────
+# ******************************************************************************
+# ** ACTIVATION THRESHOLDS (AUDITABLE & OVERRIDABLE)
+# ******************************************************************************
 # As in ``manifests/wdbc.py``: thresholds live here with their
 # rationale rather than inside the detectors. The values match the
 # 20newsgroups baseline behaviour validated on the bundled demo and
@@ -49,7 +57,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── Evidence checkers ────────────────────────────────────────────────
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ******************************************************************************
 def _per_class_f1_spread_high(csv_path: Path) -> bool:
     """Active when min/max per-class F1 spread exceeds the configured
     warning threshold (default 0.15 — see ``THRESHOLDS``).
@@ -135,7 +145,9 @@ def _token_summary(csv_path: Path) -> dict:
     return {"rows": len(rows), "top_tokens": [r.get("token", "") for r in rows]}
 
 
-# ─── Manifest ─────────────────────────────────────────────────────────
+# ******************************************************************************
+# ** MANIFEST
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "per_class_f1_spread",

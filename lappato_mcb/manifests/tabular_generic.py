@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/tabular_generic.py
+# ║ FUNCTION  Weakness manifest of the 'tabular_generic' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Generic tabular ML manifest.
 
 Expected CSVs:
@@ -12,6 +18,10 @@ from pathlib import Path
 
 from ._common import max_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "tabular_generic"
 
 DEFAULT_THRESHOLDS = {
@@ -28,6 +38,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _calibration_poor(path: Path) -> bool:
     return (
         max_value(path, "brier", "brier_score") > THRESHOLDS["brier_warning"]
@@ -76,6 +90,10 @@ def _drift_summary(path: Path) -> dict:
     }
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST = [
     {
         "id": "probability_calibration",

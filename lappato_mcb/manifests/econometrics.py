@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/econometrics.py
+# ║ FUNCTION  Weakness manifest of the 'econometrics' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Econometrics manifest — IV, panel data, DiD, RDD pipelines.
 
 For pipelines on instrumental-variable estimation, panel-data fixed
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, min_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "econometrics"
 
 DEFAULT_THRESHOLDS = {
@@ -33,6 +43,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _weak_instrument(path: Path) -> bool:
     vals = values(path, "first_stage_F", "F", "f_stat")
     return bool(vals) and min(vals) < THRESHOLDS["weak_instrument_F_warning"]
@@ -113,6 +127,10 @@ def _panel_attrition_summary(path: Path) -> dict:
     return summary(path, "max_attrition_share", max_value(path, "attrition_share", "attrition", "drop_share"))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "weak_instrument",

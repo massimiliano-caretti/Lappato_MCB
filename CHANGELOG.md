@@ -4,6 +4,110 @@ All notable changes to LAPPATO_MCB are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] — 2026-12-07
+
+Restructuring release and a **clean break**: modules were moved into layered
+packages with one responsibility each, and several 1.x names were removed.
+The checks themselves are unchanged. Manifests, detectors, thresholds,
+queries, the score formula and the output files (card fields, meta-log
+columns, file names) are the same as in 1.7.0. The core still has no runtime
+dependencies. See the migration table at the end of this section.
+
+### Added
+
+- **Layered package.** `foundation/` (configuration, errors, structured
+  logging, tracing, async helpers), `sources/` (adapters, gateway, per-host
+  scheduler), `retrieval/`, `detection/`, `validation/`, `engine/`,
+  `reporting/`, `operations/`, `cli/`, `mcp_server/`. The dependency direction
+  is enforced by `tests/architecture/test_layout.py`.
+- **Operation catalogue** (`lappato_mcb.operations`): 17 documented async
+  operations. Their JSON schemas, descriptions and examples are generated from
+  Google docstrings. `invoke(name, ctx, args)` validates the arguments.
+  `OperationContext.sandboxed(root)` confines every path and defaults to offline.
+- **Command line** `lappato-mcb`: one subcommand per operation, JSON on stdout.
+  Exit codes: 0 success, 1 the check failed (`"ok": false`), 2 error.
+- **Centralised configuration**: `foundation/defaults.toml`, a user TOML file
+  (`$LAPPATO_MCB_CONFIG` or `./lappato_mcb.toml`) and environment variables
+  `LAPPATO_MCB__<SECTION>__<KEY>`, with strict validation. Sources, delays,
+  filters, score weights, dedup threshold, reranker blend, output stages,
+  logging and detector thresholds (`[thresholds.<domain>]`) are all
+  configurable. A source with an existing adapter can be added by
+  configuration alone.
+- **Structured errors**: `LappatoError` subclasses with a stable `code`, a
+  `hint` and `details`; `describe_error()` turns any exception into `ErrorInfo`.
+- **Structured logging**: JSON records through a queue listener; `span()` and
+  `@traced` record `duration_ms` and `status`. Handlers can have their own level.
+- **Async throughout**: `arun_once()`, `adetect()`, `asearch_literature()`.
+  The synchronous wrappers also work inside a running event loop.
+- **Concurrent fetching** across hosts (one lane per host, polite delay
+  inside a lane, results in plan order); `[engine] concurrent_sources`.
+- **Inverted index** for offline corpus search.
+- **OpenAlex API key** (`[sources.OpenAlex] api_key`), masked in every output.
+- **MCP server**: 17 tools generated from the catalogue, 7 resources and 4
+  prompts. A failing tool returns `{"error": {...}}` as a tool error and never
+  stops the server.
+- **Optional web GUI** in the separate package `gui/` (`lappato_mcb_gui`,
+  command `lappato-mcb-gui`): every operation reachable from a browser, local
+  only, sandboxed. The library does not import it.
+- `examples/benchmarks/performance/measure_overheads.py` (scheduling, span
+  cost, corpus search) and `examples/README.md`.
+- Test suite reorganised into `tests/unit`, `tests/integration` and
+  `tests/architecture` (1005 tests), plus `gui/tests` (35 tests). A CI job runs
+  without optional extras, and another runs the GUI tests.
+
+### Changed
+
+- **Python ≥ 3.11** (was 3.9; the MCP extra needed 3.10).
+- The arXiv endpoint uses HTTPS.
+- `LAPPATO_MCB(...)` keyword arguments left at `None` take their value from
+  the configuration; the defaults are the same values as in 1.7.0.
+- `manifests.get()` raises `UnknownDomainError` and `load_schema()` raises
+  `SchemaNotFoundError`. They subclass `KeyError` and `FileNotFoundError`, so
+  existing `except` clauses keep working.
+- `search_literature(sources=[])` now raises `InvalidArgumentError` instead of
+  silently using the general sources.
+- `reporting/pdf.py` writes and closes one page at a time; previously all
+  pages were open together.
+- `examples/` split into `demos/` and `benchmarks/`; no `sys.path` changes.
+- Every source file starts with a header naming its path and function, and
+  logical blocks are separated by `*` frames.
+
+### Fixed
+
+- `manifests/pipeline_health.py` imported a module path that no longer
+  existed after the move of the statistics helpers.
+
+### Removed
+
+- `lappato_mcb/core.py` and the module-level constants `SOURCES`,
+  `GENERAL_SOURCES`, `DEFAULT_SCORE_WEIGHTS`, `CHECKPOINTS_DIRNAME`,
+  `CORPUS_FILENAME` (now configuration).
+- The Tk viewer `examples/gui.py` (replaced by the web GUI) and
+  `examples/validate_evidence_csv.py` (replaced by `lappato-mcb validate-evidence`).
+- MCP resource `lappato://schemas/{domain}`: the schema is in
+  `describe_manifest` (`evidence_schema`) and in `lappato://manifests/{domain}`.
+
+### Migration from 1.x
+
+| 1.x | 2.0 |
+| --- | --- |
+| `from lappato_mcb.core import LAPPATO_MCB, RunArtefacts, ScoreWeights` | `from lappato_mcb import LAPPATO_MCB, RunArtefacts, ScoreWeights` (unchanged at top level) |
+| `lappato_mcb.DEFAULT_SCORE_WEIGHTS` | `ScoreWeights.from_settings()` or `[scoring]` |
+| `lappato_mcb.SOURCES`, `GENERAL_SOURCES` | `get_settings().enabled_sources()`, `lappato_mcb.sources.registry.general_source_names()` |
+| `core.CHECKPOINTS_DIRNAME`, `core.CORPUS_FILENAME` | `[paths] checkpoints_dirname`, `corpus_filename` |
+| `lappato_mcb.literature.search_literature` | `lappato_mcb.search_literature` (async: `asearch_literature`) |
+| `lappato_mcb.cache` (`CorpusCache`, `merge_jsonl_into_corpus`) | `lappato_mcb.retrieval.corpus` |
+| `lappato_mcb.fingerprint` | `lappato_mcb.retrieval.fingerprint` |
+| `lappato_mcb.meta_log` | `lappato_mcb.engine.metrics` |
+| `lappato_mcb.analysis`, `plots`, `pdf_builder`, `reports` | `lappato_mcb.reporting.analysis`, `.plots`, `.pdf`, `.packs` |
+| `lappato_mcb._stats` | `lappato_mcb.foundation.stats` |
+| `LAPPATO_MCB_MAILTO`, `LAPPATO_MCB_MCP_ROOT`, `LAPPATO_MCB_MCP_ONLINE` | still read; preferred: `[http] mailto`, `[mcp] root`, `[mcp] online` |
+| `python examples/validate_evidence_csv.py --domain D --checkpoints DIR` | `lappato-mcb validate-evidence --domain D --project-root ROOT` |
+| `python examples/demo_<tag>.py` | `python examples/demos/demo_<tag>.py` |
+| `python examples/validate_score.py`, `measure_recall*.py`, `benchmark_reranker_stdlib.py`, `compare_targeted_vs_naive.py` | `python examples/benchmarks/<area>/<same name>.py` |
+| `python examples/gui.py` (Tk) | `pip install -e gui && lappato-mcb-gui` |
+| MCP: 6 tools | 17 tools; the six 1.x tools keep their names and arguments (`run_audit` gains `search` and `write_outputs`) |
+
 ## [1.7.0] — 2026-10-22
 
 Adds an optional **Model Context Protocol server**, so MCP clients

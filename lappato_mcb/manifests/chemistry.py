@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/chemistry.py
+# ║ FUNCTION  Weakness manifest of the 'chemistry' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Chemistry manifest — cheminformatics, computational chemistry, sampling.
 
 For pipelines that operate on molecular structures, reactions, or chemical
@@ -19,6 +25,10 @@ from pathlib import Path
 
 from ._common import f, max_value, mean, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "chemistry"
 
 DEFAULT_THRESHOLDS = {
@@ -34,7 +44,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── detector 1 — structure validity ───────────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 1 — STRUCTURE VALIDITY
+# ******************************************************************************
 def _validity_rate(path: Path) -> float:
     items = rows(path)
     total_n = 0.0
@@ -64,7 +76,9 @@ def _validity_summary(path: Path) -> dict:
     return summary(path, "valid_share", _validity_rate(path))
 
 
-# ─── detector 2 — chemical space coverage ──────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 2 — CHEMICAL SPACE COVERAGE
+# ******************************************************************************
 def _space_coverage(path: Path) -> float:
     direct = values(path, "coverage", "covered_share")
     if direct:
@@ -97,7 +111,9 @@ def _coverage_summary(path: Path) -> dict:
     return summary(path, "min_descriptor_coverage", _space_coverage(path))
 
 
-# ─── detector 3 — thermodynamic consistency ────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 3 — THERMODYNAMIC CONSISTENCY
+# ******************************************************************************
 def _thermodynamic_consistency_violation(path: Path) -> bool:
     return max_value(path, "closure_error", "cycle_error", "delta") > THRESHOLDS["thermodynamic_closure_warning"]
 
@@ -106,7 +122,9 @@ def _thermodynamics_summary(path: Path) -> dict:
     return summary(path, "max_closure_error", max_value(path, "closure_error", "cycle_error", "delta"))
 
 
-# ─── detector 4 — reaction-balance violation ───────────────────────────
+# ******************************************************************************
+# ** DETECTOR 4 — REACTION-BALANCE VIOLATION
+# ******************************************************************************
 def _parse_atom_string(s: str) -> dict[str, float]:
     out: dict[str, float] = {}
     if not s:
@@ -144,7 +162,9 @@ def _reaction_summary(path: Path) -> dict:
     return {"rows": len(rows(path)), "n_unbalanced": _reaction_unbalanced_count(path)}
 
 
-# ─── detector 5 — stereochemistry information dropped ──────────────────
+# ******************************************************************************
+# ** DETECTOR 5 — STEREOCHEMISTRY INFORMATION DROPPED
+# ******************************************************************************
 def _stereo_loss_share(path: Path) -> float:
     items = rows(path)
     total = 0.0
@@ -169,6 +189,10 @@ def _stereo_summary(path: Path) -> dict:
     return summary(path, "stereo_loss_share", _stereo_loss_share(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "structure_validity_low",

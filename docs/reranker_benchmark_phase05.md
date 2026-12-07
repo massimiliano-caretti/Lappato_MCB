@@ -12,7 +12,7 @@
 | Topic totali | 505 |
 | Paper sintetici per topic | 20 (1 rilevante + 19 rumore) |
 | Random seed | 42 (run completamente deterministico) |
-| Script | [`examples/benchmark_reranker_stdlib.py`](../examples/benchmark_reranker_stdlib.py) |
+| Script | [`examples/benchmarks/reranking/benchmark_reranker_stdlib.py`](../examples/benchmarks/reranking/benchmark_reranker_stdlib.py) |
 | Test di regressione | [`tests/test_trigram_reranker.py`](../tests/test_trigram_reranker.py) |
 | Run completo | ~1 secondo, CPU singolo core |
 
@@ -161,7 +161,7 @@ Senza dati su quanto frequenti siano i casi sinonimo-puro nei manifest reali, lo
 | Le "varianti morfologiche" sono prefissi/suffissi standard | Il reranker semantico (MiniLM) qui è probabilmente *sotto*-stimato perché non testiamo sinonimi puri |
 | Il rumore è generato da un dizionario di 25 parole funzionali | I decoy lessicali non rappresentano la varietà del rumore arXiv reale |
 | 20 paper per topic, fissi | Diversi K e diverse densità di rumore potrebbero invertire qualche risultato |
-| Il segnale lessicale è token-overlap intero (=BM25-lite) | Il lex `_score_hit` reale del core è più ricco (recency, citazioni); i numeri qui sono uno stress-test del "solo lessicale" |
+| Il segnale lessicale è token-overlap intero (=BM25-lite) | Il lex `score_hit` reale della libreria è più ricco (recency, citazioni); i numeri qui sono uno stress-test del "solo lessicale" |
 | Risultati su synthetic ≠ risultati online | Sui veri arXiv harvests, il lessicale è probabilmente più forte (la query ha più token discriminanti); il delta atteso del reranker resta plausibilmente positivo, magnitude ignota |
 
 I test di regressione in `tests/test_trigram_reranker.py` pinzano i numeri così come misurati qui: se driftano, sapremo che qualcosa è cambiato.

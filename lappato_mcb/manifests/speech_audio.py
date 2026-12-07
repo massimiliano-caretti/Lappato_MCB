@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/speech_audio.py
+# ║ FUNCTION  Weakness manifest of the 'speech_audio' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Speech and audio ML manifest."""
 from __future__ import annotations
 
@@ -6,6 +12,10 @@ from pathlib import Path
 
 from ._common import max_value, spread, summary
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "speech_audio"
 
 DEFAULT_THRESHOLDS = {
@@ -20,6 +30,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _wer_high(path: Path) -> bool:
     return max_value(path, "wer", "cer") > THRESHOLDS["wer_warning"]
 
@@ -44,6 +58,10 @@ def _speaker_summary(path: Path) -> dict:
     return summary(path, "speaker_group_gap", spread(path, "wer", "accuracy", "f1"))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST = [
     {
         "id": "high_transcription_error",

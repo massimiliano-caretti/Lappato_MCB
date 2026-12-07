@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lappato_mcb"
-version = "1.7.0"
+dynamic = ["version"]
 description = "Literature-aware framework for machine-learning pipelines"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "MIT"
 authors = [
   { name = "Massimiliano Caretti", email = "massimiliano.caretti@gmail.com" }
@@ -28,11 +28,11 @@ classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Science/Research",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.9",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Framework :: AsyncIO",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Scientific/Engineering :: Information Analysis",
 ]
@@ -47,24 +47,20 @@ examples = [
 reports = [
   "matplotlib",
 ]
-# v1.6 — accelerates the new insight detectors' statistical helpers.
-# Without this extra LAPPATO_MCB still works (pure-Python Numerical
-# Recipes fallbacks ship in lappato_mcb._stats); installing scipy is
-# purely for numerical robustness on edge-case tables and a small
-# speed-up on very large pipelines.
+# Optional: SciPy replaces the pure-Python p-value helpers of
+# lappato_mcb.foundation.stats (numerical robustness on edge cases).
 insights = [
   "scipy",
 ]
-# v1.7 — Model Context Protocol server (``lappato-mcb-mcp``). The SDK
-# requires Python >= 3.10; on 3.9 the extra installs nothing and the
-# entry point exits with an explanatory message. The core library
+# Model Context Protocol server (``lappato-mcb-mcp``). The core library
 # never imports it.
 mcp = [
-  "mcp>=2.3,<3; python_version >= '3.10'",
+  "mcp>=2.3,<3",
 ]
 dev = [
   "pytest",
   "build",
+  "ruff",
 ]
 all = [
   "numpy",
@@ -72,10 +68,11 @@ all = [
   "lightgbm",
   "matplotlib",
   "scipy",
-  "mcp>=2.3,<3; python_version >= '3.10'",
+  "mcp>=2.3,<3",
 ]
 
 [project.scripts]
+lappato-mcb = "lappato_mcb.cli.app:main"
 lappato-mcb-mcp = "lappato_mcb.mcp_server.__main__:main"
 
 [project.urls]
@@ -88,17 +85,20 @@ Changelog = "https://github.com/massimiliano-caretti/Lappato_MCB/blob/main/CHANG
 [tool.setuptools]
 packages = { find = { include = ["lappato_mcb", "lappato_mcb.*"] } }
 
+[tool.setuptools.dynamic]
+version = { attr = "lappato_mcb.foundation.version.__version__" }
+
 [tool.setuptools.package-data]
-# Evidence schemas are read at runtime by lappato_mcb.validation (and the
-# MCP server), so they must ship inside wheels, not only in the sdist.
+# Read at runtime, so they must ship inside wheels, not only in the sdist.
 "lappato_mcb.manifests" = ["schemas/*.json"]
+"lappato_mcb.foundation" = ["defaults.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py311"
 
 [tool.ruff.lint]
 # E,F = pyflakes/pycodestyle errors. I = import-sort. UP = pyupgrade

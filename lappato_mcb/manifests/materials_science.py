@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/materials_science.py
+# ║ FUNCTION  Weakness manifest of the 'materials_science' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Materials-science manifest — DFT / MD / phase / defect / crystal pipelines.
 
 For pipelines on density-functional theory, ab-initio MD, machine-learning
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, rows, summary
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "materials_science"
 
 DEFAULT_THRESHOLDS = {
@@ -33,6 +43,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _convergence_diff(path: Path, energy_col: str = "total_energy") -> float:
     items = rows(path)
     if len(items) < 2:
@@ -103,6 +117,10 @@ def _extrapolation_summary(path: Path) -> dict:
     return summary(path, "max_train_distance", max_value(path, "nearest_train_distance", "domain_distance"))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "kpoint_unconverged",

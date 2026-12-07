@@ -1,0 +1,117 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/operations/catalog/manifests.py
+# ║ FUNCTION  Operations that describe the domain knowledge: which manifests
+# ║           exist, what each detector reads and searches, and its thresholds.
+# ╚═════════════════════════════════════════════════════════════════════════════
+from __future__ import annotations
+
+from typing import Any
+
+from ... import manifests
+from ...foundation.errors import SchemaNotFoundError
+from ...validation import list_schema_domains, load_schema
+from ..context import OperationContext
+from ..registry import Domain, operation
+
+
+# ******************************************************************************
+# ** MANIFESTS
+# ******************************************************************************
+@operation(category="manifests", title="List manifests", read_only=True)
+async def list_manifests(ctx: OperationContext) -> dict[str, Any]:
+    """List every registered domain manifest.
+
+    Start here to choose the domain matching a pipeline; ``pipeline_health``
+    is domain-agnostic.
+
+    Returns:
+        ``{"manifests": [...]}`` with, per domain: ``domain``, ``run_tag``,
+        ``n_weaknesses``, ``n_evidence_gated``, ``n_structural`` and
+        ``has_evidence_schema``.
+    """
+    with_schema = set(list_schema_domains())
+    rows = []
+    for domain in manifests.DOMAINS:
+        manifest, run_tag = manifests.get(domain, ctx.settings)
+        gated = sum(1 for w in manifest if w.get("evidence"))
+        rows.append({
+            "domain": domain, "run_tag": run_tag, "n_weaknesses": len(manifest),
+            "n_evidence_gated": gated, "n_structural": len(manifest) - gated,
+            "has_evidence_schema": domain in with_schema,
+        })
+    return {"manifests": rows}
+
+
+@operation(category="manifests", title="Describe a manifest", read_only=True,
+           examples=({"domain": "timeseries"},))
+async def describe_manifest(ctx: OperationContext, domain: Domain) -> dict[str, Any]:
+    """Describe the weaknesses a manifest detects and the evidence each one needs.
+
+    Args:
+        domain: Domain id (see list_manifests).
+
+    Returns:
+        ``{"domain", "run_tag", "weaknesses", "evidence_schema"}``; each weakness
+        has ``id``, ``title``, ``evidence_file`` (None when structural),
+        ``structural``, ``sources``, ``query_templates``, ``transplant``,
+        ``why_it_matters``, ``next_checks`` and ``success_criteria``.
+    """
+    manifest, run_tag = manifests.get(domain, ctx.settings)
+    try:
+        schema = load_schema(domain)
+    except SchemaNotFoundError:
+        schema = None
+    return {
+        "domain": domain,
+        "run_tag": run_tag,
+        "weaknesses": [describe_weakness(w, ctx) for w in manifest],
+        "evidence_schema": schema,
+    }
+
+
+def describe_weakness(w: dict, ctx: OperationContext) -> dict[str, Any]:
+    """Serializable description of one manifest entry (callables omitted)."""
+    return {
+        "id": w["id"],
+        "title": w["title"],
+        "evidence_file": w.get("evidence") or None,
+        "structural": not w.get("evidence"),
+        "sources": list(w.get("sources") or ctx.settings.general_sources()),
+        "query_templates": list(w.get("queries") or []),
+        "transplant": w.get("transplant", ""),
+        "why_it_matters": w.get("why_it_matters", ""),
+        "next_checks": list(w.get("next_checks") or []),
+        "success_criteria": list(w.get("success_criteria") or []),
+    }
+
+
+# ******************************************************************************
+# ** THRESHOLDS
+# ******************************************************************************
+@operation(category="manifests", title="Read thresholds", read_only=True,
+           examples=({"domain": "wdbc"},))
+async def get_thresholds(ctx: OperationContext, domain: Domain) -> dict[str, Any]:
+    """Return the detector thresholds of a domain, with defaults and overrides.
+
+    Overrides come from ``[thresholds.<domain>]`` in the configuration or
+    from ``override_thresholds()`` calls in the same process.
+
+    Args:
+        domain: Domain id.
+
+    Returns:
+        ``{"domain", "thresholds"}``; each threshold has ``name``, ``value``,
+        ``default`` and ``overridden``.
+    """
+    manifests.get(domain, ctx.settings)
+    module = manifests.MODULES[domain]
+    defaults = dict(module.DEFAULT_THRESHOLDS)
+    current = dict(module.THRESHOLDS)
+    return {
+        "domain": domain,
+        "thresholds": [
+            {"name": name, "value": current.get(name), "default": defaults.get(name),
+             "overridden": current.get(name) != defaults.get(name)}
+            for name in sorted(set(defaults) | set(current))
+        ],
+    }

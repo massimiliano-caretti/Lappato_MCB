@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/validation/evidence.py
+# ║ FUNCTION  Check a pipeline's evidence CSVs against a manifest's JSON
+# ║           Schema (columns, aliases, numeric types) and generate the
+# ║           csv.DictWriter code that would emit a missing or incomplete file.
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Validate host-pipeline evidence CSVs against a manifest's JSON Schema.
 
 The schemas live under ``lappato_mcb/manifests/schemas/<run_tag>.schema.json``
@@ -20,9 +26,8 @@ Behaviour
 - Aliases are accepted: a CSV emitting ``acc`` is treated the same as
   ``accuracy`` if the schema lists the alias.
 
-Stdlib-only (``csv`` + ``json``). The command-line front-end lives in
-``examples/validate_evidence_csv.py``; the MCP server exposes the same
-logic as the ``validate_evidence`` tool.
+Stdlib-only (``csv`` + ``json``). The ``lappato-mcb validate`` command, the MCP ``validate_evidence``
+tool and the web GUI all call this module.
 """
 from __future__ import annotations
 
@@ -30,17 +35,26 @@ import csv
 import json
 from pathlib import Path
 
+from ..foundation.errors import SchemaNotFoundError
+
+# ******************************************************************************
+# ** SCHEMAS
+# ******************************************************************************
 SCHEMA_DIR = Path(__file__).resolve().parents[1] / "manifests" / "schemas"
 
 
 def load_schema(domain: str) -> dict:
     """Return the parsed evidence schema for ``domain``.
 
-    Raises :class:`FileNotFoundError` when no schema ships for it.
+    Raises:
+        SchemaNotFoundError: No schema ships for it (a ``FileNotFoundError``).
     """
     p = SCHEMA_DIR / f"{domain}.schema.json"
     if not p.exists():
-        raise FileNotFoundError(f"no schema for domain {domain!r} at {p}")
+        raise SchemaNotFoundError(
+            f"no evidence schema for domain {domain!r}",
+            hint="Every registered domain ships lappato_mcb/manifests/schemas/<domain>.schema.json.",
+        )
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -49,6 +63,9 @@ def list_schema_domains() -> list[str]:
     return sorted(p.stem.replace(".schema", "") for p in SCHEMA_DIR.glob("*.schema.json"))
 
 
+# ******************************************************************************
+# ** FILE VALIDATION
+# ******************************************************************************
 def _read_csv_header_and_sample(path: Path, sample_rows: int = 5) -> tuple[list[str], list[dict]]:
     with path.open(newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
@@ -136,7 +153,25 @@ def validate_file(path: Path, file_spec: dict) -> dict:
     }
 
 
+# ******************************************************************************
+# ** FOLDER VALIDATION AND REPORT
+# ******************************************************************************
 def validate_checkpoints(domain: str, checkpoints: Path) -> dict:
+    """Validate every evidence file a domain's schema lists.
+
+    Args:
+        domain: Domain id.
+        checkpoints: Folder holding the CSVs.
+
+    Returns:
+        ``{"domain", "schema_version", "checkpoints", "file_results"}``; each
+        file result has ``present``, ``missing_required``, ``accepted_columns``,
+        ``extra_columns``, ``type_warnings``, ``used_by_detectors``, ``filename``.
+
+    Raises:
+        SchemaNotFoundError: No schema ships for ``domain``.
+    """
+    checkpoints = Path(checkpoints)
     schema = load_schema(domain)
     file_results: list[dict] = []
     for fname, spec in schema.get("evidence_files", {}).items():

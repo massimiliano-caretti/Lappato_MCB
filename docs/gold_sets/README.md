@@ -1,6 +1,6 @@
 # LAPPATO_MCB gold sets
 
-Hand-curated **topic** lists used by [`examples/measure_recall.py`](../../examples/measure_recall.py)
+Hand-curated **topic** lists used by [`examples/benchmarks/recall/measure_recall.py`](../../examples/benchmarks/recall/measure_recall.py)
 to estimate how often LAPPATO_MCB surfaces well-known relevant work for
 each weakness in the bundled manifests.
 
@@ -25,7 +25,7 @@ in `lappato_mcb.manifests.REGISTRY`. Across those files there are
 **~500 hand-curated topics** (10–15 per 5-detector manifest, 32 for
 the 16-detector `pipeline_health`).
 
-The harness in [`examples/measure_recall.py`](../../examples/measure_recall.py)
+The harness in [`examples/benchmarks/recall/measure_recall.py`](../../examples/benchmarks/recall/measure_recall.py)
 discovers gold sets dynamically by globbing
 `docs/gold_sets/*_gold.json`. Adding a new gold set is a one-file
 change — no harness edit needed.

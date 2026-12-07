@@ -1,52 +1,49 @@
-"""Command-line entry point: ``lappato-mcb-mcp`` / ``python -m lappato_mcb.mcp_server``.
-
-Serves over stdio, the transport MCP clients (Claude Code, Claude
-Desktop, IDEs) use for local servers. Nothing but protocol messages
-may be written to stdout; diagnostics go to stderr.
-"""
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/mcp_server/__main__.py
+# ║ FUNCTION  Command-line entry point `lappato-mcb-mcp`: parse flags, enable
+# ║           JSON logging on stderr (stdout carries only protocol messages)
+# ║           and serve over stdio.
+# ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
-from .config import ENV_ONLINE, ENV_ROOT, ServerConfig
+from ..foundation.errors import LappatoError
+from ..foundation.settings import get_settings
+from ..foundation.structured_logging import configure_logging
 
 
-def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Parse ``--root``, ``--online`` and ``--log-level``."""
     p = argparse.ArgumentParser(
         prog="lappato-mcb-mcp",
         description="Run the LAPPATO_MCB Model Context Protocol server over stdio.",
     )
-    p.add_argument(
-        "--root", type=Path, default=None,
-        help=f"Directory every project_root must stay inside "
-             f"(default: ${ENV_ROOT}, else the current directory).",
-    )
-    p.add_argument(
-        "--online", action="store_true",
-        help=f"Query arXiv/OpenAlex/Crossref by default instead of the local "
-             f"corpus (default: ${ENV_ONLINE}, else offline).",
-    )
+    p.add_argument("--root", default=None,
+                   help="Directory every project_root must stay inside (default: [mcp] root, else cwd).")
+    p.add_argument("--online", action="store_true", default=None,
+                   help="Query the online sources by default (default: [mcp] online, else offline).")
+    p.add_argument("--log-level", default=None, help="Override [logging] level (DEBUG, INFO, ...).")
     return p.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args = _parse_args(argv)
-    env = dict(os.environ)  # command-line flags override the environment
-    if args.root is not None:
-        env[ENV_ROOT] = str(args.root)
-    if args.online:
-        env[ENV_ONLINE] = "1"
+    """Start the server; return a process exit code."""
+    args = parse_args(argv)
     try:
-        config = ServerConfig.from_env(env)
+        settings = get_settings()
+        if args.log_level:
+            settings = settings.with_overrides({"logging": {"level": args.log_level.upper()}})
+        configure_logging(settings.logging)
         from .app import build_server
-    except (ImportError, ValueError) as exc:
+
+        server = build_server(settings, root=args.root, online=args.online)
+    except (ImportError, LappatoError) as exc:
         print(f"lappato-mcb-mcp: {exc}", file=sys.stderr)
         return 2
-    build_server(config).run("stdio")
+    server.run(settings.mcp.transport)
     return 0
 
 

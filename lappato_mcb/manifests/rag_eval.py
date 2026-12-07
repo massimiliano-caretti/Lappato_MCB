@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/rag_eval.py
+# ║ FUNCTION  Weakness manifest of the 'rag_eval' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Retrieval-augmented generation evaluation manifest."""
 from __future__ import annotations
 
@@ -6,6 +12,10 @@ from pathlib import Path
 
 from ._common import mean, min_value, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "rag_eval"
 
 DEFAULT_THRESHOLDS = {
@@ -20,6 +30,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _retrieval_recall_low(path: Path) -> bool:
     vals = values(path, "recall_at_k", "hit_rate", "answer_recall")
     return bool(vals and min(vals) < THRESHOLDS["retrieval_recall_warning"])
@@ -45,6 +59,10 @@ def _citation_summary(path: Path) -> dict:
     return summary(path, "mean_citation_mismatch_rate", mean(values(path, "citation_mismatch_rate", "bad_citation_rate")))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST = [
     {
         "id": "low_retrieval_recall",

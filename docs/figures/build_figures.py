@@ -1,3 +1,8 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    docs/figures/build_figures.py
+# ║ FUNCTION  Renders the README figures (light/dark SVG pairs) from values read
+# ║           from the library and from frozen outputs of real runs.
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Render the README figures as light/dark SVG pairs.
 
 Every number drawn here is read from the library itself (manifest
@@ -16,18 +21,17 @@ categorical order (blue, orange) on GitHub's own surfaces.
 from __future__ import annotations
 
 import json
-import sys
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
+from lappato_mcb import get_settings, manifests
+from lappato_mcb.manifests import wdbc
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT))
-
-from lappato_mcb import SOURCES, manifests  # noqa: E402
-from lappato_mcb.fingerprint import DEFAULT_JACCARD_TAU  # noqa: E402
-from lappato_mcb.manifests import wdbc  # noqa: E402
+SOURCES = get_settings().enabled_sources()
+DEFAULT_JACCARD_TAU = get_settings().dedup.jaccard_tau
 
 DATA = HERE / "data"
 
@@ -66,16 +70,18 @@ DARK = Theme(
 STATUS = {"medium": "#fab219", "high": "#ec835a", "critical": "#d03b3b"}
 
 
-# ─── SVG primitives ────────────────────────────────────────────────────
+# ******************************************************************************
+# ** SVG PRIMITIVES
+# ******************************************************************************
 def _attrs(**kw) -> str:
     return " ".join(f'{k.rstrip("_").replace("_", "-")}="{v}"' for k, v in kw.items() if v is not None)
 
 
 def text(x, y, s, size=16, fill=None, weight=400, anchor="start", mono=False, italic=False, **kw):
-    return (
-        f"<text {_attrs(x=x, y=y, font_size=size, font_weight=weight, text_anchor=anchor, fill=fill, font_family=MONO if mono else SANS, font_style='italic' if italic else None, **kw)}{' xml:space=\"preserve\"' if mono else ''}>"
-        f"{escape(str(s))}</text>"
-    )
+    attrs = _attrs(x=x, y=y, font_size=size, font_weight=weight, text_anchor=anchor, fill=fill,
+                   font_family=MONO if mono else SANS, font_style="italic" if italic else None, **kw)
+    preserve = ' xml:space="preserve"' if mono else ""
+    return f"<text {attrs}{preserve}>{escape(str(s))}</text>"
 
 
 def rect(x, y, w, h, fill, stroke=None, rx=10, dash=None, sw=1.5):
@@ -121,7 +127,9 @@ def step_badge(x, y, n, t: Theme, color=None):
             + text(x, y + 5.5, n, size=15, fill="#ffffff", weight=700, anchor="middle"))
 
 
-# ─── data helpers (read from the library, never typed in) ─────────────
+# ******************************************************************************
+# ** DATA HELPERS (READ FROM THE LIBRARY, NEVER TYPED IN)
+# ******************************************************************************
 def registry_counts() -> list[tuple[str, int, int]]:
     """(domain, evidence-gated, structural) for every registered manifest."""
     out = []
@@ -183,7 +191,9 @@ def lines_at(x, y, rows, t: Theme, size=15, gap=21, fill=None, mono=False, weigh
                    for i, r in enumerate(rows))
 
 
-# ─── Figure 1 · overview ───────────────────────────────────────────────
+# ******************************************************************************
+# ** FIGURE 1 · OVERVIEW
+# ******************************************************************************
 def fig_overview(t: Theme) -> tuple[int, int, str, str, str]:
     from lappato_mcb.manifests import timeseries
 
@@ -262,139 +272,160 @@ def fig_overview(t: Theme) -> tuple[int, int, str, str, str]:
         "weakness cards such as heteroscedastic_residuals with severity medium.")
 
 
-# ─── Figure 2 · two interfaces, one engine ────────────────────────────
+# ******************************************************************************
+# ** FIGURE 2 · ONE CATALOGUE, FOUR ENTRY POINTS
+# ******************************************************************************
+def catalogue_facts() -> dict:
+    """Counts read from the operation catalogue and the MCP adapter."""
+    from collections import Counter
+
+    from lappato_mcb.operations import catalogue
+
+    ops = catalogue()
+    facts = {"n_ops": len(ops), "by_category": Counter(op.category for op in ops),
+             "n_resources": None, "n_prompts": None}
+    try:  # the MCP SDK is an optional extra
+        from lappato_mcb.mcp_server import prompts, resources
+
+        facts["n_resources"] = len(resources.STATIC_RESOURCES) + len(resources.DOMAIN_RESOURCES)
+        facts["n_prompts"] = len(prompts.PROMPTS)
+    except ImportError:
+        pass
+    return facts
+
+
 def fig_interfaces(t: Theme):
-    W, H = 1200, 470
+    f = catalogue_facts()
+    W, H = 1200, 520
     b = ""
-    # Python API
-    b += rect(40, 28, 540, 210, t.card, stroke=t.blue, rx=12, sw=2)
-    b += text(64, 66, "Python API", size=21, fill=t.ink, weight=650)
-    b += text(64, 92, "for people and the code they write", size=15, fill=t.ink2)
-    code = ["auditor = LAPPATO_MCB(root, manifest, run_tag)",
-            "auditor.start()  …train…  auditor.stop()",
-            "search_literature(\"conformal prediction\")",
-            "validate_checkpoints(\"wdbc\", root / \"checkpoints\")"]
-    b += rect(64, 108, 492, 104, t.code_bg, rx=8)
-    b += lines_at(80, 134, code, t, size=14, gap=23, fill=t.ink, mono=True)
-    # MCP server
-    b += rect(620, 28, 540, 210, t.card, stroke=t.orange, rx=12, sw=2, dash="8 6")
-    b += text(644, 66, "MCP server", size=21, fill=t.ink, weight=650)
-    b += text(644, 92, "for AI assistants (any Model Context Protocol client)", size=15, fill=t.ink2)
-    tools = ["list_manifests", "describe_manifest", "validate_evidence",
-             "run_audit", "get_weakness_cards", "search_literature"]
-    cx, cy = 644, 110
-    for name in tools:
-        c, cw = chip(cx, cy, name, t, size=13.5)
-        if cx + cw > 1140:
-            cx, cy = 644, cy + 34
-            c, cw = chip(cx, cy, name, t, size=13.5)
+    mcp_extra = (f"{f['n_ops']} tools · {f['n_resources']} resources · {f['n_prompts']} prompts"
+                 if f["n_resources"] is not None else f"{f['n_ops']} tools")
+    entries = [  # (title, command, audience, detail, optional)
+        ("Python library", "import lappato_mcb", "code you write", "LAPPATO_MCB(...) · invoke(name, ctx, args)", False),
+        ("Command line", "lappato-mcb", "people, shell scripts", "one subcommand per operation, JSON out", False),
+        ("MCP server", "lappato-mcb-mcp", "AI assistants", mcp_extra, True),
+        ("Web GUI", "lappato-mcb-gui", "people, in a browser", "separate package in gui/", True),
+    ]
+    bw, gx, y0 = 266, 18, 28
+    for i, (title, cmd, who, detail, optional) in enumerate(entries):
+        x = 28 + i * (bw + gx)
+        col = t.orange if optional else t.blue
+        b += rect(x, y0, bw, 168, t.card, stroke=col, rx=12, sw=2, dash="8 6" if optional else None)
+        b += text(x + 20, y0 + 36, title, size=19, fill=t.ink, weight=650)
+        b += text(x + 20, y0 + 60, f"for {who}", size=14, fill=t.ink2)
+        c, _ = chip(x + 20, y0 + 76, cmd, t, size=13.5)
+        b += c
+        b += lines_at(x + 20, y0 + 130, wrap(detail, 32)[:2], t, size=13.5, gap=19)
+        b += line(x + bw / 2, y0 + 172, x + bw / 2, 246, col, sw=2.5, arrow="a-blue" if not optional else "a-orange")
+    # catalogue
+    b += rect(28, 252, 1144, 112, t.card, stroke=t.hair, rx=12)
+    b += text(52, 288, f"operations/ · catalogue of {f['n_ops']} async operations", size=19, fill=t.ink, weight=650)
+    b += text(52, 312, "JSON schemas, descriptions and examples are generated from each function's Google docstring.",
+              size=14, fill=t.ink2)
+    cx = 52
+    for category, n in f["by_category"].items():
+        c, cw = chip(cx, 326, f"{category} {n}", t, size=13.5, mono=False, bg=t.panel, h=28)
         b += c
         cx += cw + 8
-    b += text(644, 200, "+ resources lappato://manifests/{domain}, lappato://schemas/{domain}",
-              size=13.5, fill=t.ink2, mono=False)
-    # badges under the boxes
-    for x, label, col, soft in ((40, "required · Python ≥ 3.9 · no third-party dependencies", t.blue, t.blue_soft),
-                                (620, "optional · pip install 'lappato_mcb[mcp]' · Python ≥ 3.10", t.orange, t.orange_soft)):
-        c, _ = chip(x, 250, label, t, size=13.5, mono=False, fg=t.ink, bg=soft, h=28, pad=14)
-        b += c
-    # engine
-    b += rect(40, 330, 1120, 100, t.card, stroke=t.hair, rx=12)
-    b += text(64, 366, "lappato_mcb · one engine", size=19, fill=t.ink, weight=650)
-    parts = ["manifests", "detectors", "query rendering", "4 source adapters", "deduplication",
-             "scoring", "weakness cards", "corpus / offline replay"]
-    cx = 64
-    for part in parts:
-        c, cw = chip(cx, 384, part, t, size=13.5, mono=False, bg=t.panel, h=28)
-        b += c
-        cx += cw + 8
-    # arrows: both interfaces call the engine; nothing points back up
-    b += line(310, 288, 310, 326, t.blue, sw=2.5, arrow="a-blue")
-    b += line(890, 288, 890, 326, t.orange, sw=2.5, arrow="a-orange")
-    b += text(904, 314, "imports and calls the engine", size=13.5, fill=t.ink2)
-    b += text(324, 314, "calls the engine directly", size=13.5, fill=t.ink2)
-    b += text(1136, 366, "never imports mcp_server (checked by a test)", size=13.5, fill=t.ink2, anchor="end")
-    return W, H, b, "Two interfaces, one engine", (
-        "The Python API (required, no dependencies) and the optional MCP server both call the same "
-        "lappato_mcb engine; the engine never imports the MCP server.")
+    b += line(600, 368, 600, 404, t.ink2, sw=2.5, arrow="a-ink")
+    # library
+    b += rect(28, 410, 1144, 76, t.card, stroke=t.hair, rx=12)
+    b += text(52, 444, "lappato_mcb layers", size=17, fill=t.ink, weight=650)
+    b += text(52, 468, "engine · detection · manifests · validation · retrieval · sources · reporting · foundation",
+              size=14, fill=t.ink2)
+    b += text(1148, 444, "never imports the MCP server or the GUI", size=13.5, fill=t.ink2, anchor="end")
+    b += text(1148, 468, "(tests/architecture/test_layout.py)", size=13.5, fill=t.muted, anchor="end", mono=True)
+    return W, H, b, "One catalogue, four entry points", (
+        f"The Python library, the lappato-mcb command line, the optional MCP server and the optional web GUI "
+        f"all run the same catalogue of {f['n_ops']} operations on top of the library's layers.")
 
 
-# ─── Figure 3 · anatomy ────────────────────────────────────────────────
+# ******************************************************************************
+# ** FIGURE 3 · ANATOMY
+# ******************************************************************************
 def fig_anatomy(t: Theme):
     tot = totals()
-    import glob
-
-    n_topics = sum(len(v) for f in glob.glob(str(ROOT / "docs/gold_sets/*_gold.json"))
-                   for v in json.loads(Path(f).read_text(encoding="utf-8"))["topics_by_weakness"].values())
+    f = catalogue_facts()
     n_schemas = len(list((ROOT / "lappato_mcb/manifests/schemas").glob("*.schema.json")))
-    layers = [
-        ("Interfaces", "how it is called", [
-            ("core.py · LAPPATO_MCB", "start · stop · run_once", False),
-            ("literature/", "search_literature()", False),
-            ("validation/", "evidence-CSV contract", False),
-            ("mcp_server/", "6 tools · 2 resources", True)]),
-        ("Knowledge", "declarative, versioned", [
+    mcp_role = (f"{f['n_ops']} tools · {f['n_resources']} resources · {f['n_prompts']} prompts"
+                if f["n_resources"] is not None else f"{f['n_ops']} tools")
+    layers = [  # (row, subtitle, [(module, role, optional)])
+        ("Entry points", "how it is called", [
+            ("cli/", f"lappato-mcb · {f['n_ops']} subcommands", False),
+            ("mcp_server/", mcp_role, True),
+            ("gui/ (separate package)", "lappato-mcb-gui · Starlette", True)]),
+        ("Operations", "atomic, async, documented", [
+            ("operations/catalog/", f"{f['n_ops']} operations · JSON schemas", False),
+            ("operations/context.py", "sandbox root · offline default", False)]),
+        ("Engine", "the audit cycle", [
+            ("engine/", "LAPPATO_MCB · cycle · output files", False),
+            ("reporting/", "summaries · PDF and plots: [reports]", False)]),
+        ("Knowledge", "declarative checks", [
             ("manifests/", f"{tot['domains']} domains · {tot['detectors']} detectors", False),
-            ("manifests/schemas/", f"{n_schemas} JSON Schemas", False),
-            ("docs/gold_sets/", f"{n_topics} topics (evaluation only)", False)]),
-        ("Engine", "one monitoring cycle", [
-            ("core.py", "gate → grade → query → fetch → record", False),
-            ("fingerprint.py", f"title trigram dedup, τ = {DEFAULT_JACCARD_TAU:.2f}", False),
-            ("rerankers/", "optional re-ranking Protocol", False)]),
-        ("Sources & memory", "network or local corpus", [
-            ("core.py · adapters", " · ".join(SOURCES), False),
-            ("cache.py", "corpus.jsonl · offline replay", False)]),
-        ("Outputs", "what people and tools read", [
-            ("…_log.md", "human-readable log", False),
-            ("…_weakness_cards.*", "JSONL + latest.json", False),
-            ("…_papers.jsonl", "every kept paper", False),
-            ("…_meta.csv", "per-cycle metrics", False),
-            ("pdf_builder.py", "PDF ([reports] extra)", True)]),
+            ("detection/", "evidence gate · severity", False),
+            ("validation/", f"CSV contracts · {n_schemas} JSON Schemas", False)]),
+        ("Retrieval", "network or local corpus", [
+            ("sources/", f"{len(SOURCES)} sources · per-host lanes", False),
+            ("retrieval/", f"score · dedup τ {DEFAULT_JACCARD_TAU:.2f} · corpus", False),
+            ("rerankers/", "optional trigram reranker", False)]),
+        ("Foundation", "shared by every layer", [
+            ("settings", "TOML + environment", False),
+            ("errors", "codes · hints · details", False),
+            ("logging · tracing", "JSON records · spans", False),
+            ("concurrency", "run_sync · offload", False)]),
     ]
     W = 1200
-    row_h, gap, top = 92, 14, 28
-    H = top + len(layers) * (row_h + gap) + 44
+    row_h, gap, top = 84, 12, 28
+    H = top + len(layers) * (row_h + gap) + 48
     b = ""
     for i, (name, sub, mods) in enumerate(layers):
         y = top + i * (row_h + gap)
         b += rect(28, y, 1144, row_h, t.card, stroke=t.hair, rx=12)
-        b += text(50, y + 40, name, size=18, fill=t.ink, weight=650)
-        b += text(50, y + 64, sub, size=13.5, fill=t.ink2)
+        b += text(50, y + 37, name, size=18, fill=t.ink, weight=650)
+        b += text(50, y + 60, sub, size=13.5, fill=t.ink2)
         x0, avail = 232, 1144 - 232 + 28 - 16
         bw = (avail - (len(mods) - 1) * 12) / len(mods)
         for j, (mod, role, optional) in enumerate(mods):
             bx = x0 + j * (bw + 12)
-            b += rect(bx, y + 14, bw, row_h - 28, t.panel, stroke=t.orange if optional else t.blue,
+            b += rect(bx, y + 12, bw, row_h - 24, t.panel, stroke=t.orange if optional else t.blue,
                       rx=8, sw=1.6, dash="6 5" if optional else None)
-            b += text(bx + 14, y + 40, clip(mod, int(bw / 8.6)), size=14, fill=t.ink, mono=True, weight=600)
-            b += text(bx + 14, y + 63, clip(role, int(bw / 7.4)), size=13.5, fill=t.ink2)
-    ly = H - 22
+            b += text(bx + 14, y + 37, clip(mod, int(bw / 8.6)), size=14, fill=t.ink, mono=True, weight=600)
+            b += text(bx + 14, y + 59, clip(role, int(bw / 7.4)), size=13.5, fill=t.ink2)
+    ly = H - 24
     b += rect(30, ly - 13, 26, 16, t.panel, stroke=t.blue, rx=4, sw=1.6)
     b += text(64, ly, "Python standard library only", size=13.5, fill=t.ink2)
     b += rect(300, ly - 13, 26, 16, t.panel, stroke=t.orange, rx=4, sw=1.6, dash="6 5")
-    b += text(334, ly, "optional extra, never imported by the core", size=13.5, fill=t.ink2)
+    b += text(334, ly, "optional, never imported by the core", size=13.5, fill=t.ink2)
+    b += text(1170, ly, "a module imports only its own row or rows below (enforced by a test)",
+              size=13.5, fill=t.muted, anchor="end")
     return W, H, b, "Anatomy of LAPPATO_MCB", (
-        "Five layers: interfaces, knowledge (manifests, schemas, gold sets), engine (core cycle, "
-        "deduplication, rerankers), sources and memory (four adapters, corpus cache), outputs.")
+        "Six rows from top to bottom: entry points (CLI, optional MCP server, optional GUI package), operations, "
+        "engine and reporting, knowledge (manifests, detection, validation), retrieval (sources, retrieval, "
+        "rerankers) and foundation (settings, errors, logging, concurrency).")
 
 
-# ─── Figure 4 · physiology (one cycle) ────────────────────────────────
+# ******************************************************************************
+# ** FIGURE 4 · PHYSIOLOGY (ONE CYCLE)
+# ******************************************************************************
 def fig_physiology(t: Theme):
-    steps = [  # (title, function in core.py / manifest, what happens, scope)
-        ("Read context", "_load_context()", "optional lappato_context.json fills {domain}, {task}, {model_family}", "per cycle"),
-        ("Gate", "evidence_check(csv)", "missing or unreadable CSV ⇒ inactive: nothing is fetched", "per weakness"),
-        ("Grade", "severity(csv)", "evidence_summary(csv) too · info, low, medium, high, critical", "per active weakness"),
-        ("Render queries", "_render_query_template()", "the manifest's 2–3 queries, context substituted", "per active weakness"),
-        ("Fetch", "_fetch(source, query)", "online: polite delays, 2 retries · offline: local corpus", "per query × source"),
-        ("Filter & score", "_consider_hit()", f"id dedup → title dedup (τ {DEFAULT_JACCARD_TAU:.2f}) → score; kept hit → papers.jsonl + corpus", "per hit"),
-        ("Rank", "_apply_reranker()", "optional reranker: additive or reciprocal-rank-fusion blend", "per active weakness"),
-        ("Record", "_record_weakness_card()", "card → JSONL + latest.json; section → log.md; then one meta.csv row per cycle", "per active weakness"),
+    engine = get_settings().engine
+    steps = [  # (title, function, what happens, scope) — engine/auditor.py, _run_cycle
+        ("Read context", "load_context()", "{run_tag}_lappato_context.json fills query placeholders; a bad file is logged", "per cycle"),
+        ("Detect", "detect(manifest, folder)", "evidence gate, then severity and summary; runs in a worker thread", "per weakness"),
+        ("Plan", "render_query()", "queries of each active weakness × its sources → fetch requests", "per active weakness"),
+        ("Fetch", "fetch_in_order()", "one lane per host, lanes concurrent, delay_s inside a lane · offline: local corpus", "per request"),
+        ("Admit & score", "HarvestState.admit()", f"id dedup → title-trigram dedup (τ {DEFAULT_JACCARD_TAU:.2f}) → score_hit()", "per hit"),
+        ("Rerank", "apply_reranker()", "optional; additive or reciprocal-rank-fusion blend, then sort", "per active weakness"),
+        ("Card", "build_card()", "severity change vs last card, top papers, new vs already-seen counts", "per active weakness"),
+        ("Persist", "_store() · _persist_cycle()", "papers, corpus, cards, log.md, meta.csv; each file switchable in [stages]", "per weakness / cycle"),
     ]
     W, H = 1200, 600
     bw, bh, gx = 262, 188, 24
     xs = [28 + k * (bw + gx) for k in range(4)]
     ys = [52, 330]
-    b = text(28, H - 22, "Steps in code order (LAPPATO_MCB._run_cycle). Daemon: repeats every poll_interval, "
-             "default 90 s · run_once(): a single cycle.", size=13.5, fill=t.muted)
+    b = text(28, H - 22, "Steps in code order (engine/auditor.py, inside the span engine.cycle). Daemon: every "
+             f"poll_interval_s = {engine.poll_interval_s:g} s · run_once() / arun_once(): a single cycle.",
+             size=13.5, fill=t.muted)
     for k, (title, fn, note, scope) in enumerate(steps):
         x, y = xs[k % 4], ys[k // 4]
         b += rect(x, y, bw, bh, t.card, stroke=t.hair, rx=12)
@@ -406,19 +437,20 @@ def fig_physiology(t: Theme):
         b += text(x + 18, y + bh - 14, scope, size=12.5, fill=t.blue, weight=600)
         if k % 4 != 3:
             b += line(x + bw + 3, y + bh / 2, x + bw + gx - 3, y + bh / 2, t.ink2, sw=2, arrow="a-ink")
-    # row 1 → row 2 connector and loop back
     b += path(f"M{xs[3] + bw / 2},{ys[0] + bh + 4} V{ys[0] + bh + 30} H{xs[0] + bw / 2} V{ys[1] - 6}",
               t.ink2, sw=2, arrow="a-ink")
-    b += text(xs[1] + 40, ys[0] + bh + 24, "continues for each active weakness", size=13, fill=t.muted)
+    b += text(xs[1] + 40, ys[0] + bh + 24, "answers are consumed in plan order, weakness by weakness", size=13, fill=t.muted)
     b += path(f"M{xs[3] + bw},{ys[1] + bh / 2} H{W - 14} V{ys[0] - 26} H{xs[0] + 30} V{ys[0] - 4}",
               t.blue, sw=2, dash="6 6", arrow="a-blue")
     b += text(xs[2], ys[0] - 36, "next cycle (daemon only) · stop() ends the loop", size=13, fill=t.blue)
-    return W, H, b, "Physiology: one monitoring cycle", (
-        "Eight steps in code order: read context, gate on evidence, grade severity, render queries, "
-        "fetch from sources, filter and score, optional rerank, record outputs; then repeat.")
+    return W, H, b, "Physiology: one audit cycle", (
+        "Eight steps in code order: read context, detect, plan queries, fetch through per-host lanes, "
+        "admit and score hits, optional rerank, build cards, persist outputs; the daemon repeats the cycle.")
 
 
-# ─── Figure 5 · how a detector decides ────────────────────────────────
+# ******************************************************************************
+# ** FIGURE 5 · HOW A DETECTOR DECIDES
+# ******************************************************************************
 def fig_gating(t: Theme):
     from lappato_mcb.manifests import timeseries
 
@@ -472,7 +504,9 @@ def fig_gating(t: Theme):
         "0.10, so that detector stays inactive and sends no query.")
 
 
-# ─── Figure 6 · anatomy of a weakness card ────────────────────────────
+# ******************************************************************************
+# ** FIGURE 6 · ANATOMY OF A WEAKNESS CARD
+# ******************************************************************************
 def fig_card(t: Theme):
     card = demo_card("timeseries", "heteroscedastic_residuals")
     p0 = card["top_papers"][0]
@@ -538,7 +572,9 @@ def fig_card(t: Theme):
         "to read, next checks and success criteria what to do next.")
 
 
-# ─── Figure 7 · coverage of the shipped manifests ─────────────────────
+# ******************************************************************************
+# ** FIGURE 7 · COVERAGE OF THE SHIPPED MANIFESTS
+# ******************************************************************************
 FAMILIES = {
     "Methodology, cross-cutting": ["pipeline_health", "tabular_generic"],
     "Mainstream ML and evaluation": [
@@ -598,7 +634,9 @@ def fig_coverage(t: Theme):
         f"if evidence-gated ({tot['gated']}) or hollow orange if structural ({tot['structural']}).")
 
 
-# ─── social preview (light only, 1280×640, for repository settings) ───
+# ******************************************************************************
+# ** SOCIAL PREVIEW (LIGHT ONLY, 1280×640, FOR REPOSITORY SETTINGS)
+# ******************************************************************************
 def fig_social(t: Theme):
     tot = totals()
     W, H = 1280, 640
@@ -611,8 +649,8 @@ def fig_social(t: Theme):
                                 "threshold, and retrieves literature targeted at each one.", 66),
                   t, size=27, gap=40, fill=t.ink)
     cx, cy = 84, 492
-    for label in (f"{tot['domains']} manifests", f"{tot['detectors']} detectors", "arXiv · OpenAlex · Crossref · JOSS",
-                  "standard library only", "optional MCP server"):
+    for label in (f"{tot['domains']} manifests", f"{tot['detectors']} detectors", " · ".join(SOURCES),
+                  "standard library only", "CLI · MCP server · web GUI"):
         _, cw = chip(cx, cy, label, t, size=22, mono=False, h=46, pad=18)
         if cx + cw > W - 80:
             cx, cy = 84, cy + 58

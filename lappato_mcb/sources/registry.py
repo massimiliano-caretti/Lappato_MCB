@@ -1,0 +1,103 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/sources/registry.py
+# ║ FUNCTION  Map the [sources.*] tables of the configuration onto adapter
+# ║           instances, and validate source names chosen by callers.
+# ╚═════════════════════════════════════════════════════════════════════════════
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterable
+
+from ..foundation.errors import ConfigurationError, InvalidArgumentError
+from ..foundation.settings import Settings, SourceSettings, get_settings
+from .arxiv import ArxivAdapter
+from .base import SourceAdapter
+from .crossref import CrossrefAdapter
+from .http import HttpClient
+from .openalex import OpenAlexAdapter
+
+AdapterFactory = Callable[[SourceSettings, Settings, HttpClient, Callable[[float], None]], SourceAdapter]
+
+# adapter kind (the `adapter` key of a [sources.*] table) -> constructor
+# ******************************************************************************
+# ** ADAPTER FACTORIES
+# ** Adapter kind (sources.<name>.adapter) -> constructor.
+# ******************************************************************************
+ADAPTER_FACTORIES: dict[str, AdapterFactory] = {
+    "arxiv": lambda src, s, http, sleep: ArxivAdapter(src, s.query, http, sleep),
+    "openalex": lambda src, s, http, sleep: OpenAlexAdapter(src, http),
+    "crossref": lambda src, s, http, sleep: CrossrefAdapter(src, http),
+}
+
+
+def build_adapters(
+    settings: Settings,
+    *,
+    http: HttpClient | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, SourceAdapter]:
+    """Instantiate one adapter per enabled source.
+
+    Args:
+        settings: Full settings (sources, query, http sections are read).
+        http: Shared client; built from ``settings.http`` when omitted.
+        sleep: Blocking sleep passed to adapters that wait internally.
+
+    Returns:
+        Source name -> adapter, in configuration order.
+
+    Raises:
+        ConfigurationError: A source names an unknown adapter kind.
+    """
+    client = http or HttpClient(settings.http)
+    adapters: dict[str, SourceAdapter] = {}
+    for name in settings.enabled_sources():
+        source = settings.sources[name]
+        factory = ADAPTER_FACTORIES.get(source.adapter)
+        if factory is None:
+            raise ConfigurationError(
+                f"sources.{name}.adapter = {source.adapter!r} is not a known adapter",
+                hint=f"Use one of {sorted(ADAPTER_FACTORIES)}.",
+            )
+        adapters[name] = factory(source, settings, client, sleep)
+    return adapters
+
+
+# ******************************************************************************
+# ** SOURCE NAMES
+# ******************************************************************************
+def source_names(settings: Settings | None = None) -> tuple[str, ...]:
+    """Names of the enabled sources."""
+    return (settings or get_settings()).enabled_sources()
+
+
+def general_source_names(settings: Settings | None = None) -> tuple[str, ...]:
+    """Enabled sources queried when a weakness does not choose its own."""
+    return (settings or get_settings()).general_sources()
+
+
+def validate_source_names(names: Iterable[str], settings: Settings | None = None) -> list[str]:
+    """Deduplicate ``names`` and check each is an enabled source.
+
+    Raises:
+        InvalidArgumentError: Empty selection or unknown/disabled name.
+    """
+    known = source_names(settings)
+    chosen = list(dict.fromkeys(names))
+    unknown = [n for n in chosen if n not in known]
+    if unknown or not chosen:
+        raise InvalidArgumentError(
+            f"sources must be a non-empty subset of {list(known)}, got {chosen!r}",
+            hint="Source names are case-sensitive; disabled sources are not accepted.",
+            details={"unknown": unknown, "known": list(known)},
+        )
+    return chosen
+
+
+__all__ = [
+    "ADAPTER_FACTORIES",
+    "build_adapters",
+    "general_source_names",
+    "source_names",
+    "validate_source_names",
+]

@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/medical_imaging.py
+# ║ FUNCTION  Weakness manifest of the 'medical_imaging' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Medical-imaging manifest for classification and segmentation pipelines."""
 from __future__ import annotations
 
@@ -6,6 +12,10 @@ from pathlib import Path
 
 from ._common import min_value, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "medical_imaging"
 
 DEFAULT_THRESHOLDS = {
@@ -20,6 +30,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _segmentation_low(path: Path) -> bool:
     vals = values(path, "dice", "iou")
     return bool(vals and min(vals) < THRESHOLDS["dice_warning"])
@@ -48,6 +62,10 @@ def _site_shift_summary(path: Path) -> dict:
     return {"rows": len(vals), "site_score_gap": round((max(vals) - min(vals)) if vals else 0.0, 4)}
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST = [
     {
         "id": "low_segmentation_overlap",

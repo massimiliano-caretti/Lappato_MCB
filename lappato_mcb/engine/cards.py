@@ -1,0 +1,185 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/engine/cards.py
+# ║ FUNCTION  Shape the outputs of a cycle: the machine-readable weakness card
+# ║           (JSON) and the human-readable Markdown sections of the log.
+# ╚═════════════════════════════════════════════════════════════════════════════
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from ..detection import Detection
+
+# ******************************************************************************
+# ** WEAKNESS CARD
+# ******************************************************************************
+
+
+def build_card(
+    *,
+    weakness: dict,
+    detection: Detection,
+    cycle: int,
+    run_tag: str,
+    queries: list[str],
+    raw_hits_by_source: dict[str, int],
+    papers: list[tuple[str, dict]],
+    previous_card: dict | None,
+    prior_keys: set[str],
+    paper_keys: set[str],
+    top_n: int,
+    harvest_complete: bool,
+    reranker: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Assemble one weakness card.
+
+    Args:
+        weakness: Manifest entry.
+        detection: Its detection result (active).
+        cycle: Cycle number.
+        run_tag: Run tag.
+        queries: Rendered queries sent for this weakness.
+        raw_hits_by_source: Hits received per source, before deduplication.
+        papers: Kept ``(source, paper)`` pairs, best first.
+        previous_card: Latest earlier card of the same weakness, if any.
+        prior_keys: Paper keys kept for this weakness by earlier processes.
+        paper_keys: Paper keys kept in this cycle.
+        top_n: Papers stored in ``top_papers``.
+        harvest_complete: False when the cycle was stopped before every
+            request of this weakness was answered.
+        reranker: Audit block when a reranker is configured.
+
+    Returns:
+        The card (field order is stable; consumers may rely on the keys).
+    """
+    previous_severity = (previous_card or {}).get("severity") or ""
+    card: dict[str, Any] = {
+        "ts": datetime.now().isoformat(timespec="seconds"),
+        "cycle": cycle,
+        "run_tag": run_tag,
+        "weakness": detection.weakness,
+        "title": detection.title,
+        "evidence": detection.evidence,
+        "evidence_present": detection.evidence_present,
+        "severity": detection.severity,
+        "previous_severity": previous_severity,
+        "severity_changed": bool(previous_severity and previous_severity != detection.severity),
+        "evidence_summary": detection.evidence_summary,
+        "queries": queries,
+        "raw_hits_by_source": raw_hits_by_source,
+        "n_raw_hits": int(sum(raw_hits_by_source.values())),
+        "n_papers_kept": len(papers),
+        "n_new_vs_previous_runs": len(paper_keys - prior_keys),
+        "n_seen_before": len(paper_keys & prior_keys),
+        "harvest_complete": harvest_complete,
+        "top_papers": [
+            {
+                "source": source,
+                "id": p.get("id", ""),
+                "title": p.get("title", ""),
+                "year": p.get("year", ""),
+                "url": p.get("url", ""),
+                "score": p.get("lappato_score", 0.0),
+            }
+            for source, p in papers[:top_n]
+        ],
+        "why_it_matters": weakness.get("why_it_matters", ""),
+        "next_checks": list(weakness.get("next_checks") or []),
+        "success_criteria": list(weakness.get("success_criteria") or []),
+        "references": list(weakness.get("references") or []),
+        "transplant": weakness.get("transplant", ""),
+    }
+    if reranker is not None:
+        card["reranker"] = reranker
+    return card
+
+
+# ******************************************************************************
+# ** MARKDOWN LOG
+# ******************************************************************************
+
+
+def paper_markdown(source: str, paper: dict, abstract_chars: int) -> list[str]:
+    """Render one kept paper as a Markdown list item."""
+    meta = f"{source}, {paper.get('year', '?')}"
+    if paper.get("venue"):
+        meta += f", {paper['venue']}"
+    if paper.get("cited_by_count"):
+        meta += f", cited {paper['cited_by_count']}×"
+    lines = [f"- **{' '.join((paper.get('title') or '').split())}**  _({meta})_"]
+    if paper.get("url"):
+        lines.append(f"  <{paper['url']}>")
+    abstract = (paper.get("abstract") or "").strip()
+    if abstract:
+        if len(abstract) > abstract_chars:
+            abstract = abstract[:abstract_chars].rstrip() + "…"
+        lines.append(f"  > {abstract}")
+    if isinstance(paper.get("lappato_score"), (int, float)):
+        lines.append(f"  _LAPPATO score: {float(paper['lappato_score']):.2f}_")
+    return lines
+
+
+def weakness_markdown(
+    weakness: dict,
+    detection: Detection,
+    papers: list[tuple[str, dict]],
+    *,
+    top_n: int,
+    abstract_chars: int,
+    searched: bool,
+) -> list[str]:
+    """Markdown section of one active weakness."""
+    lines = [f"\n### {detection.title}",
+             f"_Evidence: `{detection.evidence or '(structural — always active)'}`_\n"]
+    if papers:
+        for source, paper in papers[:top_n]:
+            lines.extend(paper_markdown(source, paper, abstract_chars))
+        lines.append("")
+    else:
+        lines.append("_No new literature this cycle._\n" if searched else "_Literature search disabled._\n")
+    summary = ", ".join(f"{k}={v}" for k, v in detection.evidence_summary.items() if v not in (None, ""))
+    if summary:
+        lines.append(f"**Evidence summary:** {summary}")
+    lines.append(f"**Severity:** {detection.severity}")
+    lines.append(f"**Transplant sketch:** {weakness.get('transplant', '')}\n")
+    return lines
+
+
+def cycle_markdown(cycle: int, started: datetime, evidence: list[tuple[str, bool]],
+                   sections: list[str], active_ids: list[str]) -> str:
+    """Full Markdown chunk of one cycle."""
+    body = [f"_Cycle started {started.strftime('%Y-%m-%d %H:%M:%S')}_\n",
+            "**Evidence visible in `checkpoints/`:**\n"]
+    body += [f"- {'✓' if present else '–'}  `{name}`" for name, present in evidence]
+    body.append("")
+    body += sections if active_ids else ["_No active weaknesses this cycle._"]
+    title = f"## Cycle {cycle}  ·  active: {', '.join(active_ids) if active_ids else '∅'}"
+    return f"\n{title}\n\n" + "\n".join(body) + "\n"
+
+
+def start_banner(run_tag: str, poll_s: float, n_weaknesses: int, mode: str) -> str:
+    """Header written before the first cycle of a process."""
+    return (
+        f"# LAPPATO_MCB — {run_tag} log\n\n"
+        f"_Run started {datetime.now():%Y-%m-%d %H:%M:%S}_  ·  poll interval: {poll_s:.0f} s  ·  "
+        f"weaknesses tracked: {n_weaknesses}  ·  mode: {mode}\n\n"
+        "Each cycle reads the evidence files in `checkpoints/`, activates the weaknesses "
+        "whose thresholds are crossed and harvests literature about them. A paper listed "
+        "here is NOT an endorsement: read it and judge its relevance before adopting any "
+        "suggestion.\n\n---\n"
+    )
+
+
+def note_markdown(heading: str, body: str) -> str:
+    """A free-form section (warnings, crash reports)."""
+    return f"\n{heading}\n\n{body}\n"
+
+
+__all__ = [
+    "build_card",
+    "cycle_markdown",
+    "note_markdown",
+    "paper_markdown",
+    "start_banner",
+    "weakness_markdown",
+]

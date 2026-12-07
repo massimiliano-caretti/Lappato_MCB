@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/biochemistry.py
+# ║ FUNCTION  Weakness manifest of the 'biochemistry' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Biochemistry manifest — proteins, enzymes, metabolic networks, drug discovery.
 
 For pipelines on enzyme kinetics, protein structure, metabolic networks,
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, mean, rows, summary
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "biochemistry"
 
 DEFAULT_THRESHOLDS = {
@@ -35,7 +45,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── detector 1 — enzyme kinetics outlier ──────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 1 — ENZYME KINETICS OUTLIER
+# ******************************************************************************
 def _kinetic_outlier_count(path: Path) -> int:
     bad = 0
     for row in rows(path):
@@ -57,7 +69,9 @@ def _kinetics_summary(path: Path) -> dict:
     return {"rows": len(rows(path)), "n_outliers": _kinetic_outlier_count(path)}
 
 
-# ─── detector 2 — pathway completeness ─────────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 2 — PATHWAY COMPLETENESS
+# ******************************************************************************
 def _pathway_completeness(path: Path) -> float:
     items = rows(path)
     expected = 0.0
@@ -83,7 +97,9 @@ def _pathway_summary(path: Path) -> dict:
     return summary(path, "pathway_completeness", _pathway_completeness(path))
 
 
-# ─── detector 3 — structural alignment RMSD ────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 3 — STRUCTURAL ALIGNMENT RMSD
+# ******************************************************************************
 def _structural_alignment_rmsd_high(path: Path) -> bool:
     return max_value(path, "rmsd", "RMSD") > THRESHOLDS["rmsd_warning"]
 
@@ -92,7 +108,9 @@ def _alignment_summary(path: Path) -> dict:
     return summary(path, "max_rmsd", max_value(path, "rmsd", "RMSD"))
 
 
-# ─── detector 4 — assay replicate inconsistency ────────────────────────
+# ******************************************************************************
+# ** DETECTOR 4 — ASSAY REPLICATE INCONSISTENCY
+# ******************************************************************************
 def _replicate_cv_max(path: Path) -> float:
     groups: dict[str, list[float]] = {}
     for row in rows(path):
@@ -122,7 +140,9 @@ def _replicate_summary(path: Path) -> dict:
     return summary(path, "max_replicate_cv", _replicate_cv_max(path))
 
 
-# ─── detector 5 — assay-condition mismatch ─────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 5 — ASSAY-CONDITION MISMATCH
+# ******************************************************************************
 def _assay_condition_relative_gap(path: Path) -> float:
     gaps: list[float] = []
     for row in rows(path):
@@ -142,6 +162,10 @@ def _assay_condition_summary(path: Path) -> dict:
     return summary(path, "max_relative_gap", _assay_condition_relative_gap(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "enzyme_kinetics_outlier",

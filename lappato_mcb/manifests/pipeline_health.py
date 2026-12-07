@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/pipeline_health.py
+# ║ FUNCTION  Weakness manifest of the 'pipeline_health' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Pipeline-health manifest — domain-agnostic methodological diagnostics.
 
 Detects statistical/methodological weaknesses common to *any* ML pipeline
@@ -118,7 +124,9 @@ def _class_counts(path: Path) -> list[float]:
     return out
 
 
-# ─── detector 1 — small minority class ─────────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 1 — SMALL MINORITY CLASS
+# ******************************************************************************
 def _small_minority_class(path: Path) -> bool:
     counts = _class_counts(path)
     return bool(counts) and min(counts) < THRESHOLDS["min_minority_n"]
@@ -132,7 +140,9 @@ def _small_minority_class_summary(path: Path) -> dict:
     }
 
 
-# ─── detector 2 — high cross-seed variance ─────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 2 — HIGH CROSS-SEED VARIANCE
+# ******************************************************************************
 def _seed_metric_values(path: Path) -> list[float]:
     return values(path, "balanced_accuracy", "bac", "f1", "auc", "accuracy")
 
@@ -147,7 +157,9 @@ def _seed_variance_summary(path: Path) -> dict:
     return {"rows": len(vals), "metric_std": round(_stdev(vals), 4)}
 
 
-# ─── detector 3 — single-split / no multi-seed eval ────────────────────
+# ******************************************************************************
+# ** DETECTOR 3 — SINGLE-SPLIT / NO MULTI-SEED EVAL
+# ******************************************************************************
 def _single_split_used(path: Path) -> bool:
     return 0 < count_rows(path) < 2
 
@@ -156,7 +168,9 @@ def _single_split_summary(path: Path) -> dict:
     return {"rows": count_rows(path)}
 
 
-# ─── detector 4 — accuracy / balanced-accuracy gap ─────────────────────
+# ******************************************************************************
+# ** DETECTOR 4 — ACCURACY / BALANCED-ACCURACY GAP
+# ******************************************************************************
 def _acc_bac_gaps(path: Path) -> list[float]:
     out: list[float] = []
     for row in rows(path):
@@ -178,7 +192,9 @@ def _acc_bac_gap_summary(path: Path) -> dict:
     return {"rows": len(gaps), "max_acc_bac_gap": round(max(gaps), 4) if gaps else 0.0}
 
 
-# ─── detector 5 — severe class imbalance (ratio) ───────────────────────
+# ******************************************************************************
+# ** DETECTOR 5 — SEVERE CLASS IMBALANCE (RATIO)
+# ******************************************************************************
 def _severe_imbalance(path: Path) -> bool:
     counts = _class_counts(path)
     if len(counts) < 2 or min(counts) <= 0:
@@ -192,7 +208,9 @@ def _imbalance_summary(path: Path) -> dict:
     return {"rows": len(counts), "imbalance_ratio": round(ratio, 3)}
 
 
-# ─── detector 6 — feature-importance concentration ─────────────────────
+# ******************************************************************************
+# ** DETECTOR 6 — FEATURE-IMPORTANCE CONCENTRATION
+# ******************************************************************************
 def _top_feature_share(path: Path) -> float:
     gains = values(path, "gain", "importance", "weight")
     total = sum(gains)
@@ -209,7 +227,9 @@ def _feature_importance_summary(path: Path) -> dict:
     return summary(path, "top_feature_share", _top_feature_share(path))
 
 
-# ─── detector 7 — small cohort size ────────────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 7 — SMALL COHORT SIZE
+# ******************************************************************************
 def _small_cohort_size(path: Path) -> bool:
     counts = _class_counts(path)
     if not counts:
@@ -222,7 +242,9 @@ def _cohort_size_summary(path: Path) -> dict:
     return {"rows": len(counts), "total_units": int(sum(counts)) if counts else 0}
 
 
-# ─── detector 8 — external-test calibration / performance drop ─────────
+# ******************************************************************************
+# ** DETECTOR 8 — EXTERNAL-TEST CALIBRATION / PERFORMANCE DROP
+# ******************************************************************************
 def _split_metric(path: Path, *labels: str) -> float | None:
     target = {label.lower() for label in labels}
     out: list[float] = []
@@ -251,7 +273,9 @@ def _external_test_summary(path: Path) -> dict:
     return summary(path, "internal_minus_external", _external_test_drop(path))
 
 
-# ─── detector 9 — train/test sample overlap ────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 9 — TRAIN/TEST SAMPLE OVERLAP
+# ******************************************************************************
 def _train_test_overlap_share(path: Path) -> float:
     items = rows(path)
     if not items:
@@ -278,7 +302,9 @@ def _train_test_overlap_summary(path: Path) -> dict:
     return summary(path, "overlap_share", _train_test_overlap_share(path))
 
 
-# ─── detector 10 — label noise / inter-annotator disagreement ──────────
+# ******************************************************************************
+# ** DETECTOR 10 — LABEL NOISE / INTER-ANNOTATOR DISAGREEMENT
+# ******************************************************************************
 def _label_disagreement_rate(path: Path) -> float:
     direct = values(path, "disagreement", "disagreement_rate", "noise_rate")
     if direct:
@@ -309,7 +335,9 @@ def _label_noise_summary(path: Path) -> dict:
     return summary(path, "disagreement_rate", _label_disagreement_rate(path))
 
 
-# ─── detector 11 — prediction confidence collapsed ─────────────────────
+# ******************************************************************************
+# ** DETECTOR 11 — PREDICTION CONFIDENCE COLLAPSED
+# ******************************************************************************
 def _prediction_distribution_features(path: Path) -> tuple[float, float]:
     """Return (extreme_share, uniformity_kl).
 
@@ -361,7 +389,9 @@ def _prediction_distribution_summary(path: Path) -> dict:
     }
 
 
-# ─── detector 12 — train/eval prevalence shift ─────────────────────────
+# ******************************************************************************
+# ** DETECTOR 12 — TRAIN/EVAL PREVALENCE SHIFT
+# ******************************************************************************
 def _prevalence_by_split(path: Path) -> dict[str, dict[str, float]]:
     out: dict[str, dict[str, float]] = {}
     for row in rows(path):
@@ -402,7 +432,9 @@ def _prevalence_shift_summary(path: Path) -> dict:
     return summary(path, "max_prevalence_delta", _max_prevalence_delta(path))
 
 
-# ─── detector 13 — loss / metric divergence ────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 13 — LOSS / METRIC DIVERGENCE
+# ******************************************************************************
 def _loss_metric_divergence_score(path: Path) -> float:
     """Return how much train_loss improves while eval_metric stagnates.
 
@@ -428,7 +460,9 @@ def _loss_metric_divergence_summary(path: Path) -> dict:
     return summary(path, "loss_minus_metric_progress", _loss_metric_divergence_score(path))
 
 
-# ─── detector 14 — hyperparameter overfit to validation ────────────────
+# ******************************************************************************
+# ** DETECTOR 14 — HYPERPARAMETER OVERFIT TO VALIDATION
+# ******************************************************************************
 def _hp_top_vs_mean_gap(path: Path) -> float:
     scores = values(path, "score", "validation_score", "metric")
     if len(scores) < 5:
@@ -444,7 +478,9 @@ def _hp_summary(path: Path) -> dict:
     return summary(path, "top_minus_mean_score", _hp_top_vs_mean_gap(path))
 
 
-# ─── detector 15 — constant / dead features ────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 15 — CONSTANT / DEAD FEATURES
+# ******************************************************************************
 def _dead_feature_share(path: Path) -> float:
     vars_ = values(path, "variance", "var", "std")
     if not vars_:
@@ -461,7 +497,9 @@ def _dead_features_summary(path: Path) -> dict:
     return summary(path, "dead_feature_share", _dead_feature_share(path))
 
 
-# ─── detector 16 — threshold picked on test set ────────────────────────
+# ******************************************************************************
+# ** DETECTOR 16 — THRESHOLD PICKED ON TEST SET
+# ******************************************************************************
 def _threshold_picked_on_test_set(path: Path) -> bool:
     items = rows(path)
     if not items:
@@ -487,6 +525,10 @@ def _threshold_audit_summary(path: Path) -> dict:
     return {"rows": len(items), "stages_reported": len(items)}
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "small_minority_class",
@@ -923,20 +965,17 @@ MANIFEST: list[dict] = [
 ]
 
 
-# ╔═══════════════════════════════════════════════════════════════════╗
-# ║  v1.6 — Insight detectors (2026-05-10)                            ║
-# ║                                                                   ║
-# ║  Seven new detectors that move LAPPATO_MCB from "pattern-match    ║
-# ║  compliance auditor" toward "insight engine" while preserving     ║
-# ║  the stdlib-only-by-default core (statistical helpers in          ║
-# ║  ``lappato_mcb._stats`` use SciPy when present, otherwise fall   ║
-# ║  back to the pure-Python implementation).                         ║
-# ║                                                                   ║
-# ║  Each detector follows the same fail-closed convention as the     ║
-# ║  v1.5 detectors above: missing or malformed CSV → no card.        ║
-# ╚═══════════════════════════════════════════════════════════════════╝
+# ******************************************************************************
+# ** DETECTORS D17-D23 (added in v1.6)
+# ** D17, D20 and D21 apply a significance test (Fisher exact, chi-square,
+# ** regression slope) from lappato_mcb.foundation.stats: SciPy when installed,
+# ** otherwise a pure-Python implementation. Same fail-closed convention as
+# ** the detectors above: a missing or malformed CSV produces no card.
+# ******************************************************************************
 
-# ── d17 — Subgroup-stratified failure disparity ─────────────────────────
+# ******************************************************************************
+# ** D17 — SUBGROUP-STRATIFIED FAILURE DISPARITY
+# ******************************************************************************
 # Reads ``pipeline_subgroup_metrics.csv``: rows of
 # (subgroup_key, subgroup_value, n, n_errors).
 # Fires when ANY subgroup's error rate is ≥ X× the global rate AND a
@@ -973,7 +1012,7 @@ def _subgroup_disparity_present(path: Path) -> bool:
     ratio_thresh  = THRESHOLDS["subgroup_disparity_ratio_warning"]
     p_thresh      = THRESHOLDS["subgroup_disparity_p_warning"]
     min_size      = int(THRESHOLDS["subgroup_min_size"])
-    from .._stats import fisher_exact_2x2
+    from ..foundation.stats import fisher_exact_2x2
     for r in recs:
         if r["n"] < min_size:
             continue
@@ -1019,7 +1058,9 @@ def _subgroup_disparity_summary(path: Path) -> dict:
     }
 
 
-# ── d18 — Calibration-bin gap ───────────────────────────────────────────
+# ******************************************************************************
+# ** D18 — CALIBRATION-BIN GAP
+# ******************************************************************************
 # Reads ``pipeline_reliability_diagram.csv``: rows of
 # (bin_lo, bin_hi, count, mean_confidence, accuracy).
 # Fires when ANY populated bin has |conf − acc| ≥ Δ (default 0.10).
@@ -1065,7 +1106,9 @@ def _calibration_bin_gap_summary(path: Path) -> dict:
     }
 
 
-# ── d19 — Decision-threshold sub-optimal ────────────────────────────────
+# ******************************************************************************
+# ** D19 — DECISION-THRESHOLD SUB-OPTIMAL
+# ******************************************************************************
 # Reads ``pipeline_predictions_with_probs.csv``: rows of
 # (item_id, y_true, p_positive).
 # Sweeps the binary decision threshold over [0.05, 0.95] and reports the
@@ -1126,7 +1169,9 @@ def _decision_threshold_summary(path: Path) -> dict:
     }
 
 
-# ── d20 — Failure clustering ────────────────────────────────────────────
+# ******************************************************************************
+# ** D20 — FAILURE CLUSTERING
+# ******************************************************************************
 # Reads ``pipeline_per_item_predictions.csv``: rows of
 # (item_id, group_id, y_true, y_pred, p_top).
 # Chi-square test of independence on the (group × correct/incorrect)
@@ -1173,7 +1218,7 @@ def _failure_clustering_present(path: Path) -> bool:
     if len(big_groups) < 2:
         return False
     contingency = [cnt for cnt in big_groups.values()]
-    from .._stats import chi2_p_value
+    from ..foundation.stats import chi2_p_value
     p = chi2_p_value(contingency)
     return p < float(THRESHOLDS["failure_clustering_p_warning"])
 
@@ -1199,7 +1244,9 @@ def _failure_clustering_summary(path: Path) -> dict:
     }
 
 
-# ── d21 — Cross-cycle drift ─────────────────────────────────────────────
+# ******************************************************************************
+# ** D21 — CROSS-CYCLE DRIFT
+# ******************************************************************************
 # Reads the run-tag-prefixed meta-log
 # ``<run_tag>_lappato_mcb_meta.csv`` — already produced by the daemon —
 # specifically the ``cycle`` and ``n_papers_kept`` columns (or, when
@@ -1229,7 +1276,7 @@ def _cross_cycle_drift_present(path: Path) -> bool:
     metric_range = max(ys) - min(ys) if ys else 0.0
     if metric_range <= 0.0:
         return False
-    from .._stats import linear_regression_slope_p
+    from ..foundation.stats import linear_regression_slope_p
     slope, _, p = linear_regression_slope_p(xs, ys)
     n_cycles = max(xs) - min(xs)
     total_change = abs(slope) * n_cycles
@@ -1244,7 +1291,7 @@ def _cross_cycle_drift_summary(path: Path) -> dict:
     xs, ys = _cross_cycle_drift_series(path)
     if len(xs) < 2:
         return {"rows": len(xs)}
-    from .._stats import linear_regression_slope_p
+    from ..foundation.stats import linear_regression_slope_p
     slope, intercept, p = linear_regression_slope_p(xs, ys)
     return {
         "rows":          len(xs),
@@ -1255,7 +1302,9 @@ def _cross_cycle_drift_summary(path: Path) -> dict:
     }
 
 
-# ── d22 — Underpowered cohort (sample-size) ─────────────────────────────
+# ******************************************************************************
+# ** D22 — UNDERPOWERED COHORT (SAMPLE-SIZE)
+# ******************************************************************************
 # Re-uses ``pipeline_class_counts.csv`` (already a v1.5 evidence file).
 # Quantifies how far the minority class is from the
 # ``min_minority_n`` literature target.  Reports the ABSOLUTE number of
@@ -1286,7 +1335,9 @@ def _underpowered_cohort_summary(path: Path) -> dict:
     }
 
 
-# ── d23 — Compositional syndrome detector ──────────────────────────────
+# ******************************************************************************
+# ** D23 — COMPOSITIONAL SYNDROME DETECTOR
+# ******************************************************************************
 # Post-processor that fires when ≥ 80 % of a *named syndrome's* trigger
 # detectors are active.  Doesn't read its own CSV — it inspects the
 # active-card list of the current cycle.  ``LAPPATO_MCB._run_cycle``

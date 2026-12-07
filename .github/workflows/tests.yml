@@ -15,13 +15,13 @@ permissions:
   contents: read
 
 jobs:
-  unit-tests:
-    name: Unit tests (py${{ matrix.python-version }})
+  tests:
+    name: Tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,15 +29,40 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: "pip"  # caches the pip wheels between runs
       - name: Install package with report, MCP and dev extras
-        # The mcp extra is gated on python_version >= 3.10, so the 3.9
-        # leg doubles as the "core library without the MCP SDK" check
-        # (tests/mcp_server/* that need the SDK skip themselves there).
         run: python -m pip install -e ".[reports,mcp,dev]"
-      - name: Run unit tests
-        # pytest collects both the unittest.TestCase suites and the
-        # pytest-style modules (e.g. test_insight_detectors.py), which
-        # `python -m unittest` cannot import or run.
-        run: python -m pytest -v
+      - name: Run unit, integration and architecture tests
+        run: python -m pytest -q
+
+  core-only:
+    name: Core library without optional extras
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install package and pytest only
+        # No mcp, matplotlib or scipy: tests that need them skip
+        # themselves; everything else must pass on the standard library.
+        run: python -m pip install -e . pytest
+      - name: Run tests
+        run: python -m pytest -q
+
+  gui:
+    name: Optional web GUI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+      - name: Install library and GUI with its test extras
+        run: python -m pip install -e . -e "gui[dev]"
+      - name: Run GUI tests
+        working-directory: gui
+        run: python -m pytest -q
 
   validate-score:
     name: Validate local relevance score (Spearman)
@@ -46,17 +71,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
           cache: "pip"
       - name: Install package
         run: python -m pip install -e .
       - name: Run score validation harness
-        # Catches regressions to the local _score_hit weights against
+        # Catches regressions to the local score_hit weights against
         # the bundled hand-curated relevance set in
-        # docs/score_validation/relevance_set.json. The default
-        # threshold (0.50) is well below the documented baseline (~0.89)
-        # so it only fires on a meaningful regression.
-        run: python examples/validate_score.py --min-spearman 0.70
+        # docs/score_validation/relevance_set.json. CI requires 0.70,
+        # below the measured +0.891, so only a real regression fails.
+        run: python examples/benchmarks/scoring/validate_score.py --min-spearman 0.70
 
   lint:
     name: Lint with ruff
@@ -70,6 +94,6 @@ jobs:
       - name: Install ruff
         # Pin so the lint outcome is reproducible across runs even if
         # ruff ships a new rule between two CI invocations.
-        run: python -m pip install "ruff==0.6.9"
+        run: python -m pip install "ruff==0.15.13"
       - name: Run ruff (config from pyproject.toml)
-        run: ruff check lappato_mcb examples tests docs/figures
+        run: ruff check .

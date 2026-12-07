@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/astronomy.py
+# ║ FUNCTION  Weakness manifest of the 'astronomy' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Astronomy / astrophysics manifest.
 
 For pipelines on photometric / spectroscopic surveys, transient detection,
@@ -17,6 +23,10 @@ from pathlib import Path
 
 from ._common import f, max_value, min_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "astronomy"
 
 DEFAULT_THRESHOLDS = {
@@ -33,6 +43,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _psf_residual_high(path: Path) -> bool:
     return max_value(path, "psf_residual", "residual", "chi2_psf") > THRESHOLDS["psf_residual_warning"]
 
@@ -99,6 +113,10 @@ def _resolution_summary(path: Path) -> dict:
     return summary(path, "underresolved_share", _resolution_inadequate_share(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "psf_residual_high",

@@ -1,0 +1,518 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/foundation/settings.py
+# ║ FUNCTION  Centralised configuration: merge the packaged defaults.toml, an
+# ║           optional user TOML file and LAPPATO_MCB__* environment variables
+# ║           into one typed, immutable Settings object.
+# ╚═════════════════════════════════════════════════════════════════════════════
+from __future__ import annotations
+
+import copy
+import os
+import threading
+import tomllib
+import typing
+from collections.abc import Mapping
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
+from .errors import ConfigurationError
+
+DEFAULTS_PATH = Path(__file__).with_name("defaults.toml")
+USER_FILE_ENV = "LAPPATO_MCB_CONFIG"
+USER_FILE_NAME = "lappato_mcb.toml"
+ENV_PREFIX = "LAPPATO_MCB__"
+# Variables of v1.x, still honoured: name -> settings path.
+LEGACY_ENV = {
+    "LAPPATO_MCB_MAILTO": ("http", "mailto"),
+    "LAPPATO_MCB_MCP_ROOT": ("mcp", "root"),
+    "LAPPATO_MCB_MCP_ONLINE": ("mcp", "online"),
+}
+_TRUTHY = frozenset({"1", "true", "yes", "on"})
+_FALSY = frozenset({"0", "false", "no", "off", ""})
+
+# ******************************************************************************
+# ** TYPED SECTIONS
+# ** One frozen dataclass per [section] of defaults.toml. Fields have no
+# ** default values on purpose: every value comes from the TOML file.
+# ******************************************************************************
+
+
+@dataclass(frozen=True)
+class PathSettings:
+    checkpoints_dirname: str
+    corpus_filename: str
+    context_filename: str
+    artefact_infix: str
+
+
+@dataclass(frozen=True)
+class EngineSettings:
+    default_domain: str
+    poll_interval_s: float
+    stop_timeout_s: float
+    concurrent_sources: bool
+    log_top_papers: int
+    card_top_papers: int
+    log_abstract_chars: int
+
+
+@dataclass(frozen=True)
+class StageSettings:
+    search: bool
+    rerank: bool
+    write_log: bool
+    write_cards: bool
+    write_papers: bool
+    record_corpus: bool
+    write_meta_log: bool
+
+
+@dataclass(frozen=True)
+class SeveritySettings:
+    levels: tuple[str, ...]
+    fallback_evidence: str
+    fallback_structural: str
+
+
+@dataclass(frozen=True)
+class HttpSettings:
+    timeout_s: float
+    max_retries: int
+    backoff_base_s: float
+    user_agent: str
+    mailto: str
+
+
+@dataclass(frozen=True)
+class QuerySettings:
+    min_token_length: int
+    stopwords: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SourceSettings:
+    name: str
+    adapter: str
+    enabled: bool
+    general: bool
+    endpoint: str
+    lane: str
+    delay_s: float
+    max_results: int
+    filter: str
+    venue: str
+    api_key: str
+    initial_keywords: int
+    min_keywords: int
+
+
+@dataclass(frozen=True)
+class LiteratureSettings:
+    max_results_per_source: int
+
+
+@dataclass(frozen=True)
+class ScoringSettings:
+    title_overlap: float
+    abstract_overlap: float
+    recency_per_year: float
+    recency_max_years: int
+    recency_base_year: int
+    citation_log_weight: float
+
+
+@dataclass(frozen=True)
+class DedupSettings:
+    jaccard_tau: float
+
+
+@dataclass(frozen=True)
+class RerankerSettings:
+    blend_mode: str
+    weight: float
+    floor: float
+    rrf_k: int
+
+
+@dataclass(frozen=True)
+class CorpusSettings:
+    search_k: int
+
+
+@dataclass(frozen=True)
+class LoggingSettings:
+    level: str
+    format: str
+    destination: str
+    file: str
+
+
+@dataclass(frozen=True)
+class McpSettings:
+    root: str
+    online: bool
+    transport: str
+
+
+# ******************************************************************************
+# ** SETTINGS ROOT
+# ** Aggregates the sections, keeps the merged raw mapping for display and for
+# ** derived copies (with_overrides), and records where values came from.
+# ******************************************************************************
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Complete, validated configuration of LAPPATO_MCB.
+
+    Attributes:
+        paths, engine, stages, severity, http, query, literature, scoring,
+        dedup, reranker, corpus, logging, mcp: One typed section each.
+        sources: Source name -> settings, in the order of the TOML file.
+        thresholds: Domain -> {threshold name: value} overrides.
+        origin: Files and variables the values were read from.
+    """
+
+    paths: PathSettings
+    engine: EngineSettings
+    stages: StageSettings
+    severity: SeveritySettings
+    http: HttpSettings
+    query: QuerySettings
+    sources: Mapping[str, SourceSettings]
+    literature: LiteratureSettings
+    scoring: ScoringSettings
+    dedup: DedupSettings
+    reranker: RerankerSettings
+    corpus: CorpusSettings
+    logging: LoggingSettings
+    mcp: McpSettings
+    thresholds: Mapping[str, Mapping[str, float]]
+    origin: tuple[str, ...] = ()
+    raw: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
+
+    def enabled_sources(self) -> tuple[str, ...]:
+        """Names of the sources with ``enabled = true``, in file order."""
+        return tuple(name for name, s in self.sources.items() if s.enabled)
+
+    def general_sources(self) -> tuple[str, ...]:
+        """Enabled sources queried when a weakness names none."""
+        return tuple(name for name, s in self.sources.items() if s.enabled and s.general)
+
+    def with_overrides(self, overrides: Mapping[str, Any]) -> Settings:
+        """Return a copy with ``overrides`` (nested like the TOML file) applied.
+
+        Args:
+            overrides: e.g. ``{"stages": {"search": False}}``.
+
+        Returns:
+            A new, validated Settings; ``self`` is left unchanged.
+
+        Raises:
+            ConfigurationError: An override names an unknown key or has a bad type.
+        """
+        merged = _deep_merge(_thaw(self.raw), overrides, where="overrides")
+        return _build_settings(merged, self.origin + ("overrides",))
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the merged configuration as plain, JSON-serialisable data."""
+        out = _thaw(self.raw)
+        for source in out.get("sources", {}).values():
+            if source.get("api_key"):
+                source["api_key"] = "***"
+        return out
+
+
+# ******************************************************************************
+# ** LOADING
+# ** defaults.toml  <-  user file  <-  environment, then strict validation.
+# ******************************************************************************
+
+
+def load_settings(
+    path: str | Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Settings:
+    """Read and validate the configuration.
+
+    Args:
+        path: User TOML file. Defaults to ``$LAPPATO_MCB_CONFIG``, else
+            ``./lappato_mcb.toml`` when it exists, else none.
+        environ: Environment to read overrides from (default ``os.environ``).
+
+    Returns:
+        The validated settings.
+
+    Raises:
+        ConfigurationError: A file cannot be parsed, or a key or value is invalid.
+    """
+    env = os.environ if environ is None else environ
+    raw = _read_toml(DEFAULTS_PATH)
+    origin = [str(DEFAULTS_PATH)]
+
+    user_file = _user_file(path, env)
+    if user_file is not None:
+        raw = _deep_merge(raw, _read_toml(user_file), where=str(user_file))
+        origin.append(str(user_file))
+
+    env_overrides = _environment_overrides(raw, env)
+    if env_overrides:
+        raw = _deep_merge(raw, env_overrides, where="environment")
+        origin.append("environment")
+    return _build_settings(raw, tuple(origin))
+
+
+_ACTIVE: Settings | None = None
+_ACTIVE_LOCK = threading.Lock()
+
+
+def get_settings() -> Settings:
+    """Return the process-wide settings, loading them on first use."""
+    global _ACTIVE
+    if _ACTIVE is None:
+        with _ACTIVE_LOCK:
+            if _ACTIVE is None:
+                _ACTIVE = load_settings()
+    return _ACTIVE
+
+
+def set_settings(settings: Settings | None) -> None:
+    """Replace the process-wide settings; ``None`` reloads them on next use."""
+    global _ACTIVE
+    with _ACTIVE_LOCK:
+        _ACTIVE = settings
+
+
+def _user_file(path: str | Path | None, env: Mapping[str, str]) -> Path | None:
+    if path is not None:
+        candidate = Path(path).expanduser()
+        if not candidate.is_file():
+            raise ConfigurationError(f"configuration file not found: {candidate}")
+        return candidate
+    if env.get(USER_FILE_ENV):
+        return _user_file(env[USER_FILE_ENV], {})
+    local = Path.cwd() / USER_FILE_NAME
+    return local if local.is_file() else None
+
+
+def _read_toml(path: Path) -> dict[str, Any]:
+    try:
+        with path.open("rb") as fh:
+            return tomllib.load(fh)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigurationError(
+            f"cannot parse {path}: {exc}",
+            hint="Check the TOML syntax at the reported line.",
+        ) from exc
+
+
+def _environment_overrides(raw: Mapping[str, Any], env: Mapping[str, str]) -> dict:
+    """Translate LAPPATO_MCB__A__B=value (and legacy names) into a nested dict."""
+    out: dict[str, Any] = {}
+    for name, keys in LEGACY_ENV.items():
+        if env.get(name, "").strip():
+            _assign(out, list(keys), _parse_env_value(env[name]))
+    for name, value in env.items():
+        if not name.startswith(ENV_PREFIX):
+            continue
+        parts = name[len(ENV_PREFIX):].split("__")
+        keys = _match_keys(raw, [p.lower() for p in parts], name)
+        _assign(out, keys, _parse_env_value(value))
+    return out
+
+
+def _match_keys(raw: Mapping[str, Any], wanted: list[str], var: str) -> list[str]:
+    """Map lower-case path segments onto the real (case-sensitive) TOML keys."""
+    keys: list[str] = []
+    node: Any = raw
+    for part in wanted:
+        if not isinstance(node, Mapping):
+            raise ConfigurationError(f"{var}: too many segments")
+        match = next((k for k in node if k.lower() == part), None)
+        if match is None and keys[:1] == ["thresholds"]:
+            match = part  # threshold tables are open: new domains and keys
+        if match is None:
+            raise ConfigurationError(
+                f"{var}: unknown key {part!r}",
+                hint="Variable names mirror defaults.toml: LAPPATO_MCB__SECTION__KEY.",
+            )
+        keys.append(match)
+        node = node.get(match, {}) if isinstance(node, Mapping) else None
+    return keys
+
+
+def _parse_env_value(raw: str) -> Any:
+    """Parse a TOML literal (30, true, "x", [..]); fall back to the plain string."""
+    text = raw.strip()
+    if text.lower() in _TRUTHY | _FALSY and not text.isdigit():
+        return text.lower() in _TRUTHY
+    try:
+        return tomllib.loads(f"v = {text}")["v"]
+    except tomllib.TOMLDecodeError:
+        return text
+
+
+def _assign(target: dict, keys: list[str], value: Any) -> None:
+    for key in keys[:-1]:
+        target = target.setdefault(key, {})
+    target[keys[-1]] = value
+
+
+def _deep_merge(
+    base: Mapping[str, Any],
+    update: Mapping[str, Any],
+    *,
+    where: str,
+    path: tuple[str, ...] = (),
+) -> dict:
+    """Merge ``update`` into a copy of ``base``, rejecting keys base does not have.
+
+    New keys are allowed only where the schema is open: new source tables
+    under ``[sources]`` and anything under ``[thresholds]``.
+    """
+    out = copy.deepcopy(dict(base))
+    open_level = path == ("sources",) or path[:1] == ("thresholds",)
+    for key, value in update.items():
+        if key not in out and not open_level:
+            dotted = ".".join((*path, key))
+            raise ConfigurationError(
+                f"{where}: unknown configuration key {dotted!r}",
+                hint="Compare with lappato_mcb/foundation/defaults.toml.",
+            )
+        if isinstance(value, Mapping) and isinstance(out.get(key), Mapping):
+            out[key] = _deep_merge(out[key], value, where=where, path=(*path, key))
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+# ******************************************************************************
+# ** VALIDATION
+# ** Strict construction of the dataclasses: unknown keys, missing keys and
+# ** wrong types all raise ConfigurationError naming the offending key.
+# ******************************************************************************
+
+
+def _build_settings(raw: Mapping[str, Any], origin: tuple[str, ...]) -> Settings:
+    sections = {
+        "paths": PathSettings, "engine": EngineSettings, "stages": StageSettings,
+        "severity": SeveritySettings, "http": HttpSettings, "query": QuerySettings,
+        "literature": LiteratureSettings, "scoring": ScoringSettings,
+        "dedup": DedupSettings, "reranker": RerankerSettings, "corpus": CorpusSettings,
+        "logging": LoggingSettings, "mcp": McpSettings,
+    }
+    known = set(sections) | {"sources", "thresholds"}
+    unknown = set(raw) - known
+    if unknown:
+        raise ConfigurationError(f"unknown configuration section(s): {sorted(unknown)}")
+    built = {name: _build(cls, raw.get(name, {}), name) for name, cls in sections.items()}
+    sources = {
+        name: _build(SourceSettings, {**table, "name": name}, f"sources.{name}")
+        for name, table in (raw.get("sources") or {}).items()
+    }
+    thresholds = {
+        domain: MappingProxyType({k: _as_float(v, f"thresholds.{domain}.{k}") for k, v in table.items()})
+        for domain, table in (raw.get("thresholds") or {}).items()
+    }
+    settings = Settings(
+        **built,
+        sources=MappingProxyType(sources),
+        thresholds=MappingProxyType(thresholds),
+        origin=origin,
+        raw=MappingProxyType(copy.deepcopy(dict(raw))),
+    )
+    _check_consistency(settings)
+    return settings
+
+
+def _build(cls: type, table: Mapping[str, Any], where: str) -> Any:
+    if not isinstance(table, Mapping):
+        raise ConfigurationError(f"[{where}] must be a table")
+    hints = typing.get_type_hints(cls)
+    names = {f.name for f in fields(cls)}
+    unknown = set(table) - names
+    missing = names - set(table)
+    if unknown:
+        raise ConfigurationError(f"[{where}] unknown key(s): {sorted(unknown)}")
+    if missing:
+        raise ConfigurationError(f"[{where}] missing key(s): {sorted(missing)}")
+    return cls(**{n: _coerce(table[n], hints[n], f"{where}.{n}") for n in names})
+
+
+def _coerce(value: Any, hint: Any, where: str) -> Any:
+    if hint is bool:
+        if isinstance(value, bool):
+            return value
+        raise ConfigurationError(f"{where} must be true or false, got {value!r}")
+    if hint is int:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+        raise ConfigurationError(f"{where} must be an integer, got {value!r}")
+    if hint is float:
+        return _as_float(value, where)
+    if hint is str:
+        if isinstance(value, str):
+            return value
+        raise ConfigurationError(f"{where} must be a string, got {value!r}")
+    if typing.get_origin(hint) is tuple:
+        if isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value):
+            return tuple(value)
+        raise ConfigurationError(f"{where} must be a list of strings, got {value!r}")
+    raise ConfigurationError(f"{where}: unsupported type {hint!r}")  # pragma: no cover
+
+
+def _as_float(value: Any, where: str) -> float:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    raise ConfigurationError(f"{where} must be a number, got {value!r}")
+
+
+def _check_consistency(s: Settings) -> None:
+    """Cross-field rules that a single type check cannot express."""
+    rules = [
+        (s.reranker.blend_mode in ("additive", "rrf"),
+         "reranker.blend_mode must be 'additive' or 'rrf'"),
+        (0.0 < s.dedup.jaccard_tau <= 1.0, "dedup.jaccard_tau must be in (0, 1]"),
+        (s.severity.fallback_evidence in s.severity.levels,
+         "severity.fallback_evidence must be one of severity.levels"),
+        (s.severity.fallback_structural in s.severity.levels,
+         "severity.fallback_structural must be one of severity.levels"),
+        (s.logging.format in ("json", "text"), "logging.format must be 'json' or 'text'"),
+        (s.logging.destination in ("stderr", "file"),
+         "logging.destination must be 'stderr' or 'file'"),
+        (s.http.max_retries >= 0 and s.http.timeout_s > 0,
+         "http.max_retries must be >= 0 and http.timeout_s > 0"),
+        (s.engine.poll_interval_s > 0, "engine.poll_interval_s must be > 0"),
+        (s.literature.max_results_per_source >= 1,
+         "literature.max_results_per_source must be >= 1"),
+    ]
+    for source in s.sources.values():
+        rules.append((source.delay_s >= 0 and source.max_results >= 1,
+                      f"sources.{source.name}: delay_s >= 0 and max_results >= 1"))
+    for ok, message in rules:
+        if not ok:
+            raise ConfigurationError(message)
+
+
+def _thaw(value: Any) -> Any:
+    """Deep-copy mapping proxies back into plain dicts."""
+    if isinstance(value, Mapping):
+        return {k: _thaw(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_thaw(v) for v in value]
+    return value
+
+
+__all__ = [
+    "DEFAULTS_PATH",
+    "ENV_PREFIX",
+    "USER_FILE_ENV",
+    "USER_FILE_NAME",
+    "Settings",
+    "SourceSettings",
+    "get_settings",
+    "load_settings",
+    "set_settings",
+]

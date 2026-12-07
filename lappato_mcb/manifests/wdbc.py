@@ -1,7 +1,13 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/wdbc.py
+# ║ FUNCTION  Weakness manifest of the 'wdbc' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """WDBC manifest for LAPPATO_MCB.
 
 Five entries (3 evidence-gated + 2 structural) that match the CSVs
-produced by ``examples/demo_wdbc.py`` on the Wisconsin Breast Cancer
+produced by ``examples/demos/demo_wdbc.py`` on the Wisconsin Breast Cancer
 Diagnostic dataset (loaded via ``sklearn.datasets.load_breast_cancer``).
 """
 from __future__ import annotations
@@ -13,7 +19,9 @@ from pathlib import Path
 RUN_TAG = "wdbc"
 
 
-# ─── Activation thresholds (auditable & overridable) ───────────────────
+# ******************************************************************************
+# ** ACTIVATION THRESHOLDS (AUDITABLE & OVERRIDABLE)
+# ******************************************************************************
 # Each threshold is exposed here with its empirical/literature
 # justification rather than hidden inside the detector functions. This
 # makes activation auditable (reviewers can read the whole policy in
@@ -55,7 +63,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── Evidence checkers ────────────────────────────────────────────────
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ******************************************************************************
 def _class_imbalance_present(csv_path: Path) -> bool:
     """Active when the mean M-vs-B precision/recall gap exceeds the
     configured warning threshold (default 0.05 — see ``THRESHOLDS``)."""
@@ -142,7 +152,9 @@ def _features_summary(csv_path: Path) -> dict:
     return {"rows": len(rows), "top_features": names}
 
 
-# ─── Manifest ─────────────────────────────────────────────────────────
+# ******************************************************************************
+# ** MANIFEST
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "class_imbalance",

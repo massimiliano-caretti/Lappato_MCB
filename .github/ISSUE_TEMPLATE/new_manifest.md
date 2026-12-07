@@ -19,7 +19,7 @@ with the columns it expects and how the host pipeline produces it. -->
 
 | File | Columns | Producer |
 | --- | --- | --- |
-| `cv_per_class.csv` | class, precision, recall, f1 | `examples/demo_cv.py` |
+| `cv_per_class.csv` | class, precision, recall, f1 | `examples/demos/demo_cv.py` |
 
 ## Weakness entries
 
@@ -42,8 +42,8 @@ without a citation should be flagged in the PR description.
 
 ## Validation
 
-- [ ] Bundled `examples/demo_<domain>.py` produces the expected CSVs.
-- [ ] `examples/measure_recall.py --domain <domain>` passes (gold set
+- [ ] Bundled `examples/demos/demo_<domain>.py` produces the expected CSVs.
+- [ ] `examples/benchmarks/recall/measure_recall.py --domain <domain>` passes (gold set
   added under `docs/gold_sets/<domain>_gold.json`).
 - [ ] Manifest registry updated (`lappato_mcb/manifests/__init__.py`).
 - [ ] Report pack registered (`lappato_mcb/reports/__init__.py`).

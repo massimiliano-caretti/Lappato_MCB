@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/earth_climate.py
+# ║ FUNCTION  Weakness manifest of the 'earth_climate' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Earth-and-climate manifest — climate, atmospheric, ocean, hydrology.
 
 For pipelines on numerical weather prediction, climate-model output,
@@ -19,6 +25,10 @@ from pathlib import Path
 
 from ._common import f, max_value, rows, summary
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "earth_climate"
 
 DEFAULT_THRESHOLDS = {
@@ -35,6 +45,10 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
+# ******************************************************************************
+# ** EVIDENCE CHECKERS
+# ** Detectors, summaries and severity graders over the domain's evidence CSVs.
+# ******************************************************************************
 def _bias_high(path: Path) -> bool:
     return max_value(path, "bias", "absolute_bias") > THRESHOLDS["bias_warning"]
 
@@ -134,6 +148,10 @@ def _downscaling_summary(path: Path) -> dict:
     return summary(path, "test_period_overlap_share", _downscaling_period_overlap(path))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "model_observation_bias_high",

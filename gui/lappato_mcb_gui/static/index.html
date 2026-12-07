@@ -1,0 +1,46 @@
+<!--
+╔═════════════════════════════════════════════════════════════════════════════
+║ SCRIPT    gui/lappato_mcb_gui/static/index.html
+║ FUNCTION  Shell of the single-page GUI: sidebar navigation, top bar and the
+║           container each view renders into. No inline script, no CDN.
+╚═════════════════════════════════════════════════════════════════════════════
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>LAPPATO_MCB</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="#/overview">
+        <img src="/static/logo.svg" alt="" width="34" height="34">
+        <span class="brand-text"><strong>LAPPATO_MCB</strong><small>ML pipeline auditor</small></span>
+      </a>
+      <nav id="nav" class="nav"></nav>
+      <div id="sidebar-foot" class="sidebar-foot"></div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <div class="crumbs">
+          <h1 id="view-title">LAPPATO_MCB</h1>
+          <p id="view-sub"></p>
+        </div>
+        <div class="top-actions">
+          <span id="mode-pill" class="pill"></span>
+          <span id="root-pill" class="pill pill-mono" title="Sandbox root"></span>
+          <button id="theme-toggle" class="icon-button" type="button" aria-label="Toggle colour theme"></button>
+        </div>
+      </header>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

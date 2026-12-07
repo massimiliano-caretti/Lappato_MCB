@@ -1,3 +1,9 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/manifests/biology.py
+# ║ FUNCTION  Weakness manifest of the 'biology' domain: detector thresholds,
+# ║           evidence checkers over the domain's CSVs, and the weakness entries
+# ║           (literature queries and transplant guidance).
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Biology manifest — genomics, ecology, evolution, comparative biology.
 
 For pipelines on high-throughput sequencing, comparative-species data,
@@ -18,6 +24,10 @@ from pathlib import Path
 
 from ._common import f, max_value, rows, summary, values
 
+# ******************************************************************************
+# ** DOMAIN IDENTITY AND THRESHOLDS
+# ** Run tag, default detector thresholds (overridable from configuration).
+# ******************************************************************************
 RUN_TAG = "biology"
 
 DEFAULT_THRESHOLDS = {
@@ -34,7 +44,9 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     THRESHOLDS.update(dict(overrides))
 
 
-# ─── detector 1 — batch effect detected ────────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 1 — BATCH EFFECT DETECTED
+# ******************************************************************************
 def _batch_variance_ratio(path: Path) -> float:
     between = 0.0
     within = 0.0
@@ -60,7 +72,9 @@ def _batch_summary(path: Path) -> dict:
     return summary(path, "between_within_ratio", _batch_variance_ratio(path))
 
 
-# ─── detector 2 — low biological replicate count ──────────────────────
+# ******************************************************************************
+# ** DETECTOR 2 — LOW BIOLOGICAL REPLICATE COUNT
+# ******************************************************************************
 def _min_replicates(path: Path) -> float:
     counts = values(path, "n_replicates", "replicates", "n")
     return min(counts) if counts else 0.0
@@ -77,7 +91,9 @@ def _replicate_summary(path: Path) -> dict:
     return summary(path, "min_replicates", _min_replicates(path))
 
 
-# ─── detector 3 — gene set overlap inflation ───────────────────────────
+# ******************************************************************************
+# ** DETECTOR 3 — GENE SET OVERLAP INFLATION
+# ******************************************************************************
 def _gene_set_overlap_high(path: Path) -> bool:
     return max_value(path, "jaccard", "overlap", "share") > THRESHOLDS["geneset_overlap_warning"]
 
@@ -86,7 +102,9 @@ def _geneset_summary(path: Path) -> dict:
     return summary(path, "max_geneset_overlap", max_value(path, "jaccard", "overlap", "share"))
 
 
-# ─── detector 4 — phylogenetic correction missing ──────────────────────
+# ******************************************************************************
+# ** DETECTOR 4 — PHYLOGENETIC CORRECTION MISSING
+# ******************************************************************************
 def _uncorrected_share(path: Path) -> float:
     items = rows(path)
     if not items:
@@ -116,7 +134,9 @@ def _phylogenetic_summary(path: Path) -> dict:
     return summary(path, "uncorrected_share", _uncorrected_share(path))
 
 
-# ─── detector 5 — contamination warning ────────────────────────────────
+# ******************************************************************************
+# ** DETECTOR 5 — CONTAMINATION WARNING
+# ******************************************************************************
 def _contamination_warning(path: Path) -> bool:
     return max_value(path, "contam_share", "contamination", "alien_share") > THRESHOLDS["contamination_share_warning"]
 
@@ -125,6 +145,10 @@ def _contamination_summary(path: Path) -> dict:
     return summary(path, "max_contamination_share", max_value(path, "contam_share", "contamination", "alien_share"))
 
 
+# ******************************************************************************
+# ** MANIFEST
+# ** Weakness entries: evidence gate, queries and transplant guidance.
+# ******************************************************************************
 MANIFEST: list[dict] = [
     {
         "id": "batch_effect_detected",

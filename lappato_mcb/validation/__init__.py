@@ -1,3 +1,7 @@
+# ╔═════════════════════════════════════════════════════════════════════════════
+# ║ SCRIPT    lappato_mcb/validation/__init__.py
+# ║ FUNCTION  Public surface of the evidence-CSV contract checks.
+# ╚═════════════════════════════════════════════════════════════════════════════
 """Contract checks between a host pipeline and a manifest.
 
 Stdlib-only. See :mod:`lappato_mcb.validation.evidence`.

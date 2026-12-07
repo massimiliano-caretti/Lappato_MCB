@@ -13,12 +13,11 @@ a deprecation notice rather than silently break consumers.
 
 ## Validation
 
-Validate any candidate CSV (or the contents of a `checkpoints/`
-folder) against a manifest's schema with:
+Validate the contents of a project's `checkpoints/` folder against a
+manifest's schema with:
 
 ```bash
-python examples/validate_evidence_csv.py --domain pipeline_health \
-    --checkpoints checkpoints/
+lappato-mcb validate-evidence --domain pipeline_health --project-root .
 ```
 
 The validator reports:
@@ -27,7 +26,7 @@ The validator reports:
 - which required columns are missing on each present file;
 - which alias / non-canonical column names were accepted.
 
-It exits non-zero when a required column is missing on a file that is
+It exits with status 1 when a required column is missing on a file that is
 present (i.e., the file is there but unusable). Missing files are
 reported but do not fail the run — the corresponding detector simply
 stays inactive (fail-closed by design).
