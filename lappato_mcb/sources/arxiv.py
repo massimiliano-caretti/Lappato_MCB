@@ -12,6 +12,7 @@ from collections.abc import Callable
 from ..foundation.settings import QuerySettings, SourceSettings
 from .base import Hit, clean
 from .http import HttpClient
+from .identity import arxiv_id
 
 _ATOM = {"a": "http://www.w3.org/2005/Atom"}
 
@@ -111,8 +112,10 @@ def parse_atom(raw: bytes) -> list[Hit]:
     for entry in ET.fromstring(raw).findall("a:entry", _ATOM):
         entry_id = clean(entry.findtext("a:id", default="", namespaces=_ATOM))
         published = entry.findtext("a:published", default="", namespaces=_ATOM) or ""
+        ident = arxiv_id(entry_id)
         hits.append({
             "id": entry_id,
+            "doi": f"10.48550/arxiv.{ident}" if ident else "",
             "title": clean(entry.findtext("a:title", default="", namespaces=_ATOM)),
             "abstract": clean(entry.findtext("a:summary", default="", namespaces=_ATOM)),
             "year": published[:4] or "?",

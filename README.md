@@ -7,9 +7,11 @@
 A Python library and an MCP server. It reads the diagnostic files a
 machine-learning pipeline already writes. When measured evidence crosses a
 documented threshold, it flags a methodological weakness and retrieves
-scientific literature about that weakness from arXiv, OpenAlex, Crossref and
-JOSS. An optional web interface, shipped as a separate package, exposes the
-same functions in a browser.
+scientific literature about that weakness from arXiv, OpenAlex and Crossref,
+and on request from JOSS, Europe PMC and Semantic Scholar. Retracted works are
+screened out. Web search through a SearXNG instance or the Brave Search API
+can be switched on. An optional web interface, shipped as a separate package,
+exposes the same functions in a browser.
 
 [![tests](https://github.com/massimiliano-caretti/Lappato_MCB/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/massimiliano-caretti/Lappato_MCB/actions/workflows/tests.yml)
 [![python](https://img.shields.io/badge/python-3.11%E2%80%933.14-blue.svg)](pyproject.toml)
@@ -19,7 +21,7 @@ same functions in a browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/overview-dark.svg">
-  <img alt="Three panels. 1, your pipeline writes evidence CSVs to checkpoints/. 2, LAPPATO_MCB compares them with documented thresholds (193 detectors in 35 manifests) and queries arXiv, OpenAlex, Crossref and JOSS. 3, it emits weakness cards, for example heteroscedastic_residuals with severity medium." src="docs/figures/overview-light.svg" width="100%">
+  <img alt="Three panels. 1, your pipeline writes evidence CSVs to checkpoints/. 2, LAPPATO_MCB compares them with documented thresholds (193 detectors in 35 manifests) and queries arXiv, OpenAlex, Crossref and three more sources. 3, it emits weakness cards, for example heteroscedastic_residuals with severity medium." src="docs/figures/overview-light.svg" width="100%">
 </picture>
 
 <sub>Figure 1. Every value in the figure comes from one complete cycle on the bundled
@@ -61,18 +63,20 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
 | Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on missing or unreadable evidence. Detectors are fail-closed. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
-| Send the manifest's queries to arXiv, OpenAlex, Crossref and JOSS (JOSS only for detectors that opt in), then deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
+| Send the manifest's queries to arXiv, OpenAlex and Crossref (JOSS, Europe PMC and Semantic Scholar only when a detector or a search names them), drop retracted works, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
+| Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and audits do not query them. |
 | Write a human-readable log, a machine-readable **weakness card** per active weakness, a list of papers and per-cycle metrics. | Apply the suggested changes for you. |
 | Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change). |
 
-**Shipped coverage** (counted from the code, v2.0.0):
+**Shipped coverage** (counted from the code, v2.1.0):
 
 | | |
 | --- | --- |
 | Domain manifests | **35** |
 | Detectors | **193**: 155 evidence-gated, 38 structural (always on) |
-| Literature sources | arXiv, OpenAlex, Crossref, and JOSS (through a Crossref ISSN filter) |
-| Operations (shared by Python, CLI, MCP and GUI) | **17** |
+| Scholarly sources | arXiv, OpenAlex, Crossref (queried by default); JOSS (a Crossref ISSN filter), Europe PMC, Semantic Scholar (on request) |
+| Web search sources | SearXNG (self-hosted), Brave Search API (key required); both disabled by default |
+| Operations (shared by Python, CLI, MCP and GUI) | **18** |
 | Runtime dependencies of the library | **none** (Python standard library, Python ≥ 3.11) |
 | Optional extras | `[mcp]` MCP server · `[reports]` PDF and plots · `[insights]` SciPy statistics · `[examples]` demo dependencies |
 | Optional separate package | `gui/`: local web interface (`lappato_mcb_gui`) |
@@ -92,7 +96,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/interfaces-dark.svg">
-  <img alt="Four entry points (Python library, lappato-mcb command line, optional MCP server, optional web GUI in a separate package) run the same catalogue of 17 async operations on top of the library's layers. The library never imports the MCP server or the GUI." src="docs/figures/interfaces-light.svg" width="100%">
+  <img alt="Four entry points (Python library, lappato-mcb command line, optional MCP server, optional web GUI in a separate package) run the same catalogue of 18 async operations on top of the library's layers. The library never imports the MCP server or the GUI." src="docs/figures/interfaces-light.svg" width="100%">
 </picture>
 
 Every capability is an **operation**: a documented `async` function in
@@ -105,7 +109,7 @@ Their arguments, defaults and descriptions therefore always agree.
   dependencies.
 - **Command line.** `lappato-mcb <operation> --arg value` prints JSON. It is
   installed with the library.
-- **MCP server (optional).** `lappato-mcb-mcp` exposes the 17 operations as
+- **MCP server (optional).** `lappato-mcb-mcp` exposes the 18 operations as
   [Model Context Protocol](https://modelcontextprotocol.io) tools, with 7
   resources and 4 prompts, so an AI assistant can call them. Install it with
   the `[mcp]` extra.
@@ -184,7 +188,7 @@ python examples/demos/demo_timeseries.py          # synthetic series, about 1 mi
 The cards, papers and report in this section come from the bundled demos run on
 2026-10-22. The screenshots were taken on 2026-12-07 with the GUI of this
 release, reading those files. The audit screenshot is an offline dry run that
-writes nothing. Nothing is mocked.
+writes nothing; the literature screenshot is a live search. Nothing is mocked.
 
 ### A weakness card
 
@@ -195,11 +199,16 @@ writes nothing. Nothing is mocked.
 
 ### The optional web GUI
 
-<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, rank and deduplicate, record), counters (35 domain manifests, 193 weaknesses, 17 operations, 4 sources) and a table of the recorded runs nlp, timeseries and wdbc with their highest severity." src="docs/screenshots/overview.png" width="100%">
+<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, screen and rank, record), counters (35 domain manifests, 193 weaknesses, 18 operations, 6 sources) and a table of the recorded runs nlp, timeseries and wdbc with their highest severity." src="docs/screenshots/overview.png" width="100%">
 
 <details>
-<summary>More screenshots: audit, run summary, manifests, evidence validation, operation console</summary>
+<summary>More screenshots: literature search, audit, run summary, manifests, evidence validation, operation console</summary>
 <br>
+
+<img alt="Literature page, Literature tab: the query isotonic calibration gradient boosting probabilities sent to arXiv, OpenAlex, Crossref, Europe PMC and Semantic Scholar; the line 17 hits, 1 merged across sources; a source error box showing that Semantic Scholar answered HTTP 429 while the other sources answered; the hits sorted by score, the first one marked + Crossref because OpenAlex and Crossref returned the same work." src="docs/screenshots/literature.png" width="100%">
+
+<sub>Live search on 2026-12-07 without a Semantic Scholar key: that source answered HTTP 429
+(see <a href="#11-limitations">Limitations</a>) and the other four still returned results.</sub>
 
 <img alt="Run audit page after an offline dry run of the timeseries manifest: cycle 1, 3 active weaknesses of 5 detectors, 10 papers kept from the offline corpus, 45 ms; a detections table with severities and the cards of the three active weaknesses." src="docs/screenshots/audit.png" width="100%">
 
@@ -211,7 +220,7 @@ writes nothing. Nothing is mocked.
 
 <img alt="Evidence page: validation of the three timeseries evidence CSVs, all valid, with the detector that reads each file." src="docs/screenshots/evidence.png" width="100%">
 
-<img alt="Operation console in dark theme: the 17 operations grouped by category, a form generated from the describe_manifest schema, the JSON result, and the same call written for Python, the command line and MCP." src="docs/screenshots/console_dark.png" width="100%">
+<img alt="Operation console in dark theme: the 18 operations grouped by category, a form generated from the describe_manifest schema, the JSON result, and the same call written for Python, the command line and MCP." src="docs/screenshots/console_dark.png" width="100%">
 </details>
 
 ### The PDF report (`[reports]` extra)
@@ -246,7 +255,7 @@ section, or for one call with `write_outputs=false` (a dry run).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/anatomy-dark.svg">
-  <img alt="Six rows. Entry points: cli/, mcp_server/ (optional), gui/ (separate package, optional). Operations: catalog with 17 operations, context with sandbox root and offline default. Engine: engine/ (LAPPATO_MCB, cycle, output files), reporting/. Knowledge: manifests/ (35 domains, 193 detectors), detection/, validation/ (35 JSON Schemas). Retrieval: sources/ (4 sources, per-host lanes), retrieval/ (score, dedup tau 0.80, corpus), rerankers/. Foundation: settings, errors, logging and tracing, concurrency." src="docs/figures/anatomy-light.svg" width="100%">
+  <img alt="Six rows. Entry points: cli/, mcp_server/ (optional), gui/ (separate package, optional). Operations: catalog with 18 operations, context with sandbox root and offline default. Engine: engine/ (LAPPATO_MCB, cycle, output files), reporting/. Knowledge: manifests/ (35 domains, 193 detectors), detection/, validation/ (35 JSON Schemas). Retrieval: sources/ (6 scholarly and 2 web sources, per-host lanes), retrieval/ (score, dedup tau 0.80, corpus), rerankers/. Foundation: settings, errors, logging and tracing, concurrency." src="docs/figures/anatomy-light.svg" width="100%">
 </picture>
 
 Every package has one responsibility. A module may import only from its own
@@ -284,7 +293,7 @@ Thresholds live in each manifest's <code>THRESHOLDS</code> table, with the liter
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/physiology-dark.svg">
-  <img alt="Eight steps in code order: 1 read context, 2 detect (evidence gate, severity, summary, in a worker thread), 3 plan queries, 4 fetch through per-host lanes or the local corpus, 5 admit hits after id and title-trigram dedup and score them, 6 optional rerank, 7 build the card, 8 persist papers, corpus, cards, log and meta-log. The daemon repeats the cycle every poll_interval_s = 90 s." src="docs/figures/physiology-light.svg" width="100%">
+  <img alt="Eight steps in code order: 1 read context, 2 detect (evidence gate, severity, summary, in a worker thread), 3 plan queries, 4 fetch through per-host lanes (delay widened to the rate a host advertises) or the local corpus, 5 admit hits after the retraction screen, DOI or arXiv-id dedup and title-trigram dedup, and score them, 6 optional rerank, 7 build the card, 8 persist papers, corpus, cards, log and meta-log. The daemon repeats the cycle every poll_interval_s = 90 s." src="docs/figures/physiology-light.svg" width="100%">
 </picture>
 
 ### How a detector decides
@@ -306,10 +315,15 @@ Each statement in this section maps to code you can read and to a test that exer
 | Detectors are fail-closed | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py) | [`tests/unit/detection/test_evaluate.py`](tests/unit/detection/test_evaluate.py) |
 | Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
-| Retries with exponential back-off; a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
-| Cross-source deduplication (τ = 0.80) | [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`retrieval/fingerprint.py`](lappato_mcb/retrieval/fingerprint.py) | [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| Retries only for 429, 5xx and network errors, waiting at least `Retry-After`; a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| HTTP transport: keep-alive connections, gzip, redirects, response cache, advertised rate limits | [`sources/http.py`](lappato_mcb/sources/http.py) | [`test_http.py`](tests/unit/sources/test_http.py) (against a local HTTP server) |
+| One identity per work across sources (DOI, arXiv id, URL) | [`sources/identity.py`](lappato_mcb/sources/identity.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_metrics_and_harvest.py`](tests/unit/engine/test_metrics_and_harvest.py) |
+| Retracted works and retraction notices screened (Crossref, Retraction Watch, OpenAlex) | [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`sources/crossref.py`](lappato_mcb/sources/crossref.py), [`retrieval/search.py`](lappato_mcb/retrieval/search.py) | [`test_metrics_and_harvest.py`](tests/unit/engine/test_metrics_and_harvest.py), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py) |
+| Cross-source deduplication (τ = 0.80), indexed, identical to a linear scan | [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`retrieval/fingerprint.py`](lappato_mcb/retrieval/fingerprint.py) | [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| Search results merged across sources and sorted by score | [`retrieval/search.py`](lappato_mcb/retrieval/search.py) | [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py), [`test_search.py`](tests/unit/retrieval/test_search.py) |
+| Web search (SearXNG, Brave) | [`sources/web.py`](lappato_mcb/sources/web.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py) (documented response fields, not a live instance), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py) |
 | Optional reranker, additive or RRF blend | [`retrieval/reranking.py`](lappato_mcb/retrieval/reranking.py) | [`test_reranker_integration.py`](tests/unit/engine/test_reranker_integration.py), [`test_trigram_reranker.py`](tests/unit/retrieval/test_trigram_reranker.py) |
-| Offline replay from an indexed local corpus | [`retrieval/corpus.py`](lappato_mcb/retrieval/corpus.py) | [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| Offline replay from a local corpus ranked with Okapi BM25 | [`retrieval/corpus.py`](lappato_mcb/retrieval/corpus.py) | [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py) (against the reference formula), [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
 | Evidence-CSV contract per manifest | [`validation/`](lappato_mcb/validation/), [`manifests/schemas/`](lappato_mcb/manifests/schemas/) | [`test_validation_api.py`](tests/unit/validation/test_validation_api.py), [`test_knowledge_integrity.py`](tests/unit/manifests/test_knowledge_integrity.py) |
 | One catalogue drives CLI, MCP and GUI; every documented example runs | [`operations/`](lappato_mcb/operations/) | [`test_catalogue.py`](tests/unit/operations/test_catalogue.py), [`test_cli.py`](tests/integration/cli/test_cli.py), [`test_server.py`](tests/integration/mcp_server/test_server.py) |
 | Paths confined to a sandbox root (MCP, GUI) | [`operations/context.py`](lappato_mcb/operations/context.py) | [`test_catalogue.py`](tests/unit/operations/test_catalogue.py), [`gui/tests/test_api.py`](gui/tests/test_api.py) |
@@ -318,7 +332,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1005 tests for the library and 35 for the GUI. CI runs it on
+The test suite has 1149 tests for the library and 35 for the GUI. CI runs it on
 Python 3.11 to 3.14, once more without any optional extra, and lints with ruff.
 To run it locally: `pip install -e ".[reports,mcp,dev]"`, then `python -m pytest`.
 
@@ -440,6 +454,11 @@ lappato-mcb corpus-stats
 With the same corpus and the same evidence, offline runs give the same output, because the
 code path contains no randomness. The MCP server and the GUI are offline by default; pass
 `--online` to change that.
+
+The corpus is ranked with Okapi BM25 (`[corpus] ranking = "bm25"`, `bm25_k1 = 1.2`,
+`bm25_b = 0.75`). `ranking = "overlap"` restores the 2.0 rule, the count of distinct query
+tokens in title and abstract. Each source is searched separately, so a request for one source
+gets that source's best rows.
 </details>
 
 <details>
@@ -461,9 +480,17 @@ poll_interval_s = 30
 [sources.OpenAlex]
 api_key = "..."                 # sent as the api_key query parameter
 
+[sources.SemanticScholar]
+api_key = "..."                 # sent as the x-api-key header
+
 [stages]
 record_corpus = false
 ```
+
+Every `[sources.<name>]` table starts from `[source_defaults]`, so it lists only what differs.
+The `[http]` section controls the transport: `keep_alive`, `compression`, `cache_ttl_s` (900 s;
+0 turns the response cache off), `cache_max_entries`, `max_redirects`, `max_retries`,
+`max_retry_after_s` and `respect_rate_limit_headers`.
 
 ```bash
 export LAPPATO_MCB__ENGINE__POLL_INTERVAL_S=30
@@ -534,10 +561,68 @@ The contract for proposals is in [`.github/ISSUE_TEMPLATE/new_manifest.md`](.git
 ```python
 from lappato_mcb import search_literature          # asearch_literature in async code
 out = search_literature("conformal prediction time series",
-                        sources=["arXiv", "OpenAlex"], max_results=5)
-out["hits"]     # each hit carries a "source" key
+                        sources=["arXiv", "OpenAlex", "EuropePMC"], max_results=5)
+out["hits"]     # each hit has "source", "lappato_score", "doi" and, if merged, "also_in"
 out["errors"]   # {"OpenAlex": "TimeoutError: ..."} if a source failed; the others still answer
+out["stats"]    # {"n_raw": 15, "n_merged": 2, "n_retracted_removed": 0, "n_hits": 13}
 ```
+
+Without `sources`, the general sources are queried (arXiv, OpenAlex, Crossref). The same work
+found by several sources (same DOI or arXiv id, or similar titles from different sources)
+becomes one hit; `merge=False` turns this off. Hits are sorted by `lappato_score`;
+`rank="source"` keeps each source's order instead.
+</details>
+
+<details>
+<summary><b>Search the web</b></summary>
+
+Web sources are disabled by default. Two adapters exist:
+
+- **SearXNG**, a metasearch engine you run yourself. Its `settings.yml` must list `json` in
+  `search.formats`; otherwise it answers HTTP 403.
+- **Brave Search API**, which needs a subscription key.
+
+```toml
+[sources.SearXNG]
+enabled = true
+endpoint = "http://localhost:8888/search"
+filter = "categories=science"   # optional extra parameters
+
+[sources.Brave]
+enabled = true
+api_key = "..."                 # sent as the X-Subscription-Token header
+```
+
+or `LAPPATO_MCB__SOURCES__SEARXNG__ENABLED=true` and
+`LAPPATO_MCB__SOURCES__SEARXNG__ENDPOINT=http://localhost:8888/search`. Then:
+
+```bash
+lappato-mcb search-web --query "probability calibration gradient boosting"
+```
+
+Each hit has `kind = "web"`, the page `url`, the snippet as `abstract`, the site as `venue`
+and the `engine` that found it. Results keep each engine's order unless `--rank score` is
+given. The web has no offline copy, so this operation always uses the network. With no web
+source enabled it fails with `invalid_argument` and a configuration hint. Both adapters were
+tested against the response fields in the services' documentation, not against a live
+instance.
+</details>
+
+<details>
+<summary><b>Choose what happens to retracted works</b></summary>
+
+Crossref records carry retraction notices from publishers and from Retraction Watch
+(`updated-by`), and a notice itself points to the work it retracts (`update-to`). OpenAlex
+records carry `is_retracted`. Audits and searches apply one policy to both:
+
+```toml
+[screening]
+retracted = "drop"      # default; "flag" keeps them with retracted = true; "keep" ignores the data
+```
+
+Dropped hits are counted in the meta-log column `n_retracted_blocked` and in
+`stats.n_retracted_removed`. arXiv, Europe PMC and Semantic Scholar records carry no retraction
+data in this version, so a retracted work reached only through them is not detected.
 </details>
 
 <details>
@@ -616,7 +701,7 @@ lappato-mcb --log-level INFO list-sources
 ### Reference
 
 <details>
-<summary><b>Operations</b>: the 17 operations, with one example each</summary>
+<summary><b>Operations</b>: the 18 operations, with one example each</summary>
 
 The same names work as MCP tools and in the GUI console. On the command line, use dashes:
 `list_manifests` becomes `lappato-mcb list-manifests`. "Writes" means the operation appends
@@ -634,8 +719,9 @@ files under `checkpoints/`. "Network" means it may query the online sources.
 | `get_weakness_cards` | latest card of every weakness | | | `lappato-mcb get-weakness-cards --domain timeseries` |
 | `summarise_run` | papers, cycles, severities across past cycles | | | `lappato-mcb summarise-run --domain timeseries` |
 | `build_report` | path and size of the PDF report | ✓ | | `lappato-mcb build-report --domain timeseries` |
-| `search_literature` | hits and per-source errors for a free-text query | | ✓ | `lappato-mcb search-literature --query "conformal prediction time series" --sources arXiv OpenAlex` |
-| `list_sources` | configured sources, lanes, delays, filters | | | `lappato-mcb list-sources` |
+| `search_literature` | merged, score-sorted hits, per-source errors and counts for a free-text query | | ✓ | `lappato-mcb search-literature --query "conformal prediction time series" --sources arXiv OpenAlex` |
+| `search_web` | web pages from the enabled web sources (always online) | | ✓ | `lappato-mcb search-web --query "probability calibration gradient boosting"` |
+| `list_sources` | configured sources, kind, lanes, delays, filters, whether a key is set | | | `lappato-mcb list-sources` |
 | `corpus_stats` | size of the local corpus per source | | | `lappato-mcb corpus-stats --project-root .` |
 | `score_papers` | papers ranked by the deterministic score (optionally reranked) | | | `lappato-mcb score-papers --query "probability calibration" --papers '{"title": "On calibration of modern neural networks", "year": "2017"}'` |
 | `deduplicate_titles` | duplicate flags by title-trigram similarity | | | `lappato-mcb deduplicate-titles --titles "Attention Is All You Need" "Attention is all you need."` |
@@ -660,7 +746,7 @@ Arguments left at `None` take their value from the configuration.
 | `corpus_path` | `checkpoints/corpus.jsonl` | Corpus file to read and append |
 | `fp_tau` | `[dedup] jaccard_tau` = 0.80 | Jaccard threshold for title deduplication |
 | `score_weights` | `[scoring]` | `ScoreWeights(title_overlap=4.0, abstract_overlap=1.5, recency_per_year=0.25, recency_max_years=4, recency_base_year=2022, citation_log_weight=0.15)` |
-| `http_max_retries` | `[http] max_retries` = 2 | Retries per request (exponential back-off from 1 s) |
+| `http_max_retries` | `[http] max_retries` = 2 | Retries per request after HTTP 429, 5xx or a network error (back-off from 1 s, doubling, at least the server's `Retry-After`) |
 | `reranker` | `None` | Object implementing the `Reranker` Protocol |
 | `reranker_weight`, `reranker_floor`, `blend_mode` | `[reranker]` 0.5, 0.30, `"additive"` | Blend parameters (`"rrf"`: reciprocal rank fusion, k = 60) |
 | `stages` | `[stages]` | e.g. `{"search": False}` for detectors only |
@@ -682,17 +768,21 @@ Arguments left at `None` take their value from the configuration.
 | `[engine]` | Default domain, poll interval, stop timeout, concurrent sources, papers per card and log |
 | `[stages]` | Turn search, rerank and each output file on or off |
 | `[severity]` | Accepted grades, in order |
-| `[http]` | Timeout, retries, back-off, User-Agent, contact e-mail |
+| `[http]` | Timeout, retries, back-off, `Retry-After` cap, User-Agent, contact e-mail, keep-alive, compression, redirects, response cache, advertised rate limits |
 | `[query]` | Tokenisation: minimum token length, stop-words |
-| `[sources.<name>]` | Adapter, enabled, general, endpoint, lane (host), delay, results, filter, API key |
+| `[source_defaults]` | Values every `[sources.<name>]` table starts from |
+| `[sources.<name>]` | Adapter, kind (`scholarly` or `web`), enabled, general, endpoint, lane (host), delay, results, filter, API key |
 | `[literature]` | Cap on results per source for ad-hoc search |
-| `[scoring]`, `[dedup]`, `[reranker]`, `[corpus]` | Score weights, dedup threshold, blend, corpus hits per request |
+| `[screening]` | What to do with retracted works and retraction notices: `drop`, `flag` or `keep` |
+| `[scoring]`, `[dedup]`, `[reranker]` | Score weights, dedup threshold, blend |
+| `[corpus]` | Corpus hits per request, ranking (`bm25` or `overlap`), BM25 `k1` and `b` |
 | `[logging]` | Level, format (`json` or `text`), destination (`stderr` or `file`) |
 | `[mcp]` | Sandbox root and online default of the MCP server |
 | `[thresholds.<domain>]` | Detector-threshold overrides |
 
-A source whose adapter already exists (`arxiv`, `openalex`, `crossref`) can be added with
-configuration alone, as JOSS is: a Crossref adapter with an ISSN filter.
+A source whose adapter already exists (`arxiv`, `openalex`, `crossref`, `europepmc`,
+`semanticscholar`, `searxng`, `brave`) can be added with configuration alone, as JOSS is: a
+Crossref adapter with an ISSN filter.
 </details>
 
 <details>
@@ -731,7 +821,11 @@ invalid evidence files, so it can gate CI). The GUI shows it in the page.
 
 `cycle`, `ts_started_iso`, `wall_seconds`, `n_active_weaknesses`, `n_queries_executed`,
 `n_<source>_hits_raw` and `n_<source>_errors` for every configured source,
-`n_id_dedup_blocked`, `n_fp_dedup_blocked`, `n_papers_kept`, `first_paper_seconds`.
+`n_id_dedup_blocked`, `n_fp_dedup_blocked`, `n_retracted_blocked`, `n_papers_kept`,
+`first_paper_seconds`.
+
+Rows of `<run_tag>_lappato_mcb_papers.jsonl` carry `doi` and, when the source supplies them,
+`retracted`, `retraction_source`, `retraction_notice_for`, `kind` and `engine`.
 </details>
 
 <details>
@@ -787,6 +881,10 @@ list of tools with their read-only and network flags.
 - **Determinism where it is possible.** Query rendering, deduplication, scoring and offline
   search are deterministic. Online results depend on the state of the remote indices on the
   day of the run.
+- **Measured before adopted.** Techniques taken from other tools were kept only after a
+  measurement here: BM25 on BEIR SciFact, the indexed deduplication against the linear scan,
+  the transport on live requests. A faster deduplication variant that probed only title
+  prefixes was slower than the exact index and was dropped.
 
 ---
 
@@ -833,21 +931,36 @@ functions (`score_hit`, `TitleDeduper`, `CorpusCache`) work on plain dictionarie
 **Scalability: what the code does today, with numbers.**
 
 - **Work per cycle** grows with the number of *active* weaknesses × queries (2–3 each) ×
-  sources (3–4). Inactive weaknesses cost nothing.
+  sources (the 3 general ones plus any a weakness names). Inactive weaknesses cost nothing.
 - **Fetching.** Requests are grouped into one lane per host (`export.arxiv.org`,
-  `api.openalex.org`, `api.crossref.org`; JOSS shares the Crossref lane). Lanes run
-  concurrently. Inside a lane, requests are sequential, with the configured delay
-  (3 s for arXiv, 0.25 s for the others). Results are consumed in plan order, so the
-  output does not depend on timing. `[engine] concurrent_sources = false` restores the single lane.
-- **Measured online** (one run each, 2026-12-07, time-series demo evidence, 8 queries,
+  `api.openalex.org`, `api.crossref.org`, `www.ebi.ac.uk`, `api.semanticscholar.org`; JOSS
+  shares the Crossref lane). Lanes run concurrently. Inside a lane, requests are sequential,
+  with the configured delay: 3 s for arXiv, 1 s for Semantic Scholar and the web sources,
+  0.25 s for the others, raised to the interval a host advertises (Crossref advertised 1 s to
+  anonymous clients on 2026-12-07). Results are consumed in plan order, so the output does not
+  depend on timing. `[engine] concurrent_sources = false` restores the single lane.
+- **Transport.** One process shares one HTTP client. It keeps one persistent connection per
+  host, asks for gzip, and caches identical responses for 15 minutes. In a measured cycle
+  (below), 36 requests used 3 connections, and 299,551 bytes of JSON and XML arrived as
+  156,360 bytes.
+- **Measured online, lanes** (one run each, 2026-12-07, time-series demo evidence, 8 queries,
   153 raw hits, 122 papers kept): **49.2 s** with lanes, **60.6 s** with a single lane.
-  The arXiv lane, with its mandatory 3 s spacing, sets the lower bound, so the gain is small.
-  It cannot grow beyond what the slowest host allows. Network times vary from run to run.
-- **Offline corpus** search uses an inverted token index, built on the first search.
-  On a synthetic corpus of 20,000 rows, building the index took 5.1 s, and a search then
-  took 5.0 ms (median) or 7.7 ms (95th percentile). The real corpus in this repository has 132 rows.
-- **Logging cost.** A tracing span costs about 2 µs when INFO records are disabled (the
-  default level is WARNING), and about 15 µs when the record is emitted. Records go through a
+- **Measured online, transport** (same plan, later the same day, 2.0 and 2.1 transport
+  alternated, 4 rounds each): 34.06–34.55 s with the 2.0 transport, 33.41–33.58 s with 2.1.
+  The arXiv lane, with its mandatory 3 s spacing, sets the lower bound, so neither gain can
+  grow beyond what the slowest host allows. Absolute times differ between the two
+  measurements because network conditions changed; compare numbers within one measurement only.
+- **Offline corpus** search ranks with BM25 over an inverted index (token → rows and term
+  frequencies), built on the first search and updated on appends. On a synthetic corpus of
+  20,000 rows, the first search, which builds the index, took 4.7 s; later searches took
+  5.0 ms (median) and 11.1 ms (95th percentile). On BEIR SciFact (5,183 abstracts) the median
+  was 5.2 ms. The real corpus in this repository has 132 rows.
+- **Title deduplication** visits only titles that share trigrams with the new one, in
+  decreasing order of overlap, and stops when no remaining title can reach τ. On the 5,183
+  SciFact titles it took 9.2 s and 9.0 s, against 45.2 s and 47.0 s for the 2.0 linear scan
+  (two paired runs), with identical decisions.
+- **Logging cost.** A tracing span costs about 1.5 µs when INFO records are disabled (the
+  default level is WARNING), and about 10 µs when the record is emitted. Records go through a
   queue, so the writing happens in a separate thread. The cost is small, but it is not zero.
 - **Limits.** The design target is one pipeline per process. There is no distributed mode
   and no shared server state. The corpus and the JSONL files are append-only and are never
@@ -855,9 +968,10 @@ functions (`score_hit`, `TitleDeduper`, `CorpusCache`) work on plain dictionarie
 
 The machine-independent numbers come from
 [`examples/benchmarks/performance/measure_overheads.py`](examples/benchmarks/performance/measure_overheads.py)
-(Intel Core i7-12700H, Python 3.13). That script also compares the two schedules with
-simulated latency: 36 requests took 10.6 s with a single lane and 4.2 s with lanes (2.5×).
-That ratio is an upper bound reached only when the hosts answer at equal speed.
+(Intel Core i7-12700H, Python 3.13, one run on 2026-12-07). That script also compares the two
+schedules with simulated latency: 54 requests to the six scholarly sources took 15.3 s with a
+single lane and 4.2 s with five lanes (3.6×). That ratio is an upper bound reached only when the
+hosts answer at equal speed.
 
 ---
 
@@ -869,11 +983,16 @@ That ratio is an upper bound reached only when the hosts answer at equal speed.
 | Topic recall of real harvests, 2026-10-22 (`measure_recall.py`) | **22 of 25** gold topics found (WDBC 6/7, time series 9/11, NLP 7/7) | Only weaknesses that fired; gold topics curated by the author; keyword match |
 | Recall on a synthetic corpus (`measure_recall_synthetic.py`) | 1.000 on all 35 domains | Easy by construction: checks the plumbing, not the quality |
 | Reranker micro-benchmark | Recall@5 0.490 → 0.830 with `rrf` (w = 2) | Synthetic hard fixtures; [details](docs/reranker_benchmark_phase05.md) |
+| Offline corpus ranking on BEIR SciFact (`evaluate_corpus_ranking.py`) | BM25: nDCG@10 **0.663**, Recall@100 **0.876**; 2.0 token overlap: 0.486, 0.777 | External gold standard: 300 judged claims, 5,183 abstracts. The published BEIR BM25 baseline is 0.665. Biomedical claims, not LAPPATO_MCB queries; offline only |
+| Title deduplication, indexed vs 2.0 linear scan | 9.0–9.2 s vs 45.2–47.0 s, identical decisions | 5,183 SciFact titles, two paired runs |
 | Online cycle, lanes vs single lane | 49.2 s vs 60.6 s | One run each; see [Scalability](#8-modularity-and-scalability) |
-| Span cost, corpus search | 2 µs / 15 µs; 5.0 ms on 20,000 rows | `measure_overheads.py`, one machine |
+| Online cycle, 2.1 vs 2.0 transport (`measure_online_cycle.py`) | 33.41–33.58 s vs 34.06–34.55 s; 36 vs 37–41 requests; 3 connections; 156,360 vs 299,551 bytes received | 4 alternated rounds, same 122 papers kept; the 2.0 extra requests are retries |
+| Span cost, corpus search | 1.5 µs / 10 µs; 5.0 ms on 20,000 rows | `measure_overheads.py`, one machine |
 
-**Not measured:** retrieval quality against an external gold standard, and whether using
-LAPPATO_MCB improves real pipelines. See [Not yet implemented](#12-not-yet-implemented).
+**Not measured:** the quality of online searches against an external gold standard (the
+SciFact numbers cover the offline ranking only), the web search adapters against live
+services, and whether using LAPPATO_MCB improves real pipelines. See
+[Not yet implemented](#12-not-yet-implemented).
 
 ---
 
@@ -902,6 +1021,18 @@ Use an experiment tracker to record runs, a literature tool to explore a field, 
 LAPPATO_MCB to connect a measured weakness of one run to literature about that weakness.
 It is **not** the right tool if you need paper summaries, semantic search or automated fixes.
 
+**Techniques adopted from other tools in 2.1.** Each one was measured here before it was kept
+(numbers in [What has been measured](#9-what-has-been-measured)).
+
+| Technique | Where it comes from | In LAPPATO_MCB |
+| --- | --- | --- |
+| Okapi BM25 ranking | Robertson and Zaragoza (2009); the BM25 baseline of BEIR (Thakur et al., 2021) | Offline corpus ranking |
+| Retraction data from Crossref and Retraction Watch | Crossref REST API `updated-by` / `update-to`; PaperQA2 also checks retractions | `[screening]`, all audits and searches |
+| Honouring `Retry-After`, no retry on client errors | habanero (Crossref client) and HTTP semantics (RFC 9110) | `sources/gateway.py` |
+| One identifier per work across indexes (DOI, arXiv id) | Reference managers and multi-source clients such as PaperQA2 | `sources/identity.py`, merged search results |
+| Persistent connections and compressed transfer | HTTP/1.1 (RFC 9112, RFC 9110) | `sources/http.py`, standard library only |
+| Metasearch through a self-hosted engine | SearXNG, the search back end of open-source assistants such as Perplexica | `search_web` |
+
 <details>
 <summary>References for this comparison</summary>
 
@@ -911,6 +1042,11 @@ It is **not** the right tool if you need paper summaries, semantic search or aut
 - *Monitoring Machine Learning Systems: A Multivocal Literature Review.* arXiv:2509.14294 (2025).
 - *Towards Scientific Intelligence: A Survey of LLM-based Scientific Agents.* arXiv:2503.24047 (2025).
 - Cormack, G. V., Clarke, C. L. A., Büttcher, S. *Reciprocal rank fusion outperforms Condorcet and individual rank learning methods.* SIGIR 2009.
+- Robertson, S., Zaragoza, H. *The Probabilistic Relevance Framework: BM25 and Beyond.* Foundations and Trends in Information Retrieval 3(4), 2009.
+- Thakur, N., Reimers, N., Rücklé, A., Srivastava, A., Gurevych, I. *BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models.* NeurIPS 2021 Datasets and Benchmarks; arXiv:2104.08663.
+- Wadden, D. et al. *Fact or Fiction: Verifying Scientific Claims.* EMNLP 2020; arXiv:2004.14974 (SciFact).
+- Skarlinski, M. D. et al. *Language agents achieve superhuman synthesis of scientific knowledge.* arXiv:2409.13740 (2024) (PaperQA2) · <https://github.com/Future-House/paper-qa>
+- habanero <https://github.com/sckott/habanero> · Crossref, Retraction Watch data <https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/> · SearXNG <https://docs.searxng.org/> · Brave Search API <https://brave.com/search/api/>
 - MLflow <https://mlflow.org/docs/> · Semantic Scholar API <https://www.semanticscholar.org/product/api> · Connected Papers <https://www.connectedpapers.com/> · Elicit <https://elicit.com/>
 </details>
 
@@ -938,8 +1074,21 @@ It is **not** the right tool if you need paper summaries, semantic search or aut
   this). A daemon may also read a CSV while the pipeline is still writing it, and act on the
   partial content.
 - **Service rules.** The code follows the published etiquette of the sources (contact
-  e-mail, polite delays, optional OpenAlex API key). Heavy use can still be rate-limited, and
-  the services may change their rules.
+  e-mail, polite delays, optional OpenAlex API key) and slows a lane down to the rate a host
+  advertises. On 2026-12-07 Crossref advertised one request per second to anonymous clients.
+  Heavy use can still be rate-limited, and the services may change their rules.
+- **Semantic Scholar without a key.** Anonymous requests share one pool; on 2026-12-07 they
+  were often answered with HTTP 429. The other sources still answer, and the error is
+  reported. A key can be requested from Semantic Scholar and set in `api_key`.
+- **Retraction screening is partial.** It sees only what Crossref (publisher notices,
+  Retraction Watch) and OpenAlex record. arXiv, Europe PMC and Semantic Scholar records carry
+  no retraction data in this version. A work not marked in those databases passes.
+- **Web search.** Web pages are not peer-reviewed and their snippets are written by the
+  engines. The SearXNG and Brave adapters were tested against the response fields of the
+  services' documentation, not against a live instance or a live key. What a SearXNG instance
+  returns depends on the engines it is configured with.
+- **Response cache.** Identical requests within `cache_ttl_s` (900 s) are answered from memory
+  in the same process, so a repeated search does not see changes made in that interval.
 - **GUI.** The web interface has no authentication and no user accounts. It is safe only on
   the local machine (the default bind address is `127.0.0.1`).
 
@@ -951,7 +1100,9 @@ Listed so that nobody mistakes them for features.
 
 | Item | Status |
 | --- | --- |
-| Online retrieval benchmark against an external gold standard | Not started; the open empirical question |
+| Online retrieval benchmark against an external gold standard | Not started; the offline ranking is measured on BEIR SciFact, the online searches are not |
+| Live test of the SearXNG and Brave adapters | Not done; tested against documented response fields only |
+| Retraction data from Europe PMC and Semantic Scholar | Not read |
 | Study of the effect on real pipelines (more than one deployment) | Not started |
 | Semantic (embedding) reranker as an `[embed]` extra | Deferred until users report retrieval failures the trigram reranker cannot fix |
 | Rotation or compaction of the corpus and the JSONL outputs | Not implemented; files only grow |
@@ -976,12 +1127,15 @@ Listed so that nobody mistakes them for features.
 - **Heuristics, not verdicts.** Detector outputs and severities are rule-based heuristics. A card
   is a prompt to investigate. The absence of a card is not proof that a pipeline is sound.
 - **No endorsement of retrieved works.** Papers are selected automatically and may be irrelevant,
-  outdated, low-quality or retracted. Listing a paper is not an endorsement; read and assess the
-  primary sources yourself. Retrieved titles and abstracts remain the property of their
-  copyright holders.
-- **Third-party services.** Online use sends queries to arXiv, OpenAlex and Crossref. The queries
-  come from the manifests and from your `lappato_context.json`. Your contact e-mail and API key
-  are also sent if you configure them. You are responsible for complying with each service's
+  outdated, low-quality or retracted. Retraction screening removes only the retractions that
+  Crossref and OpenAlex record. Web pages found by web search are not reviewed by anyone. Listing
+  a paper or a page is not an endorsement; read and assess the primary sources yourself.
+  Retrieved titles, abstracts and snippets remain the property of their copyright holders.
+- **Third-party services.** Online use sends queries to arXiv, OpenAlex and Crossref, and, when
+  named or enabled, to Europe PMC, Semantic Scholar, the Brave Search API or a SearXNG instance
+  (which forwards them to the engines it is configured with). The queries come from the
+  manifests, from your searches and from your `lappato_context.json`. Your contact e-mail and
+  API keys are also sent to the services they belong to if you configure them. You are responsible for complying with each service's
   terms and rate limits, and for not sending confidential information. The availability of these
   services is not guaranteed.
 - **AI assistants.** When the tools are driven through MCP, an AI model chooses the actions. The
@@ -1022,6 +1176,11 @@ drawn for this project, and text is rendered with the operating system's fonts.
 | [OpenAlex](https://openalex.org/about) | Data under CC0. Cite Priem, Piwowar & Orr (2022). Access rules changed in 2026; an API key can be configured. |
 | [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | Metadata reusable for any purpose; some abstracts may be copyrighted by publishers or authors. |
 | [JOSS](https://joss.theoj.org/about) | Reached through Crossref metadata; papers are CC BY 4.0. |
+| Retraction Watch data | Reached through the Crossref REST API (`updated-by`, source `retraction-watch`); see [Crossref's documentation](https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/). |
+| [Europe PMC REST API](https://europepmc.org/RestfulWebService) | Free to use; all content is free to read, but only part of it is licensed for reuse. Abstracts remain under the copyright of their publishers or authors ([copyright](https://europepmc.org/Copyright)). |
+| [Semantic Scholar API](https://www.semanticscholar.org/product/api) | Governed by the [API License Agreement](https://api.semanticscholar.org/license): a non-exclusive licence; public display of the data must credit and link Semantic Scholar. |
+| [Brave Search API](https://brave.com/search/api/) | Disabled by default; requires your own subscription and is governed by Brave's API terms. |
+| [SearXNG](https://github.com/searxng/searxng) | Disabled by default. SearXNG is AGPL-3.0 software that you run yourself; LAPPATO_MCB only sends HTTP requests to it and contains none of its code. Its results come from third-party engines under their own terms. |
 
 **Example datasets** are loaded or downloaded at runtime and are not stored in this repository:
 
@@ -1029,6 +1188,9 @@ drawn for this project, and text is rendered with the operating system's fonts.
   UCI Machine Learning Repository, <https://doi.org/10.24432/C5DW2B>, CC BY 4.0, as shipped with scikit-learn.
 - *20 Newsgroups*: fetched by scikit-learn at runtime; its original distributor states no license.
 - The time-series demo uses synthetic data.
+- *SciFact* (Wadden et al., 2020), in the BEIR distribution, CC BY-NC 2.0: downloaded by
+  `examples/benchmarks/retrieval/evaluate_corpus_ranking.py` into `~/.cache/lappato_mcb/beir`
+  and used only for measurement.
 
 **Versioned samples.** `docs/sample_outputs/` and `docs/figures/data/` keep the titles,
 identifiers and URLs of retrieved records. Abstracts are kept only for arXiv records (CC0).
@@ -1036,7 +1198,7 @@ The screenshots in `docs/screenshots/` show titles of retrieved records as bibli
 references.
 
 **Trademarks.** arXiv is a registered trademark of Cornell University. OpenAlex, Crossref, the Journal
-of Open Source Software, Python, GitHub, Model Context Protocol, Claude, Claude Code, Visual Studio Code,
+of Open Source Software, Europe PMC, Semantic Scholar, Retraction Watch, Brave, SearXNG, Python, GitHub, Model Context Protocol, Claude, Claude Code, Visual Studio Code,
 Cursor, JetBrains, ChatGPT, Gemini, MLflow, Weights & Biases, TensorBoard, LightGBM, scikit-learn,
 Starlette, Uvicorn, Intel and all other names are trademarks or registered trademarks of their respective
 owners. They are used here only to identify products and services. Their use implies no affiliation
@@ -1056,15 +1218,16 @@ library, the GUI package, the examples, the figures and the documentation in thi
 @software{caretti_lappato_mcb,
   author  = {Caretti, Massimiliano},
   title   = {{LAPPATO\_MCB}: Literature-Aware Pipeline Partner for Adaptive Transplant Optimization},
-  version = {2.0.0},
+  version = {2.1.0},
   year    = {2026},
   url     = {https://github.com/massimiliano-caretti/Lappato_MCB},
   license = {MIT}
 }
 ```
 
-**Changes.** [`CHANGELOG.md`](CHANGELOG.md). Version 2.0.0 is a clean break, with a migration
-table for the 1.x names.
+**Changes.** [`CHANGELOG.md`](CHANGELOG.md). Version 2.1.0 adds sources, web search, retraction
+screening, BM25 ranking of the offline corpus and a new HTTP transport; its outputs add columns
+and keys but remove none. Version 2.0.0 is a clean break, with a migration table for the 1.x names.
 
 **Contributing.** See [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues and proposals for new manifests
 are welcome through the [issue templates](.github/ISSUE_TEMPLATE/).

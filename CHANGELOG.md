@@ -4,6 +4,120 @@ All notable changes to LAPPATO_MCB are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] — 2026-12-07
+
+Retrieval and transport release. Detectors, manifests, thresholds, queries
+and the score formula are unchanged. Techniques were taken from established
+tools and literature and measured here before being adopted: Okapi BM25 for
+the offline corpus (the BM25 baseline of the BEIR benchmark), Retry-After
+handling as in habanero, cross-source identifiers as used by literature
+managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
+
+### Added
+
+- **New scholarly sources.** `EuropePMC` (Europe PMC REST search, life
+  sciences, preprints included; no key) and `SemanticScholar` (Academic Graph
+  `/paper/search`; optional `api_key` sent as `x-api-key`). Both are enabled
+  but not general: they are queried when a weakness or a search names them.
+  Without a key, Semantic Scholar often answers HTTP 429 (shared pool).
+- **Web search.** Adapters for a self-hosted **SearXNG** instance (JSON API)
+  and the **Brave Search API** (`X-Subscription-Token`), sources of
+  `kind = "web"`, disabled by default. New operation **`search_web`** (CLI
+  `lappato-mcb search-web`, MCP tool, GUI tab "Web"); it is refused with a
+  configuration hint while no web source is enabled. Web hits carry
+  `kind = "web"`, the snippet as `abstract`, the site as `venue` and the
+  `engine`. These two adapters are tested against the response fields of the
+  official documentation (fixtures), not against a live instance.
+- **Retraction screening.** Crossref hits read `updated-by` (publisher and
+  Retraction Watch notices) and `update-to` (the record is itself a
+  retraction notice); OpenAlex hits read `is_retracted`. New section
+  `[screening] retracted = "drop" | "flag" | "keep"` (default `drop`), applied
+  by audits and searches; new meta-log column `n_retracted_blocked`.
+  Checked live: the retracted 1998 Lancet article
+  10.1016/s0140-6736(97)11096-0 is flagged with source `retraction-watch`.
+- **Cross-source identity.** `sources/identity.py`: normalised DOI, arXiv id
+  without version (also from `10.48550/arXiv.*` DOIs), normalised URL.
+  Every adapter now fills `doi`.
+- **Merged search results.** `search_literature` merges the same work found
+  by several sources (same arXiv id or DOI, or similar titles from different
+  sources) into one hit listing `also_in`, fills its empty fields from the
+  copies and keeps the largest citation count; hits carry `lappato_score` and
+  are sorted by it (`rank="source"` keeps the previous order, `merge=false`
+  turns merging off); the result has a new `stats` block.
+- **HTTP transport** (`sources/http.py`, standard library): persistent
+  keep-alive connections per host, gzip/deflate bodies, typed
+  `HttpStatusError` with `Retry-After`, redirects, an in-memory LRU response
+  cache with time-to-live, one shared client per process, proxy environment
+  variables honoured (requests then go through `urllib`), credentials
+  redacted from error messages. New `[http]` keys: `keep_alive`,
+  `compression`, `cache_ttl_s` (900), `cache_max_entries` (512),
+  `max_redirects`, `max_retry_after_s` (60), `respect_rate_limit_headers`.
+- **Advertised rate limits.** The delay of a lane is raised to the interval a
+  host advertises in `X-Rate-Limit-Limit` / `X-Rate-Limit-Interval`
+  (Crossref advertised 1 request per second to anonymous clients on
+  2026-12-07).
+- **`[source_defaults]`** template: a `[sources.*]` table lists only the keys
+  that differ; every key stays settable by a user file or an environment
+  variable. Sources gain `kind` (`scholarly` or `web`); an enabled source
+  without an endpoint is a configuration error; an empty `lane` means the
+  source name.
+- **`[corpus] ranking`** (`bm25` or `overlap`), `bm25_k1` (1.2), `bm25_b` (0.75).
+- **`OnlineGateway(retry_policy=...)`** to replace the retry rule.
+- Benchmarks: `examples/benchmarks/retrieval/evaluate_corpus_ranking.py`
+  (BEIR SciFact) and `examples/benchmarks/performance/measure_online_cycle.py`.
+- GUI: Literature view with "Literature" and "Web" tabs, badges for
+  retracted works, retraction notices, web pages and `also_in`, a `kind`
+  column in the sources table.
+
+### Changed
+
+- **Offline corpus ranking is Okapi BM25** instead of the count of distinct
+  query tokens. On BEIR SciFact (5,183 abstracts, 300 judged queries):
+  nDCG@10 0.486 → 0.663, Recall@100 0.777 → 0.876 (the published BEIR BM25
+  baseline is 0.665); median search time 3.8 → 5.2 ms in one run, 5.7 → 8.3 ms
+  in another. `[corpus] ranking = "overlap"` restores 2.0.
+- **Offline replay searches each source separately**: a (source, query)
+  request gets up to `min(search_k, max_results)` rows of that source; in 2.0
+  the top `search_k` rows of all sources were filtered afterwards, so a source
+  could receive none.
+- **Retries follow the error.** 429, 5xx and network errors are retried
+  (waiting at least `Retry-After`); other 4xx answers and malformed bodies
+  fail at once. A `Retry-After` above `max_retry_after_s` ends the retries.
+- **Title deduplication is indexed** (trigram -> titles, candidates visited
+  by decreasing overlap with the bound Jaccard <= overlap/|query|); decisions
+  are identical to the linear scan. On the 5,183 SciFact titles, two paired
+  runs: 45.2 s → 9.2 s and 47.0 s → 9.0 s.
+- OpenAlex requests only the fields used (`select`); Crossref also selects
+  `updated-by` and `update-to`.
+- `HarvestState` compares canonical identifiers, so an OpenAlex record and the
+  Crossref record of the same DOI are one paper (2.0 compared the OpenAlex
+  work id); paper rows gain `doi` and, when set, the retraction keys,
+  `kind` and `engine`.
+- Line-oriented files (corpus, JSONL, Markdown log) are appended through
+  `foundation/files.py`, which terminates an unterminated last line first;
+  2.0 glued the next row onto it, losing both.
+- `list_sources` reports `kind` and `has_api_key`.
+
+### Fixed
+
+- Web and Europe PMC text kept inline HTML (`<strong>`, `<i>`) because tags
+  were stripped only when the text started with one.
+
+### Measured (2026-12-07, Intel Core i7-12700H, Python 3.13)
+
+| | 2.0 transport | 2.1 transport |
+| --- | --- | --- |
+| One online time-series cycle, 4 rounds alternated | 34.55, 34.20, 34.13, 34.06 s | 33.52, 33.58, 33.41, 33.49 s |
+| HTTP requests for the same plan (36 planned) | 41, 37, 40, 37 | 36, 36, 36, 36 |
+| TCP/TLS connections | one per request | 3 (one per host) |
+| Bytes received (last round; body bytes, headers excluded) | 299,551 | 156,360 for 299,551 bytes of bodies |
+| Raw hits, papers kept | 153, 122 | 153, 122 |
+
+The 2.0 transport retried some requests (it retried every error), hence the
+extra requests. The arXiv lane (3 s between requests) bounds the cycle, so the
+wall-time gain is small. Three OpenAlex requests of 25 results: 222,733 bytes
+transferred for 1,422,639 bytes of JSON, on one connection.
+
 ## [2.0.0] — 2026-12-07
 
 Restructuring release and a **clean break**: modules were moved into layered

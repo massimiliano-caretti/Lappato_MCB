@@ -59,10 +59,17 @@ fallback_structural = "info"   # grade of a structural (always-on) weakness
 # ******************************************************************************
 [http]
 timeout_s = 20.0
-max_retries = 2            # retries after the first attempt (exponential back-off)
+max_retries = 2            # retries after the first attempt (429, 5xx and network errors only)
 backoff_base_s = 1.0       # first back-off delay; doubles on every retry
+max_retry_after_s = 60.0   # a longer Retry-After ends the retries instead of waiting
 user_agent = "lappato_mcb/{version}"
 mailto = ""                # contact e-mail for polite pools; legacy alias $LAPPATO_MCB_MAILTO
+keep_alive = true          # reuse one TCP/TLS connection per host across requests
+compression = true         # ask for gzip/deflate bodies
+cache_ttl_s = 900.0        # in-memory response cache lifetime; 0 disables it
+cache_max_entries = 512    # least recently used entries are evicted beyond this
+max_redirects = 5
+respect_rate_limit_headers = true  # widen a lane's delay to X-Rate-Limit-Limit/-Interval
 
 # ******************************************************************************
 # ** QUERY — keyword extraction shared by arXiv rewriting and scoring.
@@ -79,64 +86,93 @@ stopwords = [
 # ******************************************************************************
 # ** SOURCES — one table per literature source. `adapter` selects the code
 # ** that talks to the service; `lane` groups sources that share a host, and
-# ** requests within one lane are never concurrent. A new Crossref-backed
-# ** channel can be added here without code, by copying the JOSS table.
+# ** requests within one lane are never concurrent. A source table lists only
+# ** the keys that differ from [source_defaults]. A new Crossref-backed channel
+# ** can be added without code, as the JOSS table shows.
 # ******************************************************************************
+[source_defaults]
+kind = "scholarly"         # "scholarly" (papers) or "web" (pages from a web search engine)
+enabled = true
+general = false            # queried when a weakness does not list its sources
+endpoint = ""
+lane = ""                  # host of the endpoint; "" = the source name
+delay_s = 1.0              # seconds between two requests of the same lane
+max_results = 5
+filter = ""                # adapter-specific filter expression
+venue = ""                 # venue reported for hits that carry none
+api_key = ""               # adapter-specific credential (query parameter or header)
+initial_keywords = 0       # arXiv only: AND-ed keywords on the first attempt
+min_keywords = 0           # arXiv only: widest query tried
+
 [sources.arXiv]
 adapter = "arxiv"
-enabled = true
-general = true             # queried when a weakness does not list its sources
+general = true
 endpoint = "https://export.arxiv.org/api/query"
 lane = "export.arxiv.org"
 delay_s = 3.0              # arXiv API terms: at most one request every 3 s
-max_results = 5
-filter = ""                # arXiv has no date filter in this adapter
-venue = ""
-api_key = ""
-initial_keywords = 5       # AND-ed keywords on the first attempt
-min_keywords = 2           # widest query tried when earlier attempts return nothing
+initial_keywords = 5
+min_keywords = 2
 
 [sources.OpenAlex]
 adapter = "openalex"
-enabled = true
 general = true
 endpoint = "https://api.openalex.org/works"
 lane = "api.openalex.org"
 delay_s = 0.25
-max_results = 5
 filter = "publication_year:>2023"
-venue = ""
-api_key = ""               # sent as the api_key query parameter when set
-initial_keywords = 0
-min_keywords = 0
+api_key = ""               # sent as api_key=; without one, requests share a daily per-IP budget
 
 [sources.Crossref]
 adapter = "crossref"
-enabled = true
 general = true
 endpoint = "https://api.crossref.org/works"
 lane = "api.crossref.org"
-delay_s = 0.25
-max_results = 5
+delay_s = 0.25             # widened at run time to the X-Rate-Limit headers Crossref returns
 filter = "from-pub-date:2024"
-venue = ""
-api_key = ""
-initial_keywords = 0
-min_keywords = 0
 
 [sources.JOSS]
 adapter = "crossref"
-enabled = true
-general = false            # opt-in per weakness: "sources": [..., "JOSS"]
 endpoint = "https://api.crossref.org/works"
 lane = "api.crossref.org"
 delay_s = 0.25
-max_results = 5
 filter = "issn:2475-9066,from-pub-date:2020"
 venue = "Journal of Open Source Software"
-api_key = ""
-initial_keywords = 0
-min_keywords = 0
+
+[sources.EuropePMC]
+adapter = "europepmc"      # life-science literature, preprints included; no key needed
+endpoint = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+lane = "www.ebi.ac.uk"
+delay_s = 0.25
+filter = ""                # appended to the query with AND, e.g. "PUB_YEAR:[2023 TO 2026]"
+
+[sources.SemanticScholar]
+adapter = "semanticscholar"
+endpoint = "https://api.semanticscholar.org/graph/v1/paper/search"
+lane = "api.semanticscholar.org"
+delay_s = 1.0
+filter = ""                # e.g. "year=2023-" (sent as extra query parameters, & separated)
+api_key = ""               # x-api-key header; without one, the shared pool often answers 429
+
+[sources.SearXNG]
+adapter = "searxng"        # self-hosted metasearch engine; its JSON format must be enabled
+kind = "web"
+enabled = false
+endpoint = ""              # e.g. "http://localhost:8888/search"
+lane = "searxng"
+delay_s = 1.0
+max_results = 10
+filter = ""                # extra parameters, e.g. "categories=science&time_range=year"
+
+[sources.Brave]
+adapter = "brave"          # Brave Search API (subscription key required)
+kind = "web"
+enabled = false
+endpoint = "https://api.search.brave.com/res/v1/web/search"
+lane = "api.search.brave.com"
+delay_s = 1.0
+max_results = 10           # the API returns at most 20 web results per request
+filter = ""                # extra parameters, e.g. "freshness=py&search_lang=en"
+api_key = ""               # X-Subscription-Token header
 
 # ******************************************************************************
 # ** LITERATURE — ad-hoc search outside an audit.
@@ -163,6 +199,15 @@ citation_log_weight = 0.15
 jaccard_tau = 0.80
 
 # ******************************************************************************
+# ** SCREENING — what to do with papers flagged as retracted by the source
+# ** (Crossref `updated-by` notices, Retraction Watch included; OpenAlex
+# ** `is_retracted`). "drop" removes them, "flag" keeps them marked
+# ** `retracted: true`, "keep" ignores the flag.
+# ******************************************************************************
+[screening]
+retracted = "drop"
+
+# ******************************************************************************
 # ** RERANKER — how an optional reranker is blended into the lexical score.
 # ******************************************************************************
 [reranker]
@@ -175,7 +220,10 @@ rrf_k = 60                # Cormack, Clarke & Buettcher (SIGIR 2009)
 # ** CORPUS — offline replay from the local corpus.
 # ******************************************************************************
 [corpus]
-search_k = 5              # corpus hits considered per (query, source) in an audit
+search_k = 5              # corpus rows returned per (query, source) in an offline audit
+ranking = "bm25"          # "bm25" (Okapi BM25) or "overlap" (distinct query tokens matched)
+bm25_k1 = 1.2             # term-frequency saturation (Lucene default)
+bm25_b = 0.75             # document-length normalisation (Lucene default)
 
 # ******************************************************************************
 # ** LOGGING — structured diagnostics. The library emits through the standard

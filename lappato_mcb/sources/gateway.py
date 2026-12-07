@@ -1,21 +1,25 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/sources/gateway.py
 # ║ FUNCTION  Async access to the online sources: each request runs the
-# ║           blocking adapter in a worker thread, is retried with exponential
-# ║           back-off, timed, and reported as a FetchOutcome instead of raising.
+# ║           blocking adapter in a worker thread, is retried when the failure
+# ║           is transient (exponential back-off, Retry-After honoured), timed,
+# ║           and reported as a FetchOutcome instead of raising.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
 import asyncio
+import http.client as http_client
 import time
+import urllib.parse
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from ..foundation.concurrency import offload
-from ..foundation.settings import Settings
+from ..foundation.settings import HttpSettings, Settings
 from ..foundation.tracing import span
 from .base import Hit, SourceAdapter
+from .http import HttpClient, HttpStatusError, shared_client
 from .registry import build_adapters
 
 # ******************************************************************************
@@ -77,10 +81,20 @@ class Gateway(Protocol):
 class OnlineGateway:
     """Query the configured online sources.
 
+    Retries follow the error: rate limiting (429), transient server failures
+    (5xx) and network errors are retried with exponential back-off, waiting
+    at least the server's ``Retry-After``; other client errors (400, 401,
+    403, 404 ...) and malformed answers fail at once, since repeating them
+    cannot succeed. A ``Retry-After`` longer than ``http.max_retry_after_s``
+    ends the retries.
+
     Args:
         settings: Full settings (sources and http sections).
         adapters: Pre-built adapters (tests); built from settings when omitted.
         sleep: Async sleep used for back-off, injectable for tests.
+        http: HTTP client; the process-wide client of ``settings.http`` when omitted.
+        retry_policy: ``(exception, attempt, http_settings) -> seconds | None``
+            deciding whether and when to retry; :func:`retry_delay` by default.
     """
 
     offline = False
@@ -91,16 +105,25 @@ class OnlineGateway:
         *,
         adapters: Mapping[str, SourceAdapter] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        http: HttpClient | None = None,
+        retry_policy: Callable[[BaseException, int, HttpSettings], float | None] | None = None,
     ):
         self._settings = settings
-        self._adapters = dict(adapters) if adapters is not None else build_adapters(settings)
+        self._retry_policy = retry_policy or retry_delay
+        self.http = http or shared_client(settings.http)
+        self._adapters = (
+            dict(adapters) if adapters is not None else build_adapters(settings, http=self.http)
+        )
         self._sleep = sleep
 
     def lane(self, source: str) -> str:
-        return self._settings.sources[source].lane
+        return self._settings.sources[source].lane or source
 
     def delay(self, source: str) -> float:
-        return self._settings.sources[source].delay_s
+        """Configured delay, widened to the interval the host last advertised."""
+        config = self._settings.sources[source]
+        host = urllib.parse.urlsplit(config.endpoint).hostname or ""
+        return max(config.delay_s, self.http.min_interval(host))
 
     async def fetch(self, source: str, query: str, max_results: int) -> FetchOutcome:
         adapter = self._adapters.get(source)
@@ -115,8 +138,9 @@ class OnlineGateway:
                     hits = await offload(adapter.search, query, max_results)
                 except Exception as exc:  # transport and parsing failures alike
                     error = f"{type(exc).__name__}: {exc}"
-                    if attempt < attempts:
-                        await self._sleep(http.backoff_base_s * 2 ** (attempt - 1))
+                    wait = self._retry_policy(exc, attempt, http)
+                    if attempt < attempts and wait is not None:
+                        await self._sleep(wait)
                         continue
                     trace.update(attempts=attempt, n_hits=0, failed=True)
                     return FetchOutcome(source, query, [], error, attempt, _ms(started))
@@ -125,8 +149,35 @@ class OnlineGateway:
         raise AssertionError("unreachable")  # pragma: no cover
 
 
+def retry_delay(exc: BaseException, attempt: int, http: HttpSettings) -> float | None:
+    """Seconds to wait before retrying after ``exc``, or None to give up.
+
+    Args:
+        exc: Failure of attempt number ``attempt`` (1-based).
+        attempt: Attempts made so far.
+        http: The ``[http]`` section (back-off base, Retry-After cap).
+
+    Returns:
+        ``backoff_base_s * 2**(attempt-1)``, raised to the server's
+        Retry-After when larger; None for non-retryable failures or a
+        Retry-After beyond ``max_retry_after_s``.
+    """
+    backoff = http.backoff_base_s * 2 ** (attempt - 1)
+    if isinstance(exc, HttpStatusError):
+        if not exc.retryable:
+            return None
+        if exc.retry_after_s is not None:
+            if exc.retry_after_s > http.max_retry_after_s:
+                return None
+            return max(backoff, exc.retry_after_s)
+        return backoff
+    if isinstance(exc, (OSError, http_client.HTTPException)):
+        return backoff  # timeouts, refused or reset connections, DNS failures
+    return None  # malformed answers (JSON, XML) and adapter bugs: retrying repeats them
+
+
 def _ms(started: float) -> float:
     return round((time.perf_counter() - started) * 1000.0, 3)
 
 
-__all__ = ["FetchOutcome", "Gateway", "OnlineGateway"]
+__all__ = ["FetchOutcome", "Gateway", "OnlineGateway", "retry_delay"]

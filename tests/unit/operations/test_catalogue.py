@@ -43,7 +43,7 @@ def run(name, ctx, **arguments):
 
 
 def test_catalogue_size_and_unique_names():
-    assert len(NAMES) == len(set(NAMES)) == 17
+    assert len(NAMES) == len(set(NAMES)) == 18
 
 
 @pytest.mark.parametrize("op", OPERATIONS, ids=NAMES)
@@ -86,6 +86,10 @@ EXAMPLES = [(op.name, ex) for op in OPERATIONS for ex in (op.examples or ({},))
 def test_documented_examples_execute(sandbox, name, arguments):
     if name == "build_report":
         pytest.importorskip("matplotlib")
+    if name == "search_web":  # web sources are disabled by default: documented refusal
+        with pytest.raises(InvalidArgumentError, match="no web search source"):
+            run(name, sandbox, **arguments)
+        return
     result = run(name, sandbox, **arguments)
     json.dumps(result, default=str)
 

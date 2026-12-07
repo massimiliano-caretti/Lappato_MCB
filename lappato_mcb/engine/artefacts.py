@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..foundation.files import append_text
 from ..foundation.settings import PathSettings, Settings, get_settings
 
 # ******************************************************************************
@@ -180,9 +181,7 @@ class ArtefactWriter:
 
     @staticmethod
     def _write(path: Path, text: str) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as fh:
-            fh.write(text)
+        append_text(path, text)
 
 
 __all__ = ["ArtefactWriter", "RunArtefacts", "iter_jsonl", "read_latest_cards"]

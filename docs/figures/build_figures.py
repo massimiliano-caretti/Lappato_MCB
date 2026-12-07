@@ -30,7 +30,11 @@ from lappato_mcb.manifests import wdbc
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-SOURCES = get_settings().enabled_sources()
+_S = get_settings()
+SOURCES = _S.enabled_sources()
+GENERAL_SOURCES = _S.general_sources()
+N_SCHOLARLY = sum(1 for s in _S.sources.values() if s.kind == "scholarly" and s.enabled)
+N_WEB = sum(1 for s in _S.sources.values() if s.kind == "web")
 DEFAULT_JACCARD_TAU = get_settings().dedup.jaccard_tau
 
 DATA = HERE / "data"
@@ -239,7 +243,8 @@ def fig_overview(t: Theme) -> tuple[int, int, str, str, str]:
     b += rect(x, 238, 292, 160, t.panel, rx=10)
     b += text(x + 16, 266, "Retrieve", size=16, fill=t.ink, weight=650)
     cx = x + 16
-    for src in SOURCES:
+    on_demand = len(SOURCES) - len(GENERAL_SOURCES)
+    for src in (*GENERAL_SOURCES, f"+{on_demand}") if on_demand else GENERAL_SOURCES:
         c, cw = chip(cx, 280, src, t, size=13, mono=False, bg=t.card, pad=9, h=26)
         b += c
         cx += cw + 6
@@ -365,7 +370,7 @@ def fig_anatomy(t: Theme):
             ("detection/", "evidence gate · severity", False),
             ("validation/", f"CSV contracts · {n_schemas} JSON Schemas", False)]),
         ("Retrieval", "network or local corpus", [
-            ("sources/", f"{len(SOURCES)} sources · per-host lanes", False),
+            ("sources/", f"{N_SCHOLARLY} scholarly + {N_WEB} web · per-host lanes", False),
             ("retrieval/", f"score · dedup τ {DEFAULT_JACCARD_TAU:.2f} · corpus", False),
             ("rerankers/", "optional trigram reranker", False)]),
         ("Foundation", "shared by every layer", [
@@ -413,8 +418,8 @@ def fig_physiology(t: Theme):
         ("Read context", "load_context()", "{run_tag}_lappato_context.json fills query placeholders; a bad file is logged", "per cycle"),
         ("Detect", "detect(manifest, folder)", "evidence gate, then severity and summary; runs in a worker thread", "per weakness"),
         ("Plan", "render_query()", "queries of each active weakness × its sources → fetch requests", "per active weakness"),
-        ("Fetch", "fetch_in_order()", "one lane per host, lanes concurrent, delay_s inside a lane · offline: local corpus", "per request"),
-        ("Admit & score", "HarvestState.admit()", f"id dedup → title-trigram dedup (τ {DEFAULT_JACCARD_TAU:.2f}) → score_hit()", "per hit"),
+        ("Fetch", "fetch_in_order()", "one lane per host, lanes concurrent, delay_s (widened to the host's advertised rate) inside a lane · offline: BM25 on the local corpus", "per request"),
+        ("Admit & score", "HarvestState.admit()", f"retraction screen → DOI / arXiv-id dedup → title-trigram dedup (τ {DEFAULT_JACCARD_TAU:.2f}) → score_hit()", "per hit"),
         ("Rerank", "apply_reranker()", "optional; additive or reciprocal-rank-fusion blend, then sort", "per active weakness"),
         ("Card", "build_card()", "severity change vs last card, top papers, new vs already-seen counts", "per active weakness"),
         ("Persist", "_store() · _persist_cycle()", "papers, corpus, cards, log.md, meta.csv; each file switchable in [stages]", "per weakness / cycle"),
@@ -649,7 +654,8 @@ def fig_social(t: Theme):
                                 "threshold, and retrieves literature targeted at each one.", 66),
                   t, size=27, gap=40, fill=t.ink)
     cx, cy = 84, 492
-    for label in (f"{tot['domains']} manifests", f"{tot['detectors']} detectors", " · ".join(SOURCES),
+    for label in (f"{tot['domains']} manifests", f"{tot['detectors']} detectors",
+                  f"{N_SCHOLARLY} scholarly sources + web search",
                   "standard library only", "CLI · MCP server · web GUI"):
         _, cw = chip(cx, cy, label, t, size=22, mono=False, h=46, pad=18)
         if cx + cw > W - 80:

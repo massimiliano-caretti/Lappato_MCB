@@ -1,7 +1,8 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    tests/unit/engine/test_metrics_and_harvest.py
 # ║ FUNCTION  Per-cycle counters, the meta-log CSV writer, paper identifiers
-# ║           and the two-gate harvest deduplication state.
+# ║           and the harvest state (retraction screening, identifier and
+# ║           title deduplication).
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -72,3 +73,40 @@ def test_seed_registers_previous_rows_by_weakness():
     m = CycleMetrics(cycle=1, ts_started_iso="t")
     assert not state.admit("JOSS", {"id": "https://doi.org/10.21105/joss.03733", "title": "x"}, m)
     assert m.n_id_dedup_blocked == 1
+
+
+# ******************************************************************************
+# ** CROSS-SOURCE IDENTITY AND RETRACTION SCREENING
+# ******************************************************************************
+
+
+def test_openalex_and_crossref_copies_of_one_doi_are_one_paper():
+    state, m = HarvestState(tau=0.8), CycleMetrics(cycle=1, ts_started_iso="t")
+    assert state.admit("OpenAlex", {"id": "https://openalex.org/W1", "doi": "10.1/x", "title": "First wording"}, m)
+    assert not state.admit("Crossref", {"id": "10.1/X", "doi": "10.1/x", "title": "Second wording"}, m)
+    assert state.admit("arXiv", {"id": "http://arxiv.org/abs/2401.1v1", "title": "A"}, m)
+    assert not state.admit("OpenAlex", {"id": "https://openalex.org/W2",
+                                        "doi": "10.48550/arxiv.2401.1", "title": "B"}, m)
+    assert m.n_id_dedup_blocked == 2
+
+
+def test_retracted_and_notice_hits_are_dropped_by_default():
+    state, m = HarvestState(tau=0.8), CycleMetrics(cycle=1, ts_started_iso="t")
+    assert not state.admit("Crossref", {"id": "10.1/r", "title": "R", "retracted": True}, m)
+    assert not state.admit("Crossref", {"id": "10.1/n", "title": "N", "retraction_notice_for": "10.1/r"}, m)
+    assert m.n_retracted_blocked == 2 and m.finalise()["n_retracted_blocked"] == 2
+
+
+def test_flag_keeps_markers_and_keep_removes_them():
+    m = CycleMetrics(cycle=1, ts_started_iso="t")
+    flagged = {"id": "a", "title": "A", "retracted": True, "retraction_source": "openalex"}
+    assert HarvestState(tau=0.8, retracted="flag").admit("OpenAlex", flagged, m)
+    assert flagged["retracted"] is True
+    kept = {"id": "b", "title": "B", "retracted": True, "retraction_source": "openalex"}
+    assert HarvestState(tau=0.8, retracted="keep").admit("OpenAlex", kept, m)
+    assert "retracted" not in kept and "retraction_source" not in kept
+    assert m.n_retracted_blocked == 0
+
+
+def test_meta_log_lists_the_retraction_column():
+    assert "n_retracted_blocked" in meta_log_columns(["arXiv"])

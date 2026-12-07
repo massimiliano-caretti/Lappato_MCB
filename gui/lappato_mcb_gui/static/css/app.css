@@ -193,6 +193,8 @@ code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
   letter-spacing: .02em; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border);
 }
 .badge.ro { color: var(--ok); } .badge.net { color: var(--accent); } .badge.write { color: var(--warn); }
+.badge.bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+.paper .flags { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: 8px; vertical-align: middle; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border-radius: 10px;

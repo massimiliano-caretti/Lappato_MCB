@@ -83,6 +83,13 @@ class HttpSettings:
     backoff_base_s: float
     user_agent: str
     mailto: str
+    keep_alive: bool
+    compression: bool
+    cache_ttl_s: float
+    cache_max_entries: int
+    max_redirects: int
+    max_retry_after_s: float
+    respect_rate_limit_headers: bool
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,7 @@ class QuerySettings:
 class SourceSettings:
     name: str
     adapter: str
+    kind: str
     enabled: bool
     general: bool
     endpoint: str
@@ -129,6 +137,11 @@ class DedupSettings:
 
 
 @dataclass(frozen=True)
+class ScreeningSettings:
+    retracted: str
+
+
+@dataclass(frozen=True)
 class RerankerSettings:
     blend_mode: str
     weight: float
@@ -139,6 +152,9 @@ class RerankerSettings:
 @dataclass(frozen=True)
 class CorpusSettings:
     search_k: int
+    ranking: str
+    bm25_k1: float
+    bm25_b: float
 
 
 @dataclass(frozen=True)
@@ -169,7 +185,7 @@ class Settings:
 
     Attributes:
         paths, engine, stages, severity, http, query, literature, scoring,
-        dedup, reranker, corpus, logging, mcp: One typed section each.
+        dedup, screening, reranker, corpus, logging, mcp: One typed section each.
         sources: Source name -> settings, in the order of the TOML file.
         thresholds: Domain -> {threshold name: value} overrides.
         origin: Files and variables the values were read from.
@@ -185,6 +201,7 @@ class Settings:
     literature: LiteratureSettings
     scoring: ScoringSettings
     dedup: DedupSettings
+    screening: ScreeningSettings
     reranker: RerankerSettings
     corpus: CorpusSettings
     logging: LoggingSettings
@@ -249,12 +266,12 @@ def load_settings(
         ConfigurationError: A file cannot be parsed, or a key or value is invalid.
     """
     env = os.environ if environ is None else environ
-    raw = _read_toml(DEFAULTS_PATH)
+    raw = _complete_sources(_read_toml(DEFAULTS_PATH))
     origin = [str(DEFAULTS_PATH)]
 
     user_file = _user_file(path, env)
     if user_file is not None:
-        raw = _deep_merge(raw, _read_toml(user_file), where=str(user_file))
+        raw = _complete_sources(_deep_merge(raw, _read_toml(user_file), where=str(user_file)))
         origin.append(str(user_file))
 
     env_overrides = _environment_overrides(raw, env)
@@ -360,6 +377,19 @@ def _assign(target: dict, keys: list[str], value: Any) -> None:
     target[keys[-1]] = value
 
 
+def _complete_sources(raw: dict[str, Any]) -> dict[str, Any]:
+    """Fill every [sources.*] table with the [source_defaults] keys it omits.
+
+    Source tables then list only what differs from the template, while every
+    key stays addressable by a user file or an environment variable.
+    """
+    template = raw.get("source_defaults") or {}
+    for name, table in (raw.get("sources") or {}).items():
+        if isinstance(table, Mapping):
+            raw["sources"][name] = {**copy.deepcopy(dict(template)), **table}
+    return raw
+
+
 def _deep_merge(
     base: Mapping[str, Any],
     update: Mapping[str, Any],
@@ -400,16 +430,17 @@ def _build_settings(raw: Mapping[str, Any], origin: tuple[str, ...]) -> Settings
         "paths": PathSettings, "engine": EngineSettings, "stages": StageSettings,
         "severity": SeveritySettings, "http": HttpSettings, "query": QuerySettings,
         "literature": LiteratureSettings, "scoring": ScoringSettings,
-        "dedup": DedupSettings, "reranker": RerankerSettings, "corpus": CorpusSettings,
+        "dedup": DedupSettings, "screening": ScreeningSettings, "reranker": RerankerSettings, "corpus": CorpusSettings,
         "logging": LoggingSettings, "mcp": McpSettings,
     }
-    known = set(sections) | {"sources", "thresholds"}
+    known = set(sections) | {"sources", "source_defaults", "thresholds"}
     unknown = set(raw) - known
     if unknown:
         raise ConfigurationError(f"unknown configuration section(s): {sorted(unknown)}")
     built = {name: _build(cls, raw.get(name, {}), name) for name, cls in sections.items()}
+    template = raw.get("source_defaults") or {}
     sources = {
-        name: _build(SourceSettings, {**table, "name": name}, f"sources.{name}")
+        name: _build(SourceSettings, {**template, **table, "name": name}, f"sources.{name}")
         for name, table in (raw.get("sources") or {}).items()
     }
     thresholds = {
@@ -487,10 +518,21 @@ def _check_consistency(s: Settings) -> None:
         (s.engine.poll_interval_s > 0, "engine.poll_interval_s must be > 0"),
         (s.literature.max_results_per_source >= 1,
          "literature.max_results_per_source must be >= 1"),
+        (s.corpus.ranking in ("bm25", "overlap"), "corpus.ranking must be 'bm25' or 'overlap'"),
+        (s.corpus.bm25_k1 >= 0 and 0.0 <= s.corpus.bm25_b <= 1.0,
+         "corpus.bm25_k1 must be >= 0 and corpus.bm25_b in [0, 1]"),
+        (s.screening.retracted in ("drop", "flag", "keep"),
+         "screening.retracted must be 'drop', 'flag' or 'keep'"),
+        (s.http.cache_ttl_s >= 0 and s.http.cache_max_entries >= 0 and s.http.max_redirects >= 0,
+         "http.cache_ttl_s, http.cache_max_entries and http.max_redirects must be >= 0"),
     ]
     for source in s.sources.values():
         rules.append((source.delay_s >= 0 and source.max_results >= 1,
                       f"sources.{source.name}: delay_s >= 0 and max_results >= 1"))
+        rules.append((not source.enabled or bool(source.endpoint),
+                      f"sources.{source.name} is enabled but has no endpoint"))
+        rules.append((source.kind in ("scholarly", "web"),
+                      f"sources.{source.name}.kind must be 'scholarly' or 'web'"))
     for ok, message in rules:
         if not ok:
             raise ConfigurationError(message)

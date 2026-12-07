@@ -153,7 +153,7 @@ def test_joss_channel_uses_crossref_filter_and_venue_fallback():
 def test_build_adapters_follows_enabled_sources():
     s = load_settings(environ={"LAPPATO_MCB__SOURCES__JOSS__ENABLED": "false"})
     adapters = build_adapters(s, http=ScriptedHttp(b""))
-    assert list(adapters) == ["arXiv", "OpenAlex", "Crossref"]
+    assert list(adapters) == ["arXiv", "OpenAlex", "Crossref", "EuropePMC", "SemanticScholar"]
 
 
 def test_unknown_adapter_kind_is_a_configuration_error():

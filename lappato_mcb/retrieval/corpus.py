@@ -1,19 +1,23 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/retrieval/corpus.py
 # ║ FUNCTION  Append-only local corpus of harvested papers (one JSON object per
-# ║           line) with an in-memory inverted index for offline search, and a
-# ║           gateway that lets an audit replay the corpus instead of the network.
+# ║           line) with an in-memory inverted index ranked by Okapi BM25 (or
+# ║           by distinct-token overlap), and a gateway that lets an audit
+# ║           replay the corpus instead of the network.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..foundation.files import append_text
 from ..foundation.tracing import span
 from ..sources.gateway import FetchOutcome
 from .fingerprint import normalise_title
@@ -23,16 +27,47 @@ _TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]{2,}")
 
 def corpus_tokens(text: str) -> set[str]:
     """Distinct lower-case tokens of at least three characters."""
+    return set(token_counts(text))
+
+
+def token_counts(text: str) -> Counter[str]:
+    """Term frequencies of the lower-case tokens of at least three characters."""
     if not text:
-        return set()
-    return {m.group(0) for m in _TOKEN_RE.finditer(normalise_title(text))}
+        return Counter()
+    return Counter(m.group(0) for m in _TOKEN_RE.finditer(normalise_title(text)))
+
+
+# ******************************************************************************
+# ** RANKING
+# ** Okapi BM25 (Robertson & Zaragoza, 2009) with the non-negative IDF used by
+# ** Lucene, log(1 + (N - df + 0.5) / (df + 0.5)); or the distinct-token overlap
+# ** count of version 2.0. Ties: year (newest first), then file order.
+# ******************************************************************************
+@dataclass(frozen=True)
+class Ranking:
+    """How corpus rows are ranked for a query.
+
+    Attributes:
+        method: ``"bm25"`` or ``"overlap"``.
+        k1: BM25 term-frequency saturation.
+        b: BM25 document-length normalisation (0 = none, 1 = full).
+    """
+
+    method: str = "bm25"
+    k1: float = 1.2
+    b: float = 0.75
+
+    @classmethod
+    def from_settings(cls, settings: Any) -> Ranking:
+        """Build from a ``[corpus]`` section."""
+        return cls(settings.ranking, settings.bm25_k1, settings.bm25_b)
 
 
 # ******************************************************************************
 # ** CORPUS STORE
-# ** Rows are loaded once; each row's tokens are indexed (token -> row ids), so
-# ** a search touches only rows sharing a token with the query. Ranking is the
-# ** same as a full scan: distinct query tokens matched, then year, then order.
+# ** Rows are loaded once; each row's term frequencies are indexed
+# ** (token -> [(row id, tf)]), so a search touches only rows sharing a token
+# ** with the query.
 # ******************************************************************************
 
 
@@ -41,13 +76,17 @@ class CorpusCache:
 
     Args:
         corpus_path: The ``corpus.jsonl`` file (created on first write).
+        ranking: Ranking function; BM25 with k1 = 1.2, b = 0.75 by default.
     """
 
-    def __init__(self, corpus_path: Path):
+    def __init__(self, corpus_path: Path, ranking: Ranking | None = None):
         self._path = Path(corpus_path)
+        self._ranking = ranking or Ranking()
         self._lock = threading.RLock()
         self._rows: list[dict] | None = None
-        self._index: dict[str, list[int]] = {}
+        self._index: dict[str, list[tuple[int, int]]] = {}
+        self._lengths: list[int] = []
+        self._total_length = 0
 
     @property
     def path(self) -> Path:
@@ -69,9 +108,7 @@ class CorpusCache:
             return
         text = "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in papers)
         with self._lock:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            with self._path.open("a", encoding="utf-8") as fh:
-                fh.write(text)
+            append_text(self._path, text)
             if self._rows is not None:
                 for paper in papers:
                     self._add(paper)
@@ -79,14 +116,13 @@ class CorpusCache:
     def __len__(self) -> int:
         return len(self._load())
 
-    def search(self, query: str, k: int = 5) -> list[dict]:
-        """Return up to ``k`` rows ranked by distinct query tokens matched.
-
-        Ties are broken by year (newest first), then by file order.
+    def search(self, query: str, k: int = 5, *, source: str | None = None) -> list[dict]:
+        """Return up to ``k`` rows ranked for ``query``.
 
         Args:
             query: Free text.
             k: Maximum number of rows.
+            source: Keep only rows whose ``source`` equals this name.
 
         Returns:
             Matching rows, best first (the stored dicts; do not mutate them).
@@ -95,13 +131,36 @@ class CorpusCache:
         if not wanted or k <= 0:
             return []
         with span("corpus.search") as trace:
-            rows = self._load()
-            matches: Counter[int] = Counter()
-            for token in wanted:
-                matches.update(self._index.get(token, ()))
-            ranked = sorted(matches, key=lambda i: (-matches[i], -_year(rows[i]), i))
-            trace.update(n_rows=len(rows), n_candidates=len(matches))
+            with self._lock:
+                rows = self._load()
+                scores = self._score(wanted, len(rows))
+            if source is not None:
+                scores = {i: v for i, v in scores.items() if rows[i].get("source") == source}
+            ranked = sorted(scores, key=lambda i: (-scores[i], -_year(rows[i]), i))
+            trace.update(n_rows=len(rows), n_candidates=len(scores))
             return [rows[i] for i in ranked[:k]]
+
+    def _score(self, wanted: set[str], n_rows: int) -> dict[int, float]:
+        index = self._index
+        if self._ranking.method == "overlap":
+            counts: Counter[int] = Counter()
+            for token in wanted:
+                counts.update(i for i, _ in index.get(token, ()))
+            return dict(counts)
+        k1, b = self._ranking.k1, self._ranking.b
+        average = (self._total_length / n_rows) if n_rows else 0.0
+        lengths = self._lengths
+        scores: dict[int, float] = {}
+        for token in wanted:
+            postings = index.get(token)
+            if not postings:
+                continue
+            df = len(postings)
+            idf = math.log(1.0 + (n_rows - df + 0.5) / (df + 0.5))
+            for i, tf in postings:
+                norm = k1 * (1.0 - b + b * lengths[i] / average) if average else k1
+                scores[i] = scores.get(i, 0.0) + idf * tf * (k1 + 1.0) / (tf + norm)
+        return scores
 
     @property
     def stats(self) -> dict[str, Any]:
@@ -117,7 +176,7 @@ class CorpusCache:
         with self._lock:
             if self._rows is not None:
                 return self._rows
-            self._rows, self._index = [], {}
+            self._rows, self._index, self._lengths, self._total_length = [], {}, [], 0
             if self._path.exists():
                 with self._path.open(encoding="utf-8") as fh:
                     for line in fh:
@@ -130,9 +189,12 @@ class CorpusCache:
         assert self._rows is not None
         position = len(self._rows)
         self._rows.append(row)
-        haystack = f"{row.get('title', '') or ''} {row.get('abstract', '') or ''}"
-        for token in corpus_tokens(haystack):
-            self._index.setdefault(token, []).append(position)
+        counts = token_counts(f"{row.get('title', '') or ''} {row.get('abstract', '') or ''}")
+        length = sum(counts.values())
+        self._lengths.append(length)
+        self._total_length += length
+        for token, tf in counts.items():
+            self._index.setdefault(token, []).append((position, tf))
 
 
 def _parse(line: str) -> dict | None:
@@ -188,7 +250,7 @@ class CorpusGateway:
 
     Args:
         cache: The corpus.
-        search_k: Corpus rows considered per request before the source filter.
+        search_k: Corpus rows returned per (source, query) request, at most.
     """
 
     offline = True
@@ -204,8 +266,15 @@ class CorpusGateway:
         return 0.0
 
     async def fetch(self, source: str, query: str, max_results: int) -> FetchOutcome:
-        hits = [dict(r) for r in self._cache.search(query, k=self._k) if r.get("source") == source]
-        return FetchOutcome(source, query, hits[:max_results])
+        rows = self._cache.search(query, k=min(self._k, max_results), source=source)
+        return FetchOutcome(source, query, [dict(r) for r in rows])
 
 
-__all__ = ["CorpusCache", "CorpusGateway", "corpus_tokens", "merge_jsonl_into_corpus"]
+__all__ = [
+    "CorpusCache",
+    "CorpusGateway",
+    "Ranking",
+    "corpus_tokens",
+    "merge_jsonl_into_corpus",
+    "token_counts",
+]

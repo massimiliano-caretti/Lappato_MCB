@@ -36,7 +36,7 @@ The server listens on `http://127.0.0.1:8765/` and opens a browser window.
 | Results | `get_weakness_cards`, `summarise_run`, `build_report` |
 | Manifests | `describe_manifest`, `get_thresholds` |
 | Evidence | `validate_evidence`, `detect_weaknesses`, `evidence_templates` |
-| Literature | `search_literature`, `list_sources`, `corpus_stats` |
+| Literature | `search_literature`, `search_web` (tab shown with a hint until a web source is enabled), `list_sources`, `corpus_stats` |
 | Ranking tools | `score_papers`, `deduplicate_titles` |
 | Configuration | `get_configuration` |
 | Operation console | any operation: form generated from its JSON schema, raw result, and the same call for Python, the CLI and MCP |

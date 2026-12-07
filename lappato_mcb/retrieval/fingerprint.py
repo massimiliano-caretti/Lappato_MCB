@@ -1,7 +1,8 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/retrieval/fingerprint.py
 # ║ FUNCTION  Cross-source near-duplicate detection of paper titles with
-# ║           character trigrams and Jaccard similarity (standard library).
+# ║           character trigrams and Jaccard similarity (standard library),
+# ║           indexed by trigram so a lookup touches only similar titles.
 # ╚═════════════════════════════════════════════════════════════════════════════
 """Title fingerprint + Jaccard near-duplicate detection — stdlib only.
 
@@ -23,6 +24,8 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
+from itertools import chain
 
 from ..foundation.settings import get_settings
 
@@ -86,17 +89,42 @@ class TitleDeduper:
     already present (Jaccard >= tau). Add the candidate's fingerprint
     to the corpus when calling `seen_or_register`.
 
-    The detector is O(N) per query in the worst case where N is the
-    corpus size. For the scale of a single LAPPATO_MCB run (10^1-10^2
-    papers) this is negligible. A sub-linear LSH index would be
-    over-engineering for the prototype's scale.
+    An inverted index (trigram -> titles containing it) restricts the
+    comparison to titles sharing at least one trigram; every other
+    title has Jaccard 0. Overlaps are counted from the posting lists
+    and candidates are visited by decreasing overlap until the bound
+    ``Jaccard <= overlap / |query|`` rules the rest out, so the result
+    (best similarity, first best match) is identical to a linear scan
+    of the corpus.
     """
 
     def __init__(self, tau: float | None = None):
         self._tau = float(get_settings().dedup.jaccard_tau if tau is None else tau)
-        self._fingerprints: list[tuple[str, set[str]]] = []
+        self._titles: list[str] = []
+        self._fingerprints: list[frozenset[str]] = []
+        self._postings: dict[str, list[int]] = {}
         self._duplicates_blocked = 0
         self._unique_kept = 0
+
+    def _best_exact(self, fp: set[str]) -> tuple[float, int]:
+        """Best Jaccard against the corpus and the first title reaching it."""
+        postings = self._postings
+        overlap = Counter(chain.from_iterable(postings[g] for g in fp if g in postings))
+        size, fps = len(fp), self._fingerprints
+        best_sim, best_index = 0.0, -1
+        # Jaccard <= overlap / |fp| because the union is at least |fp|: once
+        # candidates (visited by decreasing overlap) fall below that bound
+        # they cannot reach, nor tie, the best similarity found so far.
+        for index, inter in overlap.most_common():
+            if inter < best_sim * size:
+                break
+            sim = inter / (size + len(fps[index]) - inter)
+            if sim > best_sim or (sim == best_sim and index < best_index):
+                best_sim, best_index = sim, index
+        return best_sim, best_index
+
+    def _best(self, fp: set[str]) -> tuple[float, int]:
+        return self._best_exact(fp) if self._fingerprints else (0.0, -1)
 
     def is_near_duplicate(self, title: str) -> tuple[bool, float, str]:
         """Return (is_dup, best_similarity, matched_title).
@@ -107,16 +135,8 @@ class TitleDeduper:
         fp = trigrams(title)
         if not fp:
             return (False, 0.0, "")
-        best_sim = 0.0
-        best_match = ""
-        for ref_title, ref_fp in self._fingerprints:
-            sim = jaccard(fp, ref_fp)
-            if sim > best_sim:
-                best_sim = sim
-                best_match = ref_title
-                if sim >= 1.0:
-                    break
-        return (best_sim >= self._tau, best_sim, best_match)
+        sim, index = self._best(fp)
+        return (sim >= self._tau, sim, self._titles[index] if index >= 0 else "")
 
     def seen_or_register(self, title: str) -> tuple[bool, float, str]:
         """Query + register in one shot.
@@ -125,14 +145,19 @@ class TitleDeduper:
         corpus, returns (True, sim, matched_title) WITHOUT registering.
         Otherwise registers the title and returns (False, sim, "").
         """
-        is_dup, sim, match = self.is_near_duplicate(title)
-        if is_dup:
-            self._duplicates_blocked += 1
-            return (True, sim, match)
         fp = trigrams(title)
-        if fp:
-            self._fingerprints.append((title, fp))
-            self._unique_kept += 1
+        if not fp:
+            return (False, 0.0, "")
+        sim, index = self._best(fp)
+        if sim >= self._tau:
+            self._duplicates_blocked += 1
+            return (True, sim, self._titles[index])
+        position = len(self._titles)
+        self._titles.append(title)
+        self._fingerprints.append(frozenset(fp))
+        for gram in fp:
+            self._postings.setdefault(gram, []).append(position)
+        self._unique_kept += 1
         return (False, sim, "")
 
     @property

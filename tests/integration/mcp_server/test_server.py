@@ -88,7 +88,10 @@ def test_online_server_uses_network_sources(mcp_online, monkeypatch):
                         lambda s: OnlineGateway(s, adapters={"JOSS": Stub()}, sleep=no_sleep))
     out = mcp_online.ok("search_literature", query="pipelines", sources=["JOSS"])
     assert out["offline"] is False
-    assert out["hits"] == [{"id": "x1", "title": "About pipelines", "year": "2025", "source": "JOSS"}]
+    (hit,) = out["hits"]
+    assert {k: hit[k] for k in ("id", "title", "year", "source")} == {
+        "id": "x1", "title": "About pipelines", "year": "2025", "source": "JOSS"}
+    assert hit["lappato_score"] > 0
 
 
 # ******************************************************************************

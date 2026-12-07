@@ -30,6 +30,8 @@ default).
 | `benchmarks/reranking/benchmark_reranker_stdlib.py` | no | Recall@5/10 with and without the trigram reranker on seeded synthetic fixtures. |
 | `benchmarks/baseline/compare_targeted_vs_naive.py` | optional (`--use-corpus` = offline) | Overlap between the papers found by weakness-targeted queries and by one generic query. |
 | `benchmarks/performance/measure_overheads.py` | no | Wall time of the per-host lane scheduler against a single lane (simulated latency), cost of a tracing span, offline corpus search on a synthetic corpus. |
+| `benchmarks/performance/measure_online_cycle.py` | **yes** (arXiv, OpenAlex, Crossref) | Wall time, requests, connections and transferred bytes of one online audit cycle on the bundled time-series evidence, current transport vs the 2.0 transport, alternated. |
+| `benchmarks/retrieval/evaluate_corpus_ranking.py` | downloads BEIR SciFact once (2.8 MB) | nDCG@10, Recall@100 and latency of the offline corpus ranking (BM25 vs token overlap) on 300 judged queries; title-deduplication time on 5,183 real titles. |
 
 The synthetic benchmarks measure the matching and ranking code on fixtures built
 from the gold sets themselves. They are regression checks, not estimates of

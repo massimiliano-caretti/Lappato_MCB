@@ -2,6 +2,9 @@
 # ║ SCRIPT    lappato_mcb/sources/crossref.py
 # ║ FUNCTION  Crossref adapter, used by the general Crossref channel and by
 # ║           filtered channels such as JOSS (ISSN filter set in the config).
+# ║           Retraction notices (`updated-by`, Retraction Watch included)
+# ║           mark a work as retracted; a record that is itself a retraction
+# ║           notice (`update-to`) names the work it retracts.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -10,11 +13,12 @@ from typing import Any
 from ..foundation.settings import SourceSettings
 from .base import Hit, clean
 from .http import HttpClient
+from .identity import normalise_doi
 
 # ******************************************************************************
 # ** FIELD EXTRACTION
 # ******************************************************************************
-_FIELDS = "DOI,title,abstract,issued,container-title,is-referenced-by-count,URL"
+_FIELDS = "DOI,title,abstract,issued,container-title,is-referenced-by-count,URL,updated-by,update-to"
 
 
 def strip_tags(text: str) -> str:
@@ -72,8 +76,9 @@ class CrossrefAdapter:
         titles = work.get("title") or []
         venues = work.get("container-title") or []
         doi = work.get("DOI", "")
-        return {
+        hit: Hit = {
             "id": doi,
+            "doi": normalise_doi(doi),
             "title": clean(titles[0] if titles else ""),
             "abstract": strip_tags(clean(work.get("abstract"))),
             "year": issued_year(work),
@@ -81,6 +86,39 @@ class CrossrefAdapter:
             "venue": venues[0] if venues else self._source.venue,
             "cited_by_count": int(work.get("is-referenced-by-count") or 0),
         }
+        notice = retraction_notice(work)
+        if notice:
+            hit["retracted"] = True
+            hit["retraction_source"] = notice
+        retracts = retracted_target(work)
+        if retracts:
+            hit["retraction_notice_for"] = retracts
+        return hit
 
 
-__all__ = ["CrossrefAdapter", "issued_year", "strip_tags"]
+def retraction_notice(work: dict[str, Any]) -> str:
+    """Source of the first retraction notice in ``updated-by`` ("" if none).
+
+    Crossref lists the notices that update a work, each with a ``type``
+    (``retraction``, ``correction``, ...) and a ``source`` (``publisher``
+    or ``retraction-watch``).
+    """
+    for update in work.get("updated-by") or []:
+        if str(update.get("type", "")).lower() == "retraction":
+            return f"crossref:{update.get('source') or 'publisher'}"
+    return ""
+
+
+def retracted_target(work: dict[str, Any]) -> str:
+    """DOI retracted by this record when it is a retraction notice ("" otherwise).
+
+    A notice lists the work it retracts in ``update-to`` with ``type``
+    ``retraction``; its title usually repeats the retracted title.
+    """
+    for update in work.get("update-to") or []:
+        if str(update.get("type", "")).lower() == "retraction":
+            return normalise_doi(update.get("DOI"))
+    return ""
+
+
+__all__ = ["CrossrefAdapter", "issued_year", "retracted_target", "retraction_notice", "strip_tags"]

@@ -1,53 +1,448 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/sources/http.py
-# ║ FUNCTION  Minimal blocking HTTP client (standard library urllib) shared by
-# ║           the source adapters: User-Agent, timeout and the polite-pool
-# ║           contact parameter all come from the [http] settings.
+# ║ FUNCTION  Blocking HTTP client shared by the source adapters (standard
+# ║           library only): persistent keep-alive connections per host,
+# ║           gzip/deflate bodies, typed status errors carrying Retry-After,
+# ║           server-advertised request intervals, and a bounded in-memory
+# ║           response cache. Identity, timeout and every limit come from the
+# ║           [http] settings.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
+import email.utils
+import gzip
+import http.client
 import json
+import threading
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Mapping
+import zlib
+from collections import OrderedDict
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from ..foundation.settings import HttpSettings
 from ..foundation.version import __version__
 
+# Statuses worth retrying: rate limiting and transient server-side failures.
+RETRYABLE_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
+_REDIRECTS = frozenset({301, 302, 303, 307, 308})
+# Errors of a reused keep-alive socket that the server closed while idle; the
+# request never reached the application, so it is re-sent once on a new socket.
+_STALE_SOCKET = (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError,
+                 http.client.CannotSendRequest, http.client.BadStatusLine)
 
+
+# ******************************************************************************
+# ** ERRORS
+# ******************************************************************************
+class HttpStatusError(OSError):
+    """The server answered with a status other than 2xx.
+
+    Attributes:
+        status: HTTP status code.
+        url: Requested URL (query string included).
+        retry_after_s: Seconds the server asked to wait, or None.
+        body: First 300 characters of the answer, for the error message.
+    """
+
+    def __init__(self, status: int, url: str, *, retry_after_s: float | None = None, body: str = ""):
+        self.status = status
+        self.url = url
+        self.retry_after_s = retry_after_s
+        self.body = body
+        detail = f": {body}" if body else ""
+        super().__init__(f"HTTP {status} for {_redact(url)}{detail}")
+
+    @property
+    def retryable(self) -> bool:
+        """True for rate limiting (429) and transient server failures."""
+        return self.status in RETRYABLE_STATUSES
+
+
+def parse_retry_after(value: str | None, now: float | None = None) -> float | None:
+    """Seconds to wait from a ``Retry-After`` header (RFC 9110 §10.2.3).
+
+    Args:
+        value: Header value: delay in seconds or an HTTP date.
+        now: Current UNIX time (tests); defaults to ``time.time()``.
+
+    Returns:
+        Non-negative seconds, or None when the header is absent or malformed.
+    """
+    if not value:
+        return None
+    text = value.strip()
+    if text.isdigit():
+        return float(text)
+    try:
+        when = email.utils.parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if when is None or when.tzinfo is None:
+        return None
+    return max(0.0, when.timestamp() - (time.time() if now is None else now))
+
+
+def advertised_interval(headers: Mapping[str, str]) -> float | None:
+    """Minimum seconds between requests advertised by the server, if any.
+
+    Crossref sends ``X-Rate-Limit-Limit: 1`` with ``X-Rate-Limit-Interval: 1s``
+    (one request per second for anonymous clients); the interval is
+    ``interval / limit``.
+
+    Args:
+        headers: Response headers with lower-case names.
+
+    Returns:
+        Seconds per request, or None when the headers are absent or invalid.
+    """
+    limit, interval = headers.get("x-rate-limit-limit"), headers.get("x-rate-limit-interval")
+    if not limit or not interval:
+        return None
+    try:
+        count = float(limit)
+        unit = interval.strip()[-1:].lower()
+        scale = {"s": 1.0, "m": 60.0, "h": 3600.0}.get(unit)
+        span_s = float(interval.strip()[:-1]) * scale if scale else float(interval)
+    except ValueError:
+        return None
+    return span_s / count if count > 0 and span_s > 0 else None
+
+
+# ******************************************************************************
+# ** RESPONSE CACHE
+# ** Least-recently-used, time-bounded, in memory only: repeated cycles of a
+# ** daemon audit ask the same queries every poll interval.
+# ******************************************************************************
+class ResponseCache:
+    """LRU cache of successful response bodies with a time-to-live.
+
+    Args:
+        ttl_s: Lifetime of an entry; ``0`` disables the cache.
+        max_entries: Entries kept before the least recently used is evicted.
+        clock: Monotonic clock, injectable for tests.
+    """
+
+    def __init__(self, ttl_s: float, max_entries: int, clock: Callable[[], float] = time.monotonic):
+        self._ttl = float(ttl_s)
+        self._max = int(max_entries)
+        self._clock = clock
+        self._entries: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    @property
+    def enabled(self) -> bool:
+        return self._ttl > 0 and self._max > 0
+
+    def get(self, key: str) -> bytes | None:
+        if not self.enabled:
+            return None
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is None:
+                return None
+            if self._clock() - entry[0] > self._ttl:
+                del self._entries[key]
+                return None
+            self._entries.move_to_end(key)
+            return entry[1]
+
+    def put(self, key: str, body: bytes) -> None:
+        if not self.enabled:
+            return
+        with self._lock:
+            self._entries[key] = (self._clock(), body)
+            self._entries.move_to_end(key)
+            while len(self._entries) > self._max:
+                self._entries.popitem(last=False)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+
+# ******************************************************************************
+# ** TRANSPORT STATISTICS
+# ******************************************************************************
+@dataclass
+class HttpStats:
+    """Counters of one client (monotonically increasing).
+
+    Attributes:
+        requests: Requests sent on the network (redirects and re-sends included).
+        cache_hits: Answers served from the response cache.
+        connections_opened: TCP/TLS connections established.
+        bytes_wire: Body bytes received, before decompression.
+        bytes_body: Body bytes after decompression.
+    """
+
+    requests: int = 0
+    cache_hits: int = 0
+    connections_opened: int = 0
+    bytes_wire: int = 0
+    bytes_body: int = 0
+
+    def as_dict(self) -> dict[str, int]:
+        return dict(self.__dict__)
+
+
+# ******************************************************************************
+# ** CLIENT
+# ******************************************************************************
 class HttpClient:
-    """Blocking GET requests with the configured identity and timeout.
+    """Blocking GET requests with the configured identity, timeout and limits.
+
+    Connections are kept alive and reused per (scheme, host, port); a pool
+    holds the idle ones, so concurrent worker threads never share a socket.
+    When a proxy is configured in the environment (``HTTPS_PROXY`` ...),
+    requests go through ``urllib`` instead, which honours it.
 
     Args:
         settings: The ``[http]`` section.
+        clock: Monotonic clock for the response cache (tests).
     """
 
-    def __init__(self, settings: HttpSettings):
+    def __init__(self, settings: HttpSettings, *, clock: Callable[[], float] = time.monotonic):
         self._settings = settings
         agent = settings.user_agent.format(version=__version__)
         self.user_agent = f"{agent} (mailto:{settings.mailto})" if settings.mailto else agent
+        self.cache = ResponseCache(settings.cache_ttl_s, settings.cache_max_entries, clock)
+        self.stats = HttpStats()
+        self._idle: dict[tuple[str, str, int], list[http.client.HTTPConnection]] = {}
+        self._intervals: dict[str, float] = {}
+        self._lock = threading.Lock()
 
     @property
     def mailto(self) -> str:
         """Contact e-mail for polite pools, or an empty string."""
         return self._settings.mailto
 
-    def get(self, url: str, params: Mapping[str, Any] | None = None) -> bytes:
-        """Fetch ``url`` with ``params`` URL-encoded; return the body bytes.
+    def min_interval(self, host: str) -> float:
+        """Seconds per request last advertised by ``host`` (0 when unknown)."""
+        return self._intervals.get(host.lower(), 0.0)
+
+    # -- public API ------------------------------------------------------------
+    def get(
+        self,
+        url: str,
+        params: Mapping[str, Any] | None = None,
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> bytes:
+        """Fetch ``url`` with ``params`` URL-encoded; return the decoded body.
+
+        Args:
+            url: Absolute http(s) URL.
+            params: Query parameters, appended to the URL.
+            headers: Extra request headers (an API key, ``Accept`` ...).
+
+        Returns:
+            The body, decompressed when the server used gzip or deflate.
 
         Raises:
-            urllib.error.URLError: Network failure or HTTP error status.
-            TimeoutError: No answer within ``http.timeout_s``.
+            HttpStatusError: Non-2xx answer (``retryable`` tells 429/5xx apart).
+            OSError: Network failure (``TimeoutError`` after ``http.timeout_s``).
         """
-        full = f"{url}?{urllib.parse.urlencode(params)}" if params else url
-        request = urllib.request.Request(full, headers={"User-Agent": self.user_agent})
-        with urllib.request.urlopen(request, timeout=self._settings.timeout_s) as response:
-            return response.read()
+        full = f"{url}?{urllib.parse.urlencode(params, doseq=True)}" if params else url
+        extra = dict(headers or {})
+        key = full + "\n" + "\n".join(f"{k.lower()}:{v}" for k, v in sorted(extra.items()))
+        cached = self.cache.get(key)
+        if cached is not None:
+            with self._lock:
+                self.stats.cache_hits += 1
+            return cached
+        body = self._get(full, extra)
+        self.cache.put(key, body)
+        return body
 
-    def get_json(self, url: str, params: Mapping[str, Any] | None = None) -> Any:
+    def get_json(
+        self,
+        url: str,
+        params: Mapping[str, Any] | None = None,
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> Any:
         """Fetch ``url`` and decode the body as JSON."""
-        return json.loads(self.get(url, params).decode("utf-8", errors="replace"))
+        merged = {"Accept": "application/json", **(headers or {})}
+        return json.loads(self.get(url, params, headers=merged).decode("utf-8", errors="replace"))
+
+    def close(self) -> None:
+        """Close every idle connection."""
+        with self._lock:
+            pools, self._idle = self._idle, {}
+        for pool in pools.values():
+            for conn in pool:
+                conn.close()
+
+    # -- transport -------------------------------------------------------------
+    def _headers(self, extra: Mapping[str, str]) -> dict[str, str]:
+        base = {"User-Agent": self.user_agent, "Connection": "keep-alive"}
+        if self._settings.compression:
+            base["Accept-Encoding"] = "gzip, deflate"
+        return {**base, **extra}
+
+    def _get(self, url: str, extra: Mapping[str, str]) -> bytes:
+        for _ in range(self._settings.max_redirects + 1):
+            parts = urllib.parse.urlsplit(url)
+            if parts.scheme not in ("http", "https"):
+                raise ValueError(f"unsupported URL scheme in {_redact(url)}")
+            if self._uses_proxy(parts):
+                status, headers, raw = self._via_urllib(url, extra)
+            else:
+                status, headers, raw = self._via_pool(parts, extra)
+            self._observe(parts.hostname or "", headers)
+            if status in _REDIRECTS and headers.get("location"):
+                url = urllib.parse.urljoin(url, headers["location"])
+                continue
+            body = _decode(raw, headers.get("content-encoding", ""))
+            with self._lock:
+                self.stats.bytes_wire += len(raw)
+                self.stats.bytes_body += len(body)
+            if not 200 <= status < 300:
+                raise HttpStatusError(
+                    status, url,
+                    retry_after_s=parse_retry_after(headers.get("retry-after")),
+                    body=" ".join(body[:300].decode("utf-8", errors="replace").split()),
+                )
+            return body
+        raise HttpStatusError(310, url, body="too many redirects")
+
+    def _uses_proxy(self, parts: urllib.parse.SplitResult) -> bool:
+        proxies = urllib.request.getproxies()
+        if parts.scheme not in proxies:
+            return False
+        return not urllib.request.proxy_bypass(parts.hostname or "")
+
+    def _via_pool(self, parts: urllib.parse.SplitResult, extra: Mapping[str, str]):
+        host = parts.hostname or ""
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+        key = (parts.scheme, host, port)
+        target = urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, ""))
+        headers = self._headers(extra)
+        if not self._settings.keep_alive:
+            headers["Connection"] = "close"
+        for attempt in range(2):
+            conn, reused = self._acquire(key)
+            try:
+                conn.request("GET", target, headers=headers)
+                response = conn.getresponse()
+                raw = response.read()
+            except _STALE_SOCKET:
+                conn.close()
+                if reused and attempt == 0:
+                    continue  # the idle socket had been closed by the server
+                raise
+            except BaseException:
+                conn.close()
+                raise
+            with self._lock:
+                self.stats.requests += 1
+            answer = {k.lower(): v for k, v in response.getheaders()}
+            if self._settings.keep_alive and not response.will_close:
+                self._release(key, conn)
+            else:
+                conn.close()
+            return response.status, answer, raw
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    def _acquire(self, key: tuple[str, str, int]) -> tuple[http.client.HTTPConnection, bool]:
+        with self._lock:
+            pool = self._idle.get(key)
+            if pool:
+                return pool.pop(), True
+            self.stats.connections_opened += 1
+        scheme, host, port = key
+        factory = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+        return factory(host, port, timeout=self._settings.timeout_s), False
+
+    def _release(self, key: tuple[str, str, int], conn: http.client.HTTPConnection) -> None:
+        with self._lock:
+            self._idle.setdefault(key, []).append(conn)
+
+    def _via_urllib(self, url: str, extra: Mapping[str, str]):
+        headers = self._headers(extra)
+        headers.pop("Connection", None)
+        request = urllib.request.Request(url, headers=headers)
+        with self._lock:
+            self.stats.requests += 1
+            self.stats.connections_opened += 1
+        try:
+            with urllib.request.urlopen(request, timeout=self._settings.timeout_s) as response:
+                return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, {k.lower(): v for k, v in (exc.headers or {}).items()}, exc.read()
+
+    def _observe(self, host: str, headers: Mapping[str, str]) -> None:
+        if not self._settings.respect_rate_limit_headers or not host:
+            return
+        interval = advertised_interval(headers)
+        if interval is not None:
+            with self._lock:
+                self._intervals[host.lower()] = min(interval, self._settings.max_retry_after_s)
 
 
-__all__ = ["HttpClient"]
+# ******************************************************************************
+# ** SHARED CLIENTS
+# ** One client per distinct [http] section and process, so keep-alive
+# ** connections and cached answers survive across cycles, searches and
+# ** operation calls (MCP server, web GUI).
+# ******************************************************************************
+_SHARED: dict[HttpSettings, HttpClient] = {}
+_SHARED_LOCK = threading.Lock()
+
+
+def shared_client(settings: HttpSettings) -> HttpClient:
+    """Return the process-wide client for ``settings`` (created on first use)."""
+    with _SHARED_LOCK:
+        client = _SHARED.get(settings)
+        if client is None:
+            client = _SHARED[settings] = HttpClient(settings)
+        return client
+
+
+def reset_shared_clients() -> None:
+    """Close and forget every shared client (tests, settings reload)."""
+    with _SHARED_LOCK:
+        clients = list(_SHARED.values())
+        _SHARED.clear()
+    for client in clients:
+        client.close()
+
+
+def _decode(raw: bytes, encoding: str) -> bytes:
+    encoding = encoding.strip().lower()
+    if encoding == "gzip":
+        return gzip.decompress(raw)
+    if encoding == "deflate":
+        try:
+            return zlib.decompress(raw)
+        except zlib.error:  # raw deflate stream without zlib header
+            return zlib.decompress(raw, -zlib.MAX_WBITS)
+    return raw
+
+
+def _redact(url: str) -> str:
+    """Hide credential-like query parameters in error messages and logs."""
+    parts = urllib.parse.urlsplit(url)
+    if not parts.query:
+        return url
+    pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    safe = [(k, "***" if k.lower() in {"api_key", "apikey", "key", "token", "mailto"} else v)
+            for k, v in pairs]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(safe)))
+
+
+__all__ = [
+    "RETRYABLE_STATUSES",
+    "HttpClient",
+    "HttpStats",
+    "HttpStatusError",
+    "ResponseCache",
+    "advertised_interval",
+    "parse_retry_after",
+    "reset_shared_clients",
+    "shared_client",
+]

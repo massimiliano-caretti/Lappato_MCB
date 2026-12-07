@@ -23,10 +23,11 @@ from ..foundation.errors import InvalidArgumentError
 from ..foundation.settings import Settings, get_settings
 from ..foundation.structured_logging import get_logger
 from ..foundation.tracing import span
-from ..retrieval.corpus import CorpusCache, CorpusGateway
+from ..retrieval.corpus import CorpusCache, CorpusGateway, Ranking
 from ..retrieval.reranking import Reranker, apply_reranker, audit_metadata
 from ..retrieval.scoring import ScoreWeights, score_hit
 from ..sources import FetchOutcome, FetchRequest, Gateway, OnlineGateway, fetch_in_order
+from ..sources.base import RETRACTION_MARKERS
 from . import cards as render
 from .artefacts import ArtefactWriter, RunArtefacts, iter_jsonl
 from .harvest import HarvestState, paper_key
@@ -34,6 +35,8 @@ from .metrics import CycleMetrics, MetaLogWriter
 from .queries import load_context, render_query
 
 _LOG = get_logger("engine")
+# Hit keys copied into a paper row only when the source set them.
+_OPTIONAL_ROW_KEYS = (*RETRACTION_MARKERS, "kind", "engine")
 
 # ******************************************************************************
 # ** CYCLE RESULT
@@ -163,7 +166,10 @@ class LAPPATO_MCB:
         self._artefacts = RunArtefacts.for_project(self._root, self._run_tag, s)
         self._checkpoints = self._artefacts.checkpoints
         self._offline = bool(offline)
-        self._cache = CorpusCache(Path(corpus_path) if corpus_path else self._checkpoints / s.paths.corpus_filename)
+        self._cache = CorpusCache(
+            Path(corpus_path) if corpus_path else self._checkpoints / s.paths.corpus_filename,
+            Ranking.from_settings(s.corpus),
+        )
         self._gateway = gateway
         self._weights = ScoreWeights.from_settings(s)
         self._reranker = reranker
@@ -171,7 +177,7 @@ class LAPPATO_MCB:
 
         self._writer = ArtefactWriter(self._artefacts)
         self._meta = MetaLogWriter(self._artefacts.meta_log, tuple(s.sources))
-        self._state = HarvestState(s.dedup.jaccard_tau)
+        self._state = HarvestState(s.dedup.jaccard_tau, s.screening.retracted)
         self._prior_keys = self._state.seed(iter_jsonl(self._artefacts.papers_jsonl))
 
         self._cycle_n = 0
@@ -395,9 +401,10 @@ class LAPPATO_MCB:
             "weakness": weakness_id,
             "source": request.source,
             "query": request.query,
-            **{k: hit.get(k, d) for k, d in (("id", ""), ("title", ""), ("abstract", ""),
+            **{k: hit.get(k, d) for k, d in (("id", ""), ("doi", ""), ("title", ""), ("abstract", ""),
                                               ("year", ""), ("url", ""), ("venue", ""),
                                               ("cited_by_count", 0))},
+            **{k: hit[k] for k in _OPTIONAL_ROW_KEYS if hit.get(k)},
         }
 
     def _store(self, rows: list[dict], card: dict) -> None:

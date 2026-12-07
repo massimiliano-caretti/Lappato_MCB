@@ -1,7 +1,9 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/sources/openalex.py
 # ║ FUNCTION  OpenAlex adapter: relevance-ranked works with the configured
-# ║           recency filter; abstracts rebuilt from the inverted index.
+# ║           recency filter; only the fields used are requested (select),
+# ║           abstracts are rebuilt from the inverted index, and the DOI and
+# ║           retraction flag are kept for deduplication and screening.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -10,6 +12,10 @@ from typing import Any
 from ..foundation.settings import SourceSettings
 from .base import Hit, clean
 from .http import HttpClient
+from .identity import normalise_doi
+
+_SELECT = ("id,doi,title,publication_year,cited_by_count,abstract_inverted_index,"
+           "primary_location,is_retracted")
 
 
 # ******************************************************************************
@@ -48,7 +54,7 @@ class OpenAlexAdapter:
 
     def search(self, query: str, max_results: int) -> list[Hit]:
         """Return up to ``max_results`` works for ``query``."""
-        params: dict[str, Any] = {"search": query, "per-page": max_results}
+        params: dict[str, Any] = {"search": query, "per-page": max_results, "select": _SELECT}
         if self._source.filter:
             params["filter"] = self._source.filter
         if self._http.mailto:
@@ -61,8 +67,10 @@ class OpenAlexAdapter:
 
 def _hit(work: dict[str, Any]) -> Hit:
     location = (work.get("primary_location") or {}).get("source") or {}
-    return {
+    doi = normalise_doi(work.get("doi"))
+    hit: Hit = {
         "id": work.get("id", ""),
+        "doi": doi,
         "title": clean(work.get("title")),
         "abstract": rebuild_abstract(work.get("abstract_inverted_index")),
         "year": str(work.get("publication_year", "?")),
@@ -70,6 +78,10 @@ def _hit(work: dict[str, Any]) -> Hit:
         "venue": location.get("display_name") or "",
         "cited_by_count": int(work.get("cited_by_count") or 0),
     }
+    if work.get("is_retracted"):
+        hit["retracted"] = True
+        hit["retraction_source"] = "openalex"
+    return hit
 
 
 __all__ = ["OpenAlexAdapter", "rebuild_abstract"]

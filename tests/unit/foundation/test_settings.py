@@ -18,7 +18,8 @@ from lappato_mcb.foundation.settings import get_settings, load_settings, set_set
 def test_defaults_load_without_user_file():
     s = load_settings(environ={})
     assert s.engine.default_domain == "wdbc"
-    assert s.enabled_sources() == ("arXiv", "OpenAlex", "Crossref", "JOSS")
+    assert s.enabled_sources() == (
+        "arXiv", "OpenAlex", "Crossref", "JOSS", "EuropePMC", "SemanticScholar")
     assert s.general_sources() == ("arXiv", "OpenAlex", "Crossref")
     assert s.dedup.jaccard_tau == pytest.approx(0.80)
     assert s.reranker.blend_mode == "additive"
@@ -149,3 +150,48 @@ def test_set_settings_replaces_process_wide_instance():
 def test_threshold_tables_accept_new_keys_from_environment():
     s = load_settings(environ={"LAPPATO_MCB__THRESHOLDS__WDBC__BRIER_WARNING": "0.42"})
     assert s.thresholds["wdbc"]["brier_warning"] == 0.42
+
+
+# ******************************************************************************
+# ** SOURCE TEMPLATE AND NEW SECTIONS
+# ******************************************************************************
+
+
+def test_a_new_source_only_lists_what_differs_from_the_template(tmp_path):
+    user = tmp_path / "lappato_mcb.toml"
+    user.write_text('[sources.MyCrossref]\nadapter = "crossref"\nendpoint = "https://api.crossref.org/works"\n'
+                    'filter = "issn:1234-5678"\n', encoding="utf-8")
+    s = load_settings(user, environ={})
+    mine = s.sources["MyCrossref"]
+    assert mine.kind == "scholarly" and mine.enabled and not mine.general
+    assert mine.max_results == s.raw["source_defaults"]["max_results"]
+    assert mine.filter == "issn:1234-5678"
+
+
+def test_template_keys_are_addressable_by_environment_variables():
+    s = load_settings(environ={"LAPPATO_MCB__SOURCES__CROSSREF__MAX_RESULTS": "7",
+                               "LAPPATO_MCB__SOURCES__SEARXNG__ENABLED": "true",
+                               "LAPPATO_MCB__SOURCES__SEARXNG__ENDPOINT": '"http://localhost:8888/search"'})
+    assert s.sources["Crossref"].max_results == 7
+    assert "SearXNG" in s.enabled_sources() and s.sources["SearXNG"].kind == "web"
+
+
+def test_enabled_source_without_endpoint_is_rejected():
+    with pytest.raises(ConfigurationError, match="no endpoint"):
+        load_settings(environ={"LAPPATO_MCB__SOURCES__SEARXNG__ENABLED": "true"})
+
+
+@pytest.mark.parametrize("override", [
+    {"screening": {"retracted": "hide"}},
+    {"sources": {"Crossref": {"kind": "news"}}},
+    {"http": {"cache_ttl_s": -1}},
+])
+def test_new_keys_are_validated(override):
+    with pytest.raises(ConfigurationError):
+        load_settings(environ={}).with_overrides(override)
+
+
+def test_api_keys_are_masked_in_the_dump():
+    s = load_settings(environ={"LAPPATO_MCB__SOURCES__BRAVE__API_KEY": "secret"})
+    assert s.sources["Brave"].api_key == "secret"
+    assert s.to_dict()["sources"]["Brave"]["api_key"] == "***"

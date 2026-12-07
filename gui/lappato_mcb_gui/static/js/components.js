@@ -155,8 +155,16 @@ export function paperList(papers) {
   return h("div", { class: "papers" }, papers.map((p) => {
     const titleNode = p.url ? h("a", { href: p.url, target: "_blank", rel: "noopener noreferrer" }, p.title) : h("span", { class: "t" }, p.title);
     const score = p.lappato_rerank_score ?? p.lappato_score ?? p.score;
+    const flags = [
+      p.retracted ? h("span", { class: "badge bad", title: p.retraction_source || "" }, "retracted") : null,
+      p.retraction_notice_for ? h("span", { class: "badge bad", title: `retracts ${p.retraction_notice_for}` }, "retraction notice") : null,
+      p.kind === "web" ? h("span", { class: "badge net" }, "web") : null,
+      p.also_in?.length ? h("span", { class: "badge", title: "Also returned by these sources" }, `+ ${p.also_in.join(", ")}`) : null,
+    ].filter(Boolean);
+    const year = p.year && p.year !== "?" ? p.year : null;
     return h("div", { class: "paper" },
-      h("div", {}, titleNode, h("div", { class: "meta" }, [p.source, p.year, p.weakness ? fmt.label(p.weakness) : null].filter(Boolean).join(" · "))),
+      h("div", {}, titleNode, h("div", { class: "meta" }, [p.source, year, p.kind === "web" ? p.venue : null, p.weakness ? fmt.label(p.weakness) : null].filter(Boolean).join(" · "),
+        flags.length ? h("span", { class: "flags" }, flags) : null)),
       h("div", { class: "score" }, score !== undefined && score !== null ? `score ${fmt.num(score)}` : Number(p.cited_by_count) > 0 ? `${fmt.int(p.cited_by_count)} cit.` : ""));
   }));
 }

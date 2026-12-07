@@ -15,7 +15,7 @@ import { getCatalogue, getManifests, getSources } from "../store.js";
 const STEPS = [
   ["Detect", "Detectors read the evidence CSVs your pipeline writes to checkpoints/ and grade each weakness."],
   ["Retrieve", "For active weaknesses, queries go to the configured sources (or to the local corpus offline)."],
-  ["Rank and deduplicate", "Hits are scored, then de-duplicated by identifier and by title-trigram similarity."],
+  ["Screen and rank", "Retracted works are screened out; duplicates are removed by DOI or arXiv id and by title-trigram similarity; the rest is scored."],
   ["Record", "Weakness cards, papers, a Markdown log and a metrics row are appended under checkpoints/."],
 ];
 

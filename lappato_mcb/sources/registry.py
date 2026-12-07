@@ -13,12 +13,14 @@ from ..foundation.settings import Settings, SourceSettings, get_settings
 from .arxiv import ArxivAdapter
 from .base import SourceAdapter
 from .crossref import CrossrefAdapter
-from .http import HttpClient
+from .europepmc import EuropePmcAdapter
+from .http import HttpClient, shared_client
 from .openalex import OpenAlexAdapter
+from .semanticscholar import SemanticScholarAdapter
+from .web import BraveAdapter, SearxngAdapter
 
 AdapterFactory = Callable[[SourceSettings, Settings, HttpClient, Callable[[float], None]], SourceAdapter]
 
-# adapter kind (the `adapter` key of a [sources.*] table) -> constructor
 # ******************************************************************************
 # ** ADAPTER FACTORIES
 # ** Adapter kind (sources.<name>.adapter) -> constructor.
@@ -27,6 +29,10 @@ ADAPTER_FACTORIES: dict[str, AdapterFactory] = {
     "arxiv": lambda src, s, http, sleep: ArxivAdapter(src, s.query, http, sleep),
     "openalex": lambda src, s, http, sleep: OpenAlexAdapter(src, http),
     "crossref": lambda src, s, http, sleep: CrossrefAdapter(src, http),
+    "europepmc": lambda src, s, http, sleep: EuropePmcAdapter(src, http),
+    "semanticscholar": lambda src, s, http, sleep: SemanticScholarAdapter(src, http),
+    "searxng": lambda src, s, http, sleep: SearxngAdapter(src, http),
+    "brave": lambda src, s, http, sleep: BraveAdapter(src, http),
 }
 
 
@@ -49,7 +55,7 @@ def build_adapters(
     Raises:
         ConfigurationError: A source names an unknown adapter kind.
     """
-    client = http or HttpClient(settings.http)
+    client = http or shared_client(settings.http)
     adapters: dict[str, SourceAdapter] = {}
     for name in settings.enabled_sources():
         source = settings.sources[name]

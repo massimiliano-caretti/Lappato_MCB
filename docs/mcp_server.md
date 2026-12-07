@@ -72,7 +72,7 @@ can still pass `offline=false`.
 
 ## Tools
 
-The 17 tools are generated from the operation catalogue: name, title,
+The 18 tools are generated from the operation catalogue: name, title,
 description (the operation's docstring with its `Returns:` section and an
 example call), one typed argument per parameter with the `Args:` text as its
 description, domain ids as an `enum`, and the annotations below. Results are
@@ -90,8 +90,9 @@ JSON objects (`structuredContent`).
 | `get_weakness_cards` | yes | no | Latest card per weakness, including cards written by a daemon in a training process |
 | `summarise_run` | yes | no | Paper counts, cycle metrics, severity counts and most-cited papers of past cycles |
 | `build_report` | no | no | Writes `checkpoints/<run_tag>_report.pdf` (needs the `reports` extra) |
-| `search_literature` | yes | yes, when online | Free-text search without a manifest; a failing source is reported in `errors` |
-| `list_sources` | yes | no | Configured sources, lanes (hosts) and rate limits |
+| `search_literature` | yes | yes, when online | Free-text search without a manifest; retracted works screened, the same work from several sources merged (`also_in`), hits ranked by score; a failing source is reported in `errors` |
+| `search_web` | yes | yes, always | Web search through the configured web sources (SearXNG, Brave); refused with a hint while none is enabled |
+| `list_sources` | yes | no | Configured sources (`kind` scholarly or web), lanes (hosts) and rate limits |
 | `corpus_stats` | yes | no | Rows of the offline corpus, by source |
 | `score_papers` | yes | no | Local relevance score of given papers for a query, optional trigram reranker |
 | `deduplicate_titles` | yes | no | Near-duplicate titles (trigram Jaccard) |
@@ -169,7 +170,7 @@ lappato_mcb/operations/            catalogue shared by every adapter
   registry.py    @operation, Operation, invoke(): argument checks, path
                  resolution, tracing span per call
   context.py     OperationContext: settings, sandbox root, offline default
-  catalog/*.py   the 17 operations (async, Google-style docstrings)
+  catalog/*.py   the 18 operations (async, Google-style docstrings)
 lappato_mcb/mcp_server/
   tools.py       one MCP tool per operation; errors -> {"error": ...}
   resources.py   lappato:// resources, each backed by an operation

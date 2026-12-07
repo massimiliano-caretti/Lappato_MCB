@@ -16,7 +16,7 @@ requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Massimiliano Caretti" }]
 dependencies = [
-  "lappato_mcb>=2.0",
+  "lappato_mcb>=2.1",
   "starlette>=0.40",
   "uvicorn>=0.30",
 ]
