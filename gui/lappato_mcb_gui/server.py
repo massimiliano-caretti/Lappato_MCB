@@ -111,10 +111,13 @@ async def run_operation(request: Request) -> JSON:
         return _refusal("forbidden", "request without the GUI client header",
                         f"Send the header '{CLIENT_HEADER}: gui' (the bundled front end does).")
     limit = request.app.state.gui.max_body_bytes
-    body = await request.body()
-    if len(body) > limit:
-        return _refusal("payload_too_large", f"request body above {limit} bytes",
-                        "Raise [server] max_body_bytes in the GUI settings.")
+    body = bytearray()
+    async for chunk in request.stream():  # stop reading as soon as the limit is passed
+        body.extend(chunk)
+        if len(body) > limit:
+            return _refusal("payload_too_large", f"request body above {limit} bytes",
+                            "Raise [server] max_body_bytes in the GUI settings.")
+    body = bytes(body)
     name = request.path_params["name"]
     started = time.perf_counter()
     try:

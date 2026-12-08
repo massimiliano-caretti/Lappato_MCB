@@ -9,7 +9,9 @@ PRs that break one of these will be asked to rework.
 
 1. **Standard-library core.** Every package under `lappato_mcb/` except
    `mcp_server/` (MCP SDK) and `reporting/` (matplotlib, imported lazily)
-   uses only the Python standard library. `tests/architecture/` enforces
+   uses only the Python standard library. The one other exception is
+   `foundation/stats.py`, which uses SciPy when it is installed (`[insights]`)
+   and falls back to its own code otherwise. `tests/architecture/` enforces
    this and the dependency direction between packages.
 2. **Layering.** `foundation` ← `sources` ← `retrieval` ← `engine` ←
    `operations` ← adapters (`cli`, `mcp_server`, the separate `gui/`).
@@ -27,7 +29,9 @@ PRs that break one of these will be asked to rework.
    no embedding service.
 6. **Auditable activation.** Every weakness states in code when it fires
    (`evidence_check`) and what it suggests (`transplant`). Thresholds
-   live in the manifest's `DEFAULT_THRESHOLDS` with a citation.
+   live in the manifest's `DEFAULT_THRESHOLDS`; new or changed values need
+   a comment with their source (a citation or a measurement). Only the wdbc,
+   nlp, timeseries and pipeline_health manifests meet this today.
 7. **File layout.** Every script starts with the header box (`SCRIPT`,
    `FUNCTION`) and separates logical blocks with `# *****` frames;
    public functions have Google-style docstrings (operations: the
@@ -38,16 +42,19 @@ PRs that break one of these will be asked to rework.
 - **Bug fixes** with a regression test in the matching `tests/unit/<package>/`.
 - **New manifests**: `lappato_mcb/manifests/<domain>.py`,
   `lappato_mcb/manifests/schemas/<domain>.schema.json`,
-  `docs/gold_sets/<domain>_gold.json`, and the domain id in
-  `DOMAINS` of `lappato_mcb/manifests/__init__.py`. A report pack in
+  `docs/gold_sets/<domain>_gold.json` with at least max(10, number of
+  detectors) topics, the domain id in `DOMAINS` of
+  `lappato_mcb/manifests/__init__.py` and in `EXPECTED_DOMAINS` of
+  `tests/unit/manifests/test_registry.py`. A report pack in
   `lappato_mcb/reporting/packs/` is optional.
 - **New literature sources**: an adapter in `lappato_mcb/sources/`, its
   factory in `sources/registry.py`, a `[sources.<Name>]` table in
   `defaults.toml`, tests with a scripted HTTP client (no network).
 - **New operations**: an `@operation` function in
   `lappato_mcb/operations/catalog/` with a complete docstring and at least
-  one example; `tests/unit/operations/test_catalogue.py` runs every
-  example.
+  one example (not enforced, but untested otherwise);
+  `tests/unit/operations/test_catalogue.py` runs every example and asserts
+  the number of operations (18), which must be updated.
 - **Threshold and score-weight reviews** with a citation or measurement
   (`examples/benchmarks/scoring/validate_score.py` for weights).
 - **Gold-set extensions** with a short `rationale` per topic.
@@ -71,8 +78,9 @@ ruff check .
 python examples/benchmarks/scoring/validate_score.py --min-spearman 0.70
 ```
 
-CI runs the tests on Python 3.11 to 3.14, once more without any optional
-extra, the score validation and `ruff`.
+CI runs the library tests on Python 3.11 to 3.14, once more on 3.11 without
+any optional extra, the GUI tests (`gui/tests`, Python 3.13), the score
+validation and `ruff check .`.
 
 ### Test layout
 

@@ -3,7 +3,7 @@
   "description": "Frozen output of one complete LAPPATO_MCB cycle per bundled demo, used to draw the README figures. Abstracts are deliberately omitted (third-party copyright); titles, ids and URLs are bibliographic facts.",
   "date": "2026-10-22",
   "library_commit": "d34b1ac",
-  "procedure": "python examples/demo_<tag>.py (writes the evidence CSVs), then LAPPATO_MCB(project, manifest, run_tag).run_once() online on a fresh copy of those CSVs. Retrieved sets depend on the state of arXiv, OpenAlex and Crossref on that date."
+  "procedure": "python examples/demo_<tag>.py (writes the evidence CSVs; since 2.0 the script is examples/demos/demo_<tag>.py), then LAPPATO_MCB(project, manifest, run_tag).run_once() online on a fresh copy of those CSVs. Retrieved sets depend on the state of arXiv, OpenAlex and Crossref on that date."
  },
  "runs": {
   "wdbc": {
@@ -935,7 +935,7 @@
   }
  },
  "topic_recall": {
-  "procedure": "python examples/measure_recall.py --domain <tag> --checkpoints <run>/checkpoints, on the complete cycles above. Counts only weaknesses that fired; gold topics are maintainer-curated keyword conjunctions (docs/gold_sets/README.md).",
+  "procedure": "python examples/measure_recall.py (since 2.0 examples/benchmarks/recall/measure_recall.py) --domain <tag> --checkpoints <run>/checkpoints, on the complete cycles above. Counts only weaknesses that fired; gold topics are maintainer-curated keyword conjunctions (docs/gold_sets/README.md).",
   "wdbc": {
    "topics": 7,
    "found": 6

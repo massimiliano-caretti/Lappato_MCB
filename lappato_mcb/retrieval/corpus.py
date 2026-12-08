@@ -11,7 +11,7 @@ import json
 import math
 import re
 import threading
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,7 +67,9 @@ class Ranking:
 # ** CORPUS STORE
 # ** Rows are loaded once; each row's term frequencies are indexed
 # ** (token -> [(row id, tf)]), so a search touches only rows sharing a token
-# ** with the query.
+# ** with the query. Before each search the file is checked (one stat):
+# ** lines appended by another writer are read incrementally; a file that
+# ** shrank or was replaced is reloaded.
 # ******************************************************************************
 
 
@@ -87,6 +89,8 @@ class CorpusCache:
         self._index: dict[str, list[tuple[int, int]]] = {}
         self._lengths: list[int] = []
         self._total_length = 0
+        self._inode: int | None = None
+        self._offset = 0  # bytes of the file already indexed
 
     @property
     def path(self) -> Path:
@@ -108,10 +112,12 @@ class CorpusCache:
             return
         text = "".join(json.dumps(p, ensure_ascii=False) + "\n" for p in papers)
         with self._lock:
+            up_to_date = self._rows is not None and self._file_state() == (self._inode, self._offset)
             append_text(self._path, text)
-            if self._rows is not None:
+            if up_to_date:  # nobody else wrote in between: index the rows without re-reading
                 for paper in papers:
-                    self._add(paper)
+                    self._add(json.loads(json.dumps(paper, ensure_ascii=False)))
+                self._inode, self._offset = self._file_state()
 
     def __len__(self) -> int:
         return len(self._load())
@@ -174,16 +180,45 @@ class CorpusCache:
 
     def _load(self) -> list[dict]:
         with self._lock:
-            if self._rows is not None:
+            inode, size = self._file_state()
+            if self._rows is not None and inode == self._inode and size >= self._offset:
+                if size > self._offset:
+                    self._read_from(self._offset)
                 return self._rows
             self._rows, self._index, self._lengths, self._total_length = [], {}, [], 0
-            if self._path.exists():
-                with self._path.open(encoding="utf-8") as fh:
-                    for line in fh:
-                        row = _parse(line)
-                        if row is not None:
-                            self._add(row)
+            self._inode, self._offset = inode, 0
+            self._read_from(0)
             return self._rows
+
+    def _file_state(self) -> tuple[int | None, int]:
+        try:
+            st = self._path.stat()
+        except FileNotFoundError:
+            return None, 0
+        return st.st_ino, st.st_size
+
+    def _read_from(self, offset: int) -> None:
+        """Index the lines after ``offset``.
+
+        An unterminated last line is indexed when it is complete JSON; a
+        truncated one (a write in progress) is left for the next check.
+        """
+        if not self._path.exists():
+            return
+        with self._path.open("rb") as fh:
+            fh.seek(offset)
+            data = fh.read()
+        end = data.rfind(b"\n") + 1
+        lines = data[:end].decode("utf-8", errors="replace").splitlines()
+        tail = data[end:].decode("utf-8", errors="replace")
+        if tail.strip() and _parse(tail) is not None:
+            lines.append(tail)
+            end = len(data)
+        for line in lines:
+            row = _parse(line)
+            if row is not None:
+                self._add(row)
+        self._offset = offset + end
 
     def _add(self, row: dict) -> None:
         assert self._rows is not None
@@ -195,6 +230,29 @@ class CorpusCache:
         self._total_length += length
         for token, tf in counts.items():
             self._index.setdefault(token, []).append((position, tf))
+
+
+# ******************************************************************************
+# ** SHARED CORPORA
+# ** Offline searches from the CLI, the MCP server and the GUI reuse one
+# ** index per (file, ranking) instead of re-reading the corpus on every call.
+# ******************************************************************************
+_SHARED_CORPORA: OrderedDict[tuple[str, Ranking], CorpusCache] = OrderedDict()
+_SHARED_LOCK = threading.Lock()
+_SHARED_MAX = 8
+
+
+def shared_corpus(corpus_path: Path, ranking: Ranking | None = None) -> CorpusCache:
+    """The process-wide :class:`CorpusCache` of ``corpus_path`` (at most 8 kept)."""
+    key = (str(Path(corpus_path).resolve()), ranking or Ranking())
+    with _SHARED_LOCK:
+        cache = _SHARED_CORPORA.get(key)
+        if cache is None:
+            cache = _SHARED_CORPORA[key] = CorpusCache(Path(corpus_path), key[1])
+            while len(_SHARED_CORPORA) > _SHARED_MAX:
+                _SHARED_CORPORA.popitem(last=False)
+        _SHARED_CORPORA.move_to_end(key)
+        return cache
 
 
 def _parse(line: str) -> dict | None:
@@ -276,5 +334,6 @@ __all__ = [
     "Ranking",
     "corpus_tokens",
     "merge_jsonl_into_corpus",
+    "shared_corpus",
     "token_counts",
 ]

@@ -11,7 +11,7 @@ import os
 import threading
 import tomllib
 import typing
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from types import MappingProxyType
@@ -330,14 +330,24 @@ def _environment_overrides(raw: Mapping[str, Any], env: Mapping[str, str]) -> di
     out: dict[str, Any] = {}
     for name, keys in LEGACY_ENV.items():
         if env.get(name, "").strip():
-            _assign(out, list(keys), _parse_env_value(env[name]))
+            _assign(out, list(keys), _parse_env_value(env[name], _lookup(raw, keys)))
     for name, value in env.items():
         if not name.startswith(ENV_PREFIX):
             continue
         parts = name[len(ENV_PREFIX):].split("__")
         keys = _match_keys(raw, [p.lower() for p in parts], name)
-        _assign(out, keys, _parse_env_value(value))
+        _assign(out, keys, _parse_env_value(value, _lookup(raw, keys)))
     return out
+
+
+def _lookup(raw: Mapping[str, Any], keys: Sequence[str]) -> Any:
+    """Current value at ``keys`` in ``raw``, or None."""
+    node: Any = raw
+    for key in keys:
+        if not isinstance(node, Mapping):
+            return None
+        node = node.get(key)
+    return node
 
 
 def _match_keys(raw: Mapping[str, Any], wanted: list[str], var: str) -> list[str]:
@@ -360,10 +370,14 @@ def _match_keys(raw: Mapping[str, Any], wanted: list[str], var: str) -> list[str
     return keys
 
 
-def _parse_env_value(raw: str) -> Any:
-    """Parse a TOML literal (30, true, "x", [..]); fall back to the plain string."""
+def _parse_env_value(raw: str, current: Any = None) -> Any:
+    """Parse a TOML literal (30, true, "x", [..]); fall back to the plain string.
+
+    ``current`` is the value being overridden: for a boolean key, ``1``/``0``,
+    ``yes``/``no`` and ``on``/``off`` are booleans too (as in 1.x).
+    """
     text = raw.strip()
-    if text.lower() in _TRUTHY | _FALSY and not text.isdigit():
+    if text.lower() in _TRUTHY | _FALSY and (isinstance(current, bool) or not text.isdigit()):
         return text.lower() in _TRUTHY
     try:
         return tomllib.loads(f"v = {text}")["v"]
@@ -525,6 +539,8 @@ def _check_consistency(s: Settings) -> None:
          "screening.retracted must be 'drop', 'flag' or 'keep'"),
         (s.http.cache_ttl_s >= 0 and s.http.cache_max_entries >= 0 and s.http.max_redirects >= 0,
          "http.cache_ttl_s, http.cache_max_entries and http.max_redirects must be >= 0"),
+        # The server has no authentication: it is served over stdio only.
+        (s.mcp.transport == "stdio", "mcp.transport must be 'stdio'"),
     ]
     for source in s.sources.values():
         rules.append((source.delay_s >= 0 and source.max_results >= 1,
@@ -533,6 +549,8 @@ def _check_consistency(s: Settings) -> None:
                       f"sources.{source.name} is enabled but has no endpoint"))
         rules.append((source.kind in ("scholarly", "web"),
                       f"sources.{source.name}.kind must be 'scholarly' or 'web'"))
+        rules.append((not (source.enabled and source.adapter == "brave" and not source.api_key),
+                      f"sources.{source.name} uses the Brave Search API, which needs api_key"))
     for ok, message in rules:
         if not ok:
             raise ConfigurationError(message)

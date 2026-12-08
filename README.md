@@ -7,10 +7,11 @@
 A Python library and an MCP server. It reads the diagnostic files a
 machine-learning pipeline already writes. When measured evidence crosses a
 documented threshold, it flags a methodological weakness and retrieves
-scientific literature about that weakness from arXiv, OpenAlex and Crossref,
-and on request from JOSS, Europe PMC and Semantic Scholar. Retracted works are
-screened out. Web search through a SearXNG instance or the Brave Search API
-can be switched on. An optional web interface, shipped as a separate package,
+scientific literature about that weakness from arXiv, OpenAlex and Crossref;
+15 of the shipped detectors also query JOSS, and Europe PMC and Semantic Scholar
+are available to direct searches and to your own manifests. Works that Crossref
+or OpenAlex mark as retracted are screened out. Web search through a SearXNG
+instance or the Brave Search API can be switched on. An optional web interface, shipped as a separate package,
 exposes the same functions in a browser.
 
 [![tests](https://github.com/massimiliano-caretti/Lappato_MCB/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/massimiliano-caretti/Lappato_MCB/actions/workflows/tests.yml)
@@ -21,7 +22,7 @@ exposes the same functions in a browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/overview-dark.svg">
-  <img alt="Three panels. 1, your pipeline writes evidence CSVs to checkpoints/. 2, LAPPATO_MCB compares them with documented thresholds (193 detectors in 35 manifests) and queries arXiv, OpenAlex, Crossref and three more sources. 3, it emits weakness cards, for example heteroscedastic_residuals with severity medium." src="docs/figures/overview-light.svg" width="100%">
+  <img alt="Three panels. 1, your pipeline writes evidence CSVs to checkpoints/. 2, LAPPATO_MCB compares them with documented thresholds (193 detectors in 35 manifests) and queries arXiv, OpenAlex, Crossref and JOSS. 3, it emits weakness cards, for example heteroscedastic_residuals with severity medium." src="docs/figures/overview-light.svg" width="100%">
 </picture>
 
 <sub>Figure 1. Every value in the figure comes from one complete cycle on the bundled
@@ -61,20 +62,20 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | It does | It does not |
 | --- | --- |
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
-| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on missing or unreadable evidence. Detectors are fail-closed. |
+| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). A CSV with the wrong columns is not always caught: with a two-column numeric file in place of every evidence file, 6 of the 155 evidence-gated detectors fired. `validate-evidence` checks the columns. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
-| Send the manifest's queries to arXiv, OpenAlex and Crossref (JOSS, Europe PMC and Semantic Scholar only when a detector or a search names them), drop retracted works, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
-| Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and audits do not query them. |
+| Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
+| Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and the shipped manifests do not query them. |
 | Write a human-readable log, a machine-readable **weakness card** per active weakness, a list of papers and per-cycle metrics. | Apply the suggested changes for you. |
 | Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change). |
 
-**Shipped coverage** (counted from the code, v2.1.0):
+**Shipped coverage** (counted from the code, v2.1.1):
 
 | | |
 | --- | --- |
 | Domain manifests | **35** |
 | Detectors | **193**: 155 evidence-gated, 38 structural (always on) |
-| Scholarly sources | arXiv, OpenAlex, Crossref (queried by default); JOSS (a Crossref ISSN filter), Europe PMC, Semantic Scholar (on request) |
+| Scholarly sources | arXiv, OpenAlex, Crossref (named by all 193 detectors); JOSS (a Crossref ISSN filter, named by 15); Europe PMC, Semantic Scholar (enabled, named by no shipped detector: used by `search_literature` and custom manifests) |
 | Web search sources | SearXNG (self-hosted), Brave Search API (key required); both disabled by default |
 | Operations (shared by Python, CLI, MCP and GUI) | **18** |
 | Runtime dependencies of the library | **none** (Python standard library, Python ≥ 3.11) |
@@ -86,7 +87,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 <br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/coverage-dark.svg">
-  <img alt="35 manifests in three families. Each square is a detector: 155 filled blue squares are evidence-gated, 38 hollow orange squares are structural. pipeline_health has 23 evidence-gated detectors; every other manifest has 5." src="docs/figures/coverage-light.svg" width="100%">
+  <img alt="35 manifests in three families. Each square is a detector: 155 filled blue squares are evidence-gated, 38 hollow orange squares are structural. 19 manifests have 3 evidence-gated and 2 structural detectors, 15 have 5 evidence-gated, and pipeline_health has 23 evidence-gated." src="docs/figures/coverage-light.svg" width="100%">
 </picture>
 </details>
 
@@ -105,13 +106,13 @@ command line, the MCP server and the GUI are generated from that one catalogue.
 Their arguments, defaults and descriptions therefore always agree.
 
 - **Library.** `import lappato_mcb` gives you the auditor (`LAPPATO_MCB`), the
-  detectors, the literature search and every operation. It has no third-party
-  dependencies.
+  manifests, the detectors and the literature search; the operations are in
+  `lappato_mcb.operations`. It has no third-party dependencies.
 - **Command line.** `lappato-mcb <operation> --arg value` prints JSON. It is
   installed with the library.
 - **MCP server (optional).** `lappato-mcb-mcp` exposes the 18 operations as
-  [Model Context Protocol](https://modelcontextprotocol.io) tools, with 7
-  resources and 4 prompts, so an AI assistant can call them. Install it with
+  [Model Context Protocol](https://modelcontextprotocol.io) tools, with 8
+  resources (4 fixed, 4 per domain) and 4 prompts, so an AI assistant can call them. Install it with
   the `[mcp]` extra.
 - **Web GUI (optional, separate).** [`gui/`](gui/) is its own package
   (`lappato_mcb_gui`, command `lappato-mcb-gui`). The library does not depend on
@@ -157,6 +158,11 @@ lappato-mcb validate-evidence --domain wdbc --project-root .
 lappato-mcb run-audit --domain wdbc --project-root . --offline
 ```
 
+A fresh clone has no evidence files and no corpus: `validate-evidence` then
+reports the absent files as absent (not as errors), and the offline audit finds
+only the structural weaknesses, with no papers. Run a demo first (below) to
+have evidence and a corpus to work on.
+
 **D. From an AI assistant** (MCP, stdio transport):
 
 ```bash
@@ -171,7 +177,9 @@ pip install -e gui
 lappato-mcb-gui --root /path/to/your/project      # opens http://127.0.0.1:8765/
 ```
 
-**Try it end to end** with a bundled demo. The literature step needs network access.
+**Try it end to end** with a bundled demo. It writes the evidence files, then
+runs an online audit, so it needs network access; the papers it keeps are added
+to `checkpoints/corpus.jsonl` for later offline runs.
 
 ```bash
 python examples/demos/demo_timeseries.py          # synthetic series, about 1 minute
@@ -185,9 +193,13 @@ python examples/demos/demo_timeseries.py          # synthetic series, about 1 mi
 
 ## 4. What the output looks like (real runs)
 
-The cards, papers and report in this section come from the bundled demos run on
-2026-10-22. The screenshots were taken on 2026-12-07 with the GUI of this
-release, reading those files. The audit screenshot is an offline dry run that
+Two sets of real runs appear here, and their numbers differ. The weakness card
+in the figure is one complete cycle of the time-series demo (2026-10-22),
+frozen in [`docs/figures/data/demo_runs.json`](docs/figures/data/demo_runs.json).
+The screenshots and the PDF read the files of another demo run, kept in the
+author's local `checkpoints/` folder (not in the repository), whose daemon
+stopped before the harvest finished. The screenshots were taken on 2026-12-08
+with the GUI of this release. The audit screenshot is an offline dry run that
 writes nothing; the literature screenshot is a live search. Nothing is mocked.
 
 ### A weakness card
@@ -199,24 +211,26 @@ writes nothing; the literature screenshot is a live search. Nothing is mocked.
 
 ### The optional web GUI
 
-<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, screen and rank, record), counters (35 domain manifests, 193 weaknesses, 18 operations, 6 sources) and a table of the recorded runs nlp, timeseries and wdbc with their highest severity." src="docs/screenshots/overview.png" width="100%">
+<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, screen and rank, record), counters (35 domain manifests, 193 weaknesses, 18 operations, 6 sources) and the start of the table of recorded runs." src="docs/screenshots/overview.png" width="100%">
 
 <details>
 <summary>More screenshots: literature search, audit, run summary, manifests, evidence validation, operation console</summary>
 <br>
 
-<img alt="Literature page, Literature tab: the query isotonic calibration gradient boosting probabilities sent to arXiv, OpenAlex, Crossref, Europe PMC and Semantic Scholar; the line 17 hits, 1 merged across sources; a source error box showing that Semantic Scholar answered HTTP 429 while the other sources answered; the hits sorted by score, the first one marked + Crossref because OpenAlex and Crossref returned the same work." src="docs/screenshots/literature.png" width="100%">
+<img alt="Literature page, Literature tab: the query isotonic calibration gradient boosting probabilities sent to arXiv, OpenAlex, Crossref and Europe PMC; the line 17 hits, online, 1 merged across sources; the hits sorted by score, the first one marked + Crossref because OpenAlex and Crossref returned the same work." src="docs/screenshots/literature.png" width="100%">
 
-<sub>Live search on 2026-12-07 without a Semantic Scholar key: that source answered HTTP 429
-(see <a href="#11-limitations">Limitations</a>) and the other four still returned results.</sub>
+<sub>Live search on 2026-12-08. Semantic Scholar is left out: without a key it often answers
+HTTP 429 (see <a href="#11-limitations">Limitations</a>); the GUI then shows the error and the
+results of the other sources.</sub>
 
-<img alt="Run audit page after an offline dry run of the timeseries manifest: cycle 1, 3 active weaknesses of 5 detectors, 10 papers kept from the offline corpus, 45 ms; a detections table with severities and the cards of the three active weaknesses." src="docs/screenshots/audit.png" width="100%">
+<img alt="Run audit page after an offline dry run of the timeseries manifest: cycle 2, 3 active weaknesses of 5 detectors, 47 papers kept from the offline corpus, 85 ms, dry run with nothing written; a detections table with severities and the cards of the three active weaknesses." src="docs/screenshots/audit.png" width="100%">
 
-<sub>Offline dry run of the time-series manifest against the corpus harvested on 2026-10-22.</sub>
+<sub>Offline dry run of the time-series manifest against the local corpus. It is numbered cycle 2
+because cycle 1 is already recorded in that folder.</sub>
 
 <img alt="Results page in dark theme, Summary tab of the timeseries run: tiles for cycles, papers, high or critical cards, time to first paper, cycle wall time and HTTP errors; bar charts of papers by source, year and weakness and of cards by severity." src="docs/screenshots/results_summary_dark.png" width="100%">
 
-<img alt="Manifests page: list of the 35 domains on the left; the wdbc manifest on the right with its five weaknesses (three evidence-gated, two structural), one expanded, and the detector-threshold table." src="docs/screenshots/manifests.png" width="100%">
+<img alt="Manifests page: the domains on the left with their evidence-gated + structural counts; the timeseries manifest on the right with its five weaknesses, residual_autocorrelation expanded: why it matters, evidence file, sources, query templates, suggested change, next checks and success criteria." src="docs/screenshots/manifests.png" width="100%">
 
 <img alt="Evidence page: validation of the three timeseries evidence CSVs, all valid, with the detector that reads each file." src="docs/screenshots/evidence.png" width="100%">
 
@@ -225,7 +239,7 @@ writes nothing; the literature screenshot is a live search. Nothing is mocked.
 
 ### The PDF report (`[reports]` extra)
 
-<img alt="Four pages of the generated PDF report: cover with run statistics, residual-variance chart with the 1.5x threshold, weakness severity bar chart, and the ten most-cited harvested papers with a non-endorsement note." src="docs/screenshots/report-pages.png" width="100%">
+<img alt="Four pages of the generated PDF report: cover with run statistics, residual-variance chart with the 1.5x threshold, weakness severity bar chart, and harvested papers sorted by citation count (all 0 in this run) with a non-endorsement note." src="docs/screenshots/report-pages.png" width="100%">
 
 <sub>Pages 1, 4, 5 and 13 of the 13-page report for the time-series demo, built by
 <code>lappato-mcb build-report --domain timeseries</code> (module <code>lappato_mcb/reporting/pdf.py</code>).
@@ -244,8 +258,11 @@ That demo run stopped the daemon before the harvest finished, so its papers are 
 | `corpus.jsonl` | Papers harvested online across runs, for offline replay | the library |
 | `<run_tag>_report.pdf` | Optional PDF report (`build_report`) | people |
 
-Each of the first six files can be switched off in the `[stages]` configuration
-section, or for one call with `write_outputs=false` (a dry run).
+Five switches of the `[stages]` configuration section control the first six
+files: `write_log`, `write_cards` (both card files), `write_papers`,
+`record_corpus` and `write_meta_log`. The operation `run_audit` (and the command
+`run-audit --no-write-outputs`) also takes `write_outputs=false`, a dry run that
+writes none of them.
 
 ---
 
@@ -261,8 +278,8 @@ section, or for one call with `write_outputs=false` (a dry run).
 Every package has one responsibility. A module may import only from its own
 row or from the rows below it. The core uses only the standard library.
 [`tests/architecture/test_layout.py`](tests/architecture/test_layout.py) enforces
-both rules, and also checks that every file starts with a header naming its path
-and function.
+both rules, and also checks that every Python file starts with a header naming
+its path and function.
 
 A **manifest** is a plain Python list of weakness entries. The knowledge lives
 there, not in the engine:
@@ -287,7 +304,9 @@ there, not in the engine:
 ```
 
 <sub>Abridged from <a href="lappato_mcb/manifests/timeseries.py"><code>lappato_mcb/manifests/timeseries.py</code></a>.
-Thresholds live in each manifest's <code>THRESHOLDS</code> table, with the literature source of each value in a comment.</sub>
+Thresholds live in each manifest's <code>THRESHOLDS</code> table. The wdbc, nlp, timeseries and pipeline_health
+manifests explain each value in a comment (a citation, or a calibration on the bundled demo); the other 31 give the
+values without a stated source. Every weakness lists literature on the weakness itself in <code>references</code>.</sub>
 
 ### Physiology: what happens in one cycle
 
@@ -312,13 +331,13 @@ Each statement in this section maps to code you can read and to a test that exer
 
 | Statement | Code | Test |
 | --- | --- | --- |
-| Detectors are fail-closed | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py) | [`tests/unit/detection/test_evaluate.py`](tests/unit/detection/test_evaluate.py) |
-| Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py) |
+| Detectors are fail-closed: a missing CSV or a check that raises keeps them silent (wrong columns: see section 1) | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py) | [`tests/unit/detection/test_evaluate.py`](tests/unit/detection/test_evaluate.py) |
+| Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
-| Retries only for 429, 5xx and network errors, waiting at least `Retry-After`; a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
-| HTTP transport: keep-alive connections, gzip, redirects, response cache, advertised rate limits | [`sources/http.py`](lappato_mcb/sources/http.py) | [`test_http.py`](tests/unit/sources/test_http.py) (against a local HTTP server) |
+| Retries only for HTTP 408, 425, 429, 500, 502, 503, 504 and network errors, waiting at least `Retry-After` (a longer wait than `max_retry_after_s`, 60 s, ends the retries); a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
+| HTTP transport: keep-alive connections, gzip, redirects (credentials dropped on a change of host), response cache, advertised rate limits, per-host spacing across calls and retries | [`sources/http.py`](lappato_mcb/sources/http.py) | [`test_http.py`](tests/unit/sources/test_http.py) (against a local HTTP server) |
 | One identity per work across sources (DOI, arXiv id, URL) | [`sources/identity.py`](lappato_mcb/sources/identity.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_metrics_and_harvest.py`](tests/unit/engine/test_metrics_and_harvest.py) |
-| Retracted works and retraction notices screened (Crossref, Retraction Watch, OpenAlex) | [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`sources/crossref.py`](lappato_mcb/sources/crossref.py), [`retrieval/search.py`](lappato_mcb/retrieval/search.py) | [`test_metrics_and_harvest.py`](tests/unit/engine/test_metrics_and_harvest.py), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py) |
+| Retracted works, retraction notices and copies of a retracted work from other sources screened (Crossref, Retraction Watch, OpenAlex) | [`retrieval/screening.py`](lappato_mcb/retrieval/screening.py), [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`engine/auditor.py`](lappato_mcb/engine/auditor.py), [`sources/crossref.py`](lappato_mcb/sources/crossref.py) | [`test_metrics_and_harvest.py`](tests/unit/engine/test_metrics_and_harvest.py), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
 | Cross-source deduplication (τ = 0.80), indexed, identical to a linear scan | [`engine/harvest.py`](lappato_mcb/engine/harvest.py), [`retrieval/fingerprint.py`](lappato_mcb/retrieval/fingerprint.py) | [`test_fingerprint_corpus_scoring.py`](tests/unit/retrieval/test_fingerprint_corpus_scoring.py), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
 | Search results merged across sources and sorted by score | [`retrieval/search.py`](lappato_mcb/retrieval/search.py) | [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py), [`test_search.py`](tests/unit/retrieval/test_search.py) |
 | Web search (SearXNG, Brave) | [`sources/web.py`](lappato_mcb/sources/web.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py) (documented response fields, not a live instance), [`test_bm25_merge_web.py`](tests/unit/retrieval/test_bm25_merge_web.py) |
@@ -332,8 +351,10 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1149 tests for the library and 35 for the GUI. CI runs it on
-Python 3.11 to 3.14, once more without any optional extra, and lints with ruff.
+The test suite has 1176 tests for the library and 35 for the GUI. CI runs the
+library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
+extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
+and `ruff check`.
 To run it locally: `pip install -e ".[reports,mcp,dev]"`, then `python -m pytest`.
 
 ---
@@ -349,7 +370,9 @@ of the design. Most sections are collapsed; click to expand.
 1. **Install** the library and the demo dependencies: `pip install -e ".[examples]"`.
 2. **Produce evidence.** `python examples/demos/demo_wdbc.py` trains LightGBM on the WDBC
    dataset and writes `wdbc_per_fold.csv`, `wdbc_calibration.csv` and
-   `wdbc_feature_importance.csv` to `checkpoints/`.
+   `wdbc_feature_importance.csv` to `checkpoints/`. While it trains, the demo also runs the
+   auditor online in the background, so it needs network access and already writes the
+   files of step 6 and the corpus.
 3. **Check the contract.** `lappato-mcb validate-evidence --domain wdbc --project-root .`
    reports, for each file, whether its columns and types match the schema.
 4. **See which detectors fire**, without any network access:
@@ -431,16 +454,20 @@ Write `checkpoints/lappato_context.json` (or `<run_tag>_lappato_context.json`):
  "model_family": "LightGBM", "dataset": "Wisconsin Breast Cancer Diagnostic"}
 ```
 
-Manifest queries may contain `{domain}`, `{task}` and `{model_family}`; missing keys are dropped.
-**Everything in this file is sent to the literature services as query text.** Do not put
-confidential information in it.
+Both files are read when present, and the run-specific one wins on a shared key. A manifest
+query may name any key of the file in braces, plus `{run_tag}`, `{weakness_id}`,
+`{weakness_title}` and `{severity}`; a key the file does not define becomes an empty string.
+The shipped manifests use `{domain}`, `{task}`, `{model_family}` and `{run_tag}`.
+**The value of every key a query names is sent to the literature services as query text.**
+Do not put confidential information in this file.
 </details>
 
 <details>
 <summary><b>Run without network (offline replay)</b></summary>
 
-Every online run appends what it harvests to `checkpoints/corpus.jsonl`. Later runs can search
-that corpus instead of the network:
+Every online audit cycle appends the papers it keeps to `checkpoints/corpus.jsonl`, unless
+`[stages] record_corpus = false` or the call is a dry run. Searches do not write it. Later
+runs can search that corpus instead of the network:
 
 ```python
 LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag, offline=True).run_once()
@@ -451,9 +478,11 @@ lappato-mcb run-audit --domain wdbc --offline
 lappato-mcb corpus-stats
 ```
 
-With the same corpus and the same evidence, offline runs give the same output, because the
-code path contains no randomness. The MCP server and the GUI are offline by default; pass
-`--online` to change that.
+With the same corpus, the same evidence and the same `<run_tag>_lappato_mcb_papers.jsonl`,
+offline runs give the same output, because the code path contains no randomness. The papers
+file matters because papers kept by earlier cycles are not kept again. The MCP server and the
+GUI are offline by default; pass `--online` to change that. `search_web` is the exception: the
+web has no offline copy, so it always uses the network.
 
 The corpus is ranked with Okapi BM25 (`[corpus] ranking = "bm25"`, `bm25_k1 = 1.2`,
 `bm25_b = 0.75`). `ranking = "overlap"` restores the 2.0 rule, the count of distinct query
@@ -488,9 +517,10 @@ record_corpus = false
 ```
 
 Every `[sources.<name>]` table starts from `[source_defaults]`, so it lists only what differs.
-The `[http]` section controls the transport: `keep_alive`, `compression`, `cache_ttl_s` (900 s;
-0 turns the response cache off), `cache_max_entries`, `max_redirects`, `max_retries`,
-`max_retry_after_s` and `respect_rate_limit_headers`.
+The `[http]` section controls the transport: `timeout_s`, `max_retries`, `backoff_base_s`,
+`max_retry_after_s`, `user_agent`, `mailto`, `keep_alive`, `compression`, `cache_ttl_s` (900 s;
+0 turns the response cache off), `cache_max_entries`, `max_redirects` and
+`respect_rate_limit_headers`.
 
 ```bash
 export LAPPATO_MCB__ENGINE__POLL_INTERVAL_S=30
@@ -498,7 +528,11 @@ lappato-mcb get-configuration     # effective values (API keys masked) and the f
 ```
 
 Unknown sections or keys, and values of the wrong type, raise `ConfigurationError` at start-up.
-`LAPPATO_MCB_MAILTO`, `LAPPATO_MCB_MCP_ROOT` and `LAPPATO_MCB_MCP_ONLINE` from 1.x are still read.
+A new `[sources.<name>]` table is allowed, and keys under `[thresholds.<domain>]` are checked
+against the manifest when the thresholds are applied. An environment value is converted to the type of the key it
+replaces; booleans accept `1`/`0`, `true`/`false`, `yes`/`no` and `on`/`off`.
+`LAPPATO_MCB_MAILTO`, `LAPPATO_MCB_MCP_ROOT` and `LAPPATO_MCB_MCP_ONLINE` from 1.x are still
+read (in 2.0.0 and 2.1.0, `LAPPATO_MCB_MCP_ONLINE=1` was wrongly rejected; fixed in 2.1.1).
 </details>
 
 <details>
@@ -518,7 +552,8 @@ brier_warning = 0.12
 ```
 
 `lappato-mcb get-thresholds --domain wdbc` shows the values in effect next to their defaults.
-The defaults carry a citation in the manifest source. Changing them changes what fires, so
+In the wdbc, nlp, timeseries and pipeline_health manifests a comment explains each default;
+the other manifests give the values without a source. Changing them changes what fires, so
 record the values you used when you report results.
 </details>
 
@@ -533,8 +568,8 @@ LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag,
 
 Any object with a deterministic `score(query, hits) -> list[float]` satisfies the `Reranker`
 Protocol. If a reranker raises, it is skipped and the lexical order is kept. When a reranker
-is configured, every card records the blend mode, the weight, and the reranker's
-`model_name`, `model_version` and `model_sha`.
+is configured, every card records the blend mode, the weight, and those of the reranker's
+`model_name`, `model_version` and `model_sha` attributes that it defines.
 The [reranker benchmark](docs/reranker_benchmark_phase05.md) explains why `"rrf"` is
 recommended over `"additive"`. That comparison was measured on synthetic fixtures only.
 </details>
@@ -568,7 +603,7 @@ out["stats"]    # {"n_raw": 15, "n_merged": 2, "n_retracted_removed": 0, "n_hits
 ```
 
 Without `sources`, the general sources are queried (arXiv, OpenAlex, Crossref). The same work
-found by several sources (same DOI or arXiv id, or similar titles from different sources)
+found by several sources (same arXiv id, DOI or URL, or similar titles from different sources)
 becomes one hit; `merge=False` turns this off. Hits are sorted by `lappato_score`;
 `rank="source"` keeps each source's order instead.
 </details>
@@ -600,8 +635,9 @@ or `LAPPATO_MCB__SOURCES__SEARXNG__ENABLED=true` and
 lappato-mcb search-web --query "probability calibration gradient boosting"
 ```
 
-Each hit has `kind = "web"`, the page `url`, the snippet as `abstract`, the site as `venue`
-and the `engine` that found it. Results keep each engine's order unless `--rank score` is
+Each hit has `kind = "web"`, the page `url` and the snippet as `abstract`. `venue` is the site
+name Brave reports, else the source's configured `venue` (empty by default). `engine` is
+`"brave"`, or the comma-separated list of the engines that SearXNG reports for the result. Results keep each engine's order unless `--rank score` is
 given. The web has no offline copy, so this operation always uses the network. With no web
 source enabled it fails with `invalid_argument` and a configuration hint. Both adapters were
 tested against the response fields in the services' documentation, not against a live
@@ -620,9 +656,12 @@ records carry `is_retracted`. Audits and searches apply one policy to both:
 retracted = "drop"      # default; "flag" keeps them with retracted = true; "keep" ignores the data
 ```
 
-Dropped hits are counted in the meta-log column `n_retracted_blocked` and in
-`stats.n_retracted_removed`. arXiv, Europe PMC and Semantic Scholar records carry no retraction
-data in this version, so a retracted work reached only through them is not detected.
+Copies of a retracted work returned by other sources, matched by identifier (DOI, arXiv id,
+URL) or by title similarity (`[dedup] jaccard_tau`), get the same treatment; a flagged copy has
+`retraction_source = "copy:<reason>"`. Dropped hits are counted in the meta-log column
+`n_retracted_blocked` and in `stats.n_retracted_removed`. arXiv, Europe PMC, Semantic Scholar
+and web records carry no retraction data in this version, so a retracted work reached only
+through them is not detected.
 </details>
 
 <details>
@@ -633,6 +672,7 @@ import asyncio
 from lappato_mcb.operations import OperationContext, invoke
 
 ctx = OperationContext.local()          # online by default; .sandboxed(root) confines paths
+                                        # (and is offline by default)
 result = asyncio.run(invoke("detect_weaknesses", ctx, {"domain": "wdbc", "project_root": "."}))
 ```
 
@@ -645,9 +685,9 @@ subclass with a stable `code`, a `hint` and `details`.
 
 Every operation is a coroutine. The auditor offers `await auditor.arun_once()`, and the library
 exports `adetect` and `asearch_literature`. Blocking work (file reads, detector functions) runs
-in worker threads, so the event loop is not blocked. The synchronous APIs (`run_once`, `detect`,
-`search_literature`) wrap the async ones and also work when an event loop is already running
-(for example in Jupyter).
+in worker threads, so the event loop is not blocked. `run_once` and `search_literature` wrap
+the async versions and also work when an event loop is already running (for example in
+Jupyter). `detect` is plain synchronous code; `adetect` runs it in a worker thread.
 </details>
 
 <details>
@@ -718,7 +758,7 @@ files under `checkpoints/`. "Network" means it may query the online sources.
 | `run_audit` | one complete cycle: detections, cards, metrics | ✓ | ✓ | `lappato-mcb run-audit --domain wdbc --project-root . --offline` |
 | `get_weakness_cards` | latest card of every weakness | | | `lappato-mcb get-weakness-cards --domain timeseries` |
 | `summarise_run` | papers, cycles, severities across past cycles | | | `lappato-mcb summarise-run --domain timeseries` |
-| `build_report` | path and size of the PDF report | ✓ | | `lappato-mcb build-report --domain timeseries` |
+| `build_report` | path and size of the PDF report (writes `<run_tag>_report.pdf`) | ✓ | | `lappato-mcb build-report --domain timeseries` |
 | `search_literature` | merged, score-sorted hits, per-source errors and counts for a free-text query | | ✓ | `lappato-mcb search-literature --query "conformal prediction time series" --sources arXiv OpenAlex` |
 | `search_web` | web pages from the enabled web sources (always online) | | ✓ | `lappato-mcb search-web --query "probability calibration gradient boosting"` |
 | `list_sources` | configured sources, kind, lanes, delays, filters, whether a key is set | | | `lappato-mcb list-sources` |
@@ -728,8 +768,9 @@ files under `checkpoints/`. "Network" means it may query the online sources.
 | `get_configuration` | effective settings (keys masked) and their origin | | | `lappato-mcb get-configuration` |
 | `list_operations` | this catalogue, with JSON schemas | | | `lappato-mcb list-operations` |
 
-`lappato-mcb <operation> --help` prints the arguments, the defaults and the shape of the
-result. These come from the function's docstring, as in the MCP tool descriptions.
+`lappato-mcb <operation> --help` prints the arguments, the accepted values and the shape of the
+result, taken from the function's docstring as in the MCP tool descriptions. It does not print
+the defaults; `lappato-mcb list-operations` gives them in each JSON schema.
 </details>
 
 <details>
@@ -740,17 +781,18 @@ Arguments left at `None` take their value from the configuration.
 | Parameter | Default (configuration key) | Meaning |
 | --- | --- | --- |
 | `project_root` | required | Folder containing `checkpoints/` (created if needed) |
-| `manifest`, `run_tag` | manifest of `[engine] default_domain` (`wdbc`) | List of weakness entries, usually from `manifests.get()`; the run tag prefixes every output file |
+| `manifest`, `run_tag` | manifest of `[engine] default_domain` (`wdbc`) | List of weakness entries, usually from `manifests.get()`; the run tag prefixes every output file and is required with a custom manifest |
 | `poll_interval` | `[engine] poll_interval_s` = 90 | Seconds between daemon cycles |
 | `offline` | `False` | Search `corpus.jsonl` instead of the network |
 | `corpus_path` | `checkpoints/corpus.jsonl` | Corpus file to read and append |
 | `fp_tau` | `[dedup] jaccard_tau` = 0.80 | Jaccard threshold for title deduplication |
 | `score_weights` | `[scoring]` | `ScoreWeights(title_overlap=4.0, abstract_overlap=1.5, recency_per_year=0.25, recency_max_years=4, recency_base_year=2022, citation_log_weight=0.15)` |
-| `http_max_retries` | `[http] max_retries` = 2 | Retries per request after HTTP 429, 5xx or a network error (back-off from 1 s, doubling, at least the server's `Retry-After`) |
+| `http_max_retries` | `[http] max_retries` = 2 | Retries per request after HTTP 408, 425, 429, 500, 502, 503, 504 or a network error (back-off from 1 s, doubling, at least the server's `Retry-After`) |
 | `reranker` | `None` | Object implementing the `Reranker` Protocol |
 | `reranker_weight`, `reranker_floor`, `blend_mode` | `[reranker]` 0.5, 0.30, `"additive"` | Blend parameters (`"rrf"`: reciprocal rank fusion, k = 60) |
 | `stages` | `[stages]` | e.g. `{"search": False}` for detectors only |
 | `settings` | process-wide settings | A complete `Settings` object |
+| `gateway` | `None` (built from the settings) | A custom source backend, for tests or another transport |
 
 | Member | Behaviour |
 | --- | --- |
@@ -777,7 +819,7 @@ Arguments left at `None` take their value from the configuration.
 | `[scoring]`, `[dedup]`, `[reranker]` | Score weights, dedup threshold, blend |
 | `[corpus]` | Corpus hits per request, ranking (`bm25` or `overlap`), BM25 `k1` and `b` |
 | `[logging]` | Level, format (`json` or `text`), destination (`stderr` or `file`) |
-| `[mcp]` | Sandbox root and online default of the MCP server |
+| `[mcp]` | Sandbox root, online default and transport (`stdio`, the only accepted value) of the MCP server |
 | `[thresholds.<domain>]` | Detector-threshold overrides |
 
 A source whose adapter already exists (`arxiv`, `openalex`, `crossref`, `europepmc`,
@@ -789,20 +831,26 @@ Crossref adapter with an ISSN filter.
 <summary><b>Error codes</b></summary>
 
 Every failure is described by `ErrorInfo(code, message, type, hint, details)`. The MCP server
-returns it as a tool error whose text is `{"error": {...}}`. The CLI prints it on stderr and
-exits with status 2 (status 1 means the operation ran but reported `"ok": false`, for example
-invalid evidence files, so it can gate CI). The GUI shows it in the page.
+returns it as a tool error whose text is `{"error": {...}}`. The CLI prints `{"error": {...}}`
+on stderr and exits with status 2 (status 1 means the operation ran but reported
+`"ok": false`, for example invalid evidence files, so it can gate CI). Arguments the command
+line itself rejects (a missing option, a domain that does not exist) print argparse's usage
+message instead, also with status 2. The GUI shows the error in the page; its server adds
+`forbidden` (403) and `payload_too_large` (413) for refused requests.
 
 | Code | Meaning |
 | --- | --- |
 | `invalid_argument` | An argument is missing, has the wrong type or is not an accepted value (`details.accepted`) |
 | `unknown_domain`, `unknown_operation`, `schema_not_found` | A name that is not registered |
 | `project_not_found`, `path_outside_root` | The project folder does not exist, or leaves the sandbox root |
-| `source_error` | A literature source failed after its retries |
 | `dependency_missing` | An optional extra is not installed (for example `[reports]` for `build_report`) |
 | `configuration_error` | Invalid configuration file or variable |
-| `cancelled` | The operation was cancelled |
+| `lappato_error` | Base code of the library's errors, used by none of the shipped operations |
 | `internal_error` | An unexpected exception; the server keeps running and logs the traceback |
+
+`source_error` and `cancelled` are defined in `foundation/errors.py` but not raised in this
+version: a failing source is reported in the result (`errors`, `n_<source>_errors`), not as an
+error of the operation.
 </details>
 
 <details>
@@ -840,6 +888,7 @@ Rows of `<run_tag>_lappato_mcb_papers.jsonl` carry `doi` and, when the source su
 | `lappato://manifests/{domain}` | Description of one manifest |
 | `lappato://thresholds/{domain}` | Thresholds of one domain |
 | `lappato://templates/{domain}` | Evidence-file templates of one domain |
+| `lappato://schemas/{domain}` | Evidence-CSV JSON Schema of one domain |
 
 | Prompt | Use |
 | --- | --- |
@@ -881,10 +930,10 @@ list of tools with their read-only and network flags.
 - **Determinism where it is possible.** Query rendering, deduplication, scoring and offline
   search are deterministic. Online results depend on the state of the remote indices on the
   day of the run.
-- **Measured before adopted.** Techniques taken from other tools were kept only after a
-  measurement here: BM25 on BEIR SciFact, the indexed deduplication against the linear scan,
-  the transport on live requests. A faster deduplication variant that probed only title
-  prefixes was slower than the exact index and was dropped.
+- **Measured before adopted.** BM25 (on BEIR SciFact), the indexed deduplication (against the
+  2.0 linear scan) and the 2.1 transport (on live requests) were adopted after the
+  measurements in [section 9](#9-what-has-been-measured); the scripts that reproduce them are
+  in `examples/benchmarks/`.
 
 ---
 
@@ -921,12 +970,13 @@ model or evaluation logic.
 | New source using an existing adapter | configuration | 1 `[sources.<name>]` table |
 | New kind of source | `lappato_mcb/sources/` | 1 adapter class + 1 entry in `ADAPTER_FACTORIES`; lanes, retries, metrics and offline replay apply unchanged |
 | New ranking method | any module | 1 class implementing `Reranker`; no change to the engine |
-| New operation (CLI command, MCP tool and GUI form at once) | `lappato_mcb/operations/catalog/` | 1 async function with a Google docstring and the `@operation(...)` decorator |
-| New report for a domain | `lappato_mcb/reporting/packs/` | 1 report pack |
+| New operation (CLI command, MCP tool and GUI form at once) | `lappato_mcb/operations/catalog/` | 1 async function with a Google docstring and the `@operation(...)` decorator, in a module listed in `catalog/__init__.py` (the catalogue test also asserts the count, 18) |
+| New report for a domain | `lappato_mcb/reporting/packs/` | 1 report pack + 1 line in `REGISTRY` |
 
 Each layer can also be used alone. For example, `detect()` evaluates a manifest with no
-network access and no writes. `search_literature()` needs no manifest. The `retrieval`
-functions (`score_hit`, `TitleDeduper`, `CorpusCache`) work on plain dictionaries.
+network access and no writes. `search_literature()` needs no manifest. In `retrieval`,
+`score_hit` works on plain dictionaries, `TitleDeduper` on strings and `CorpusCache` on a
+JSONL file path.
 
 **Scalability: what the code does today, with numbers.**
 
@@ -937,41 +987,53 @@ functions (`score_hit`, `TitleDeduper`, `CorpusCache`) work on plain dictionarie
   shares the Crossref lane). Lanes run concurrently. Inside a lane, requests are sequential,
   with the configured delay: 3 s for arXiv, 1 s for Semantic Scholar and the web sources,
   0.25 s for the others, raised to the interval a host advertises (Crossref advertised 1 s to
-  anonymous clients on 2026-12-07). Results are consumed in plan order, so the output does not
-  depend on timing. `[engine] concurrent_sources = false` restores the single lane.
-- **Transport.** One process shares one HTTP client. It keeps one persistent connection per
-  host, asks for gzip, and caches identical responses for 15 minutes. In a measured cycle
-  (below), 36 requests used 3 connections, and 299,551 bytes of JSON and XML arrived as
-  156,360 bytes.
-- **Measured online, lanes** (one run each, 2026-12-07, time-series demo evidence, 8 queries,
+  anonymous clients on 2026-12-07). Since 2.1.1 the HTTP client also keeps this spacing per
+  host across operations and retries within one process. Results are consumed in plan order,
+  so the output does not depend on timing. `[engine] concurrent_sources = false` restores the
+  single lane.
+- **Transport.** All gateways built from the same `[http]` settings share one HTTP client. It
+  keeps a pool of persistent connections per host, asks for gzip, and caches identical
+  responses for 15 minutes. Behind a proxy set in the environment, requests go through
+  `urllib` without keep-alive. In a measured cycle (below), 36 HTTP requests (32 planned, and 4
+  arXiv repeats with one keyword fewer after an empty answer) used 3 connections, and 299,551 bytes of JSON and XML
+  arrived as 156,360 bytes.
+- **Measured online, lanes** (one run each, 2026-12-07, evidence written by
+  `demo_timeseries.py`, 8 queries,
   153 raw hits, 122 papers kept): **49.2 s** with lanes, **60.6 s** with a single lane.
 - **Measured online, transport** (same plan, later the same day, 2.0 and 2.1 transport
-  alternated, 4 rounds each): 34.06–34.55 s with the 2.0 transport, 33.41–33.58 s with 2.1.
+  alternated, 4 rounds each): 34.06–34.55 s with the 2.0 transport (re-implemented in the
+  benchmark script), 33.41–33.58 s with 2.1.
   The arXiv lane, with its mandatory 3 s spacing, sets the lower bound, so neither gain can
   grow beyond what the slowest host allows. Absolute times differ between the two
   measurements because network conditions changed; compare numbers within one measurement only.
 - **Offline corpus** search ranks with BM25 over an inverted index (token → rows and term
-  frequencies), built on the first search and updated on appends. On a synthetic corpus of
-  20,000 rows, the first search, which builds the index, took 4.7 s; later searches took
-  5.0 ms (median) and 11.1 ms (95th percentile). On BEIR SciFact (5,183 abstracts) the median
-  was 5.2 ms. The real corpus in this repository has 132 rows.
+  frequencies), built on the first search. Since 2.1.1 one index per corpus file is shared by
+  every search of a process, reads only the rows appended since the last search (also by
+  another process), and is rebuilt when the file is replaced. On a synthetic corpus of 20,000
+  rows, the first search, which builds the index, took 4.7 s; later searches took 5.0 ms
+  (median) and 11.1 ms (95th percentile). On BEIR SciFact (5,183 abstracts) the median was
+  5.2 ms in one run and 8.3 ms in another. The corpus is a local file (`checkpoints/` is not
+  versioned); the author's had 132 rows when this was written.
 - **Title deduplication** visits only titles that share trigrams with the new one, in
-  decreasing order of overlap, and stops when no remaining title can reach τ. On the 5,183
-  SciFact titles it took 9.2 s and 9.0 s, against 45.2 s and 47.0 s for the 2.0 linear scan
-  (two paired runs), with identical decisions.
+  decreasing order of overlap, and stops when no remaining title can reach the best
+  similarity found so far. On the 5,183 SciFact titles it took 8.3–9.2 s, against
+  45.2–47.0 s for the 2.0 linear scan (three paired runs), with identical decisions.
+  `evaluate_corpus_ranking.py` repeats the comparison.
 - **Logging cost.** A tracing span costs about 1.5 µs when INFO records are disabled (the
-  default level is WARNING), and about 10 µs when the record is emitted. Records go through a
+  default level is WARNING), and about 10 µs when the record is emitted (measured with a
+  handler that discards it, so the cost of writing is not included). Records go through a
   queue, so the writing happens in a separate thread. The cost is small, but it is not zero.
 - **Limits.** The design target is one pipeline per process. There is no distributed mode
   and no shared server state. The corpus and the JSONL files are append-only and are never
-  rotated. The index is held in memory.
+  rotated. The index is held in memory and is not saved between processes.
 
-The machine-independent numbers come from
+The network-independent numbers come from
 [`examples/benchmarks/performance/measure_overheads.py`](examples/benchmarks/performance/measure_overheads.py)
 (Intel Core i7-12700H, Python 3.13, one run on 2026-12-07). That script also compares the two
-schedules with simulated latency: 54 requests to the six scholarly sources took 15.3 s with a
-single lane and 4.2 s with five lanes (3.6×). That ratio is an upper bound reached only when the
-hosts answer at equal speed.
+schedules with a simulated gateway: 54 requests to the six scholarly sources, 0.2 s of latency
+each, and each source's `delay_s` multiplied by 0.1 took 15.3 s with a single lane and 4.2 s
+with five lanes (3.6×). With the real delays (`--scale 1.0`) the ratio was 2.12×, because the
+3 s arXiv lane dominates. Both ratios assume hosts that answer at equal speed.
 
 ---
 
@@ -980,18 +1042,19 @@ hosts answer at equal speed.
 | Measurement | Result | Scope |
 | --- | --- | --- |
 | Local relevance score vs. a hand-rated set (`validate_score.py`) | Spearman **+0.891** | Small set rated by the maintainer; regression check, CI floor 0.70 |
-| Topic recall of real harvests, 2026-10-22 (`measure_recall.py`) | **22 of 25** gold topics found (WDBC 6/7, time series 9/11, NLP 7/7) | Only weaknesses that fired; gold topics curated by the author; keyword match |
+| Topic recall of real harvests, 2026-10-22 (`measure_recall.py`) | **22 of 25** gold topics found (WDBC 6/7, time series 9/11, NLP 7/7) | The complete cycles frozen in `docs/figures/data/demo_runs.json`; only weaknesses that fired; gold topics curated by the author; keyword match. The demo runs whose daemon stopped early, in the local `checkpoints/`, give 19 of 24 |
 | Recall on a synthetic corpus (`measure_recall_synthetic.py`) | 1.000 on all 35 domains | Easy by construction: checks the plumbing, not the quality |
 | Reranker micro-benchmark | Recall@5 0.490 → 0.830 with `rrf` (w = 2) | Synthetic hard fixtures; [details](docs/reranker_benchmark_phase05.md) |
 | Offline corpus ranking on BEIR SciFact (`evaluate_corpus_ranking.py`) | BM25: nDCG@10 **0.663**, Recall@100 **0.876**; 2.0 token overlap: 0.486, 0.777 | External gold standard: 300 judged claims, 5,183 abstracts. The published BEIR BM25 baseline is 0.665. Biomedical claims, not LAPPATO_MCB queries; offline only |
-| Title deduplication, indexed vs 2.0 linear scan | 9.0–9.2 s vs 45.2–47.0 s, identical decisions | 5,183 SciFact titles, two paired runs |
+| Title deduplication, indexed vs 2.0 linear scan (`evaluate_corpus_ranking.py`) | 8.3–9.2 s vs 45.2–47.0 s, identical decisions | 5,183 SciFact titles, three paired runs |
 | Online cycle, lanes vs single lane | 49.2 s vs 60.6 s | One run each; see [Scalability](#8-modularity-and-scalability) |
-| Online cycle, 2.1 vs 2.0 transport (`measure_online_cycle.py`) | 33.41–33.58 s vs 34.06–34.55 s; 36 vs 37–41 requests; 3 connections; 156,360 vs 299,551 bytes received | 4 alternated rounds, same 122 papers kept; the 2.0 extra requests are retries |
+| Online cycle, 2.1 vs 2.0 transport (`measure_online_cycle.py`) | 33.41–33.58 s vs 34.06–34.55 s; 36 vs 37–41 requests; 3 connections; 156,360 vs 299,551 bytes received | 4 alternated rounds, same 122 papers kept; the 2.0 transport is re-implemented in the script; its extra requests are retries |
 | Span cost, corpus search | 1.5 µs / 10 µs; 5.0 ms on 20,000 rows | `measure_overheads.py`, one machine |
 
 **Not measured:** the quality of online searches against an external gold standard (the
 SciFact numbers cover the offline ranking only), the web search adapters against live
-services, and whether using LAPPATO_MCB improves real pipelines. See
+services, Europe PMC and Semantic Scholar in an audit, the per-host spacing added in 2.1.1 on
+live hosts, and whether using LAPPATO_MCB improves real pipelines. See
 [Not yet implemented](#12-not-yet-implemented).
 
 ---
@@ -1021,14 +1084,16 @@ Use an experiment tracker to record runs, a literature tool to explore a field, 
 LAPPATO_MCB to connect a measured weakness of one run to literature about that weakness.
 It is **not** the right tool if you need paper summaries, semantic search or automated fixes.
 
-**Techniques adopted from other tools in 2.1.** Each one was measured here before it was kept
-(numbers in [What has been measured](#9-what-has-been-measured)).
+**Techniques adopted from other tools in 2.1.** BM25, the indexed deduplication and the
+transport were measured here before they were kept (numbers in
+[What has been measured](#9-what-has-been-measured)); the other rows are covered by tests,
+not by measurements.
 
 | Technique | Where it comes from | In LAPPATO_MCB |
 | --- | --- | --- |
 | Okapi BM25 ranking | Robertson and Zaragoza (2009); the BM25 baseline of BEIR (Thakur et al., 2021) | Offline corpus ranking |
 | Retraction data from Crossref and Retraction Watch | Crossref REST API `updated-by` / `update-to`; PaperQA2 also checks retractions | `[screening]`, all audits and searches |
-| Honouring `Retry-After`, no retry on client errors | habanero (Crossref client) and HTTP semantics (RFC 9110) | `sources/gateway.py` |
+| Honouring `Retry-After`, no retry on client errors other than 408, 425 and 429 | habanero (Crossref client) and HTTP semantics (RFC 9110) | `sources/gateway.py` |
 | One identifier per work across indexes (DOI, arXiv id) | Reference managers and multi-source clients such as PaperQA2 | `sources/identity.py`, merged search results |
 | Persistent connections and compressed transfer | HTTP/1.1 (RFC 9112, RFC 9110) | `sources/http.py`, standard library only |
 | Metasearch through a self-hosted engine | SearXNG, the search back end of open-source assistants such as Perplexica | `search_web` |
@@ -1058,13 +1123,16 @@ It is **not** the right tool if you need paper summaries, semantic search or aut
   different vocabulary are missed, and off-topic papers can rank high. In the 2026-10-22 NLP
   run, the top hit for *text-classifier calibration* was a paper on magnetic-tweezer force
   calibration.
-- **Thresholds are generic.** The defaults come from the cited literature, not from your data. A
-  detector that does not fire is not evidence that the weakness is absent.
+- **Thresholds are generic.** The defaults are set by the manifest authors, not from your data.
+  Only 4 of the 35 manifests (wdbc, nlp, timeseries, pipeline_health) state where each value
+  comes from, and some of those values are calibrated on the synthetic demo. A detector that
+  does not fire is not evidence that the weakness is absent.
 - **Manifests are written by people.** Output quality depends on how well a manifest's
   checks and queries match your pipeline. The framework checks structure, not correctness.
 - **Recency filters.** By default, OpenAlex queries keep works published after 2023, Crossref
-  queries keep works from 2024, and the JOSS channel keeps works from 2020. arXiv has no date
-  filter, so older foundational work is reached mainly through arXiv. The filters can be
+  queries keep works from 2024, and the JOSS channel keeps works from 2020. arXiv, Europe PMC
+  and Semantic Scholar have no date filter, so in an audit with the shipped manifests older
+  foundational work is reached mainly through arXiv. The filters can be
   changed in `[sources.<name>] filter`.
 - **Results change over time.** arXiv, OpenAlex and Crossref add and re-rank records daily.
   Only offline replay is reproducible.
@@ -1073,16 +1141,21 @@ It is **not** the right tool if you need paper summaries, semantic search or aut
   `run_once()` after training for a complete cycle (the card field `harvest_complete` records
   this). A daemon may also read a CSV while the pipeline is still writing it, and act on the
   partial content.
-- **Service rules.** The code follows the published etiquette of the sources (contact
-  e-mail, polite delays, optional OpenAlex API key) and slows a lane down to the rate a host
-  advertises. On 2026-12-07 Crossref advertised one request per second to anonymous clients.
+- **Service rules.** The code follows the published etiquette of the sources (polite delays,
+  optional OpenAlex API key, a contact e-mail if you set `[http] mailto`, empty by default)
+  and slows a lane down to the rate a host advertises. The spacing holds within one process;
+  separate processes do not coordinate. On 2026-12-07 Crossref advertised one request per second to anonymous clients.
   Heavy use can still be rate-limited, and the services may change their rules.
 - **Semantic Scholar without a key.** Anonymous requests share one pool; on 2026-12-07 they
   were often answered with HTTP 429. The other sources still answer, and the error is
   reported. A key can be requested from Semantic Scholar and set in `api_key`.
 - **Retraction screening is partial.** It sees only what Crossref (publisher notices,
-  Retraction Watch) and OpenAlex record. arXiv, Europe PMC and Semantic Scholar records carry
-  no retraction data in this version. A work not marked in those databases passes.
+  Retraction Watch) and OpenAlex record. Copies of a flagged work returned by other sources
+  are caught when they share an identifier or a similar title, but only if the flagged record
+  is seen in the same search or cycle; in an audit, a copy already kept for an earlier
+  weakness of the same cycle is not removed afterwards. arXiv, Europe PMC, Semantic Scholar
+  and web records carry no retraction data in this version. A work not marked in those
+  databases passes.
 - **Web search.** Web pages are not peer-reviewed and their snippets are written by the
   engines. The SearXNG and Brave adapters were tested against the response fields of the
   services' documentation, not against a live instance or a live key. What a SearXNG instance
@@ -1106,8 +1179,8 @@ Listed so that nobody mistakes them for features.
 | Study of the effect on real pipelines (more than one deployment) | Not started |
 | Semantic (embedding) reranker as an `[embed]` extra | Deferred until users report retrieval failures the trigram reranker cannot fix |
 | Rotation or compaction of the corpus and the JSONL outputs | Not implemented; files only grow |
-| Persistent corpus index | The index is rebuilt in memory by each process |
-| MCP over HTTP, progress notifications for long audits | Only stdio; no progress events |
+| Persistent corpus index | The index is built in memory by each process and reused within it; it is not saved |
+| MCP over HTTP, progress notifications for long audits | Only stdio (`[mcp] transport` refuses any other value); no progress events |
 | GUI: authentication, cancelling a running operation, live progress of an audit | Not implemented |
 | Docker image | Not provided |
 | Archival DOI (Zenodo) | Not yet assigned; `CITATION.cff` has no DOI |
@@ -1134,8 +1207,11 @@ Listed so that nobody mistakes them for features.
 - **Third-party services.** Online use sends queries to arXiv, OpenAlex and Crossref, and, when
   named or enabled, to Europe PMC, Semantic Scholar, the Brave Search API or a SearXNG instance
   (which forwards them to the engines it is configured with). The queries come from the
-  manifests, from your searches and from your `lappato_context.json`. Your contact e-mail and
-  API keys are also sent to the services they belong to if you configure them. You are responsible for complying with each service's
+  manifests, from your searches and from your `lappato_context.json`. If you configure them,
+  your contact e-mail is sent only to OpenAlex and Crossref (JOSS included, which is reached
+  through Crossref), as the `mailto` parameter, and
+  each API key only to the service it belongs to; on a redirect to another host, the client
+  drops credential headers. You are responsible for complying with each service's
   terms and rate limits, and for not sending confidential information. The availability of these
   services is not guaranteed.
 - **AI assistants.** When the tools are driven through MCP, an AI model chooses the actions. The
@@ -1172,7 +1248,7 @@ drawn for this project, and text is rendered with the operating system's fonts.
 
 | Source | Terms |
 | --- | --- |
-| [arXiv API](https://info.arxiv.org/help/api/tou.html) | Metadata, including abstracts, under CC0 1.0; at most one request every 3 s (the arXiv lane waits 3 s). *Thank you to arXiv for use of its open access interoperability.* |
+| [arXiv API](https://info.arxiv.org/help/api/tou.html) | Metadata, including abstracts, under CC0 1.0; at most one request every 3 s (the client spaces arXiv requests 3 s apart, retries included). *Thank you to arXiv for use of its open access interoperability.* |
 | [OpenAlex](https://openalex.org/about) | Data under CC0. Cite Priem, Piwowar & Orr (2022). Access rules changed in 2026; an API key can be configured. |
 | [Crossref REST API](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | Metadata reusable for any purpose; some abstracts may be copyrighted by publishers or authors. |
 | [JOSS](https://joss.theoj.org/about) | Reached through Crossref metadata; papers are CC BY 4.0. |
@@ -1218,16 +1294,17 @@ library, the GUI package, the examples, the figures and the documentation in thi
 @software{caretti_lappato_mcb,
   author  = {Caretti, Massimiliano},
   title   = {{LAPPATO\_MCB}: Literature-Aware Pipeline Partner for Adaptive Transplant Optimization},
-  version = {2.1.0},
+  version = {2.1.1},
   year    = {2026},
   url     = {https://github.com/massimiliano-caretti/Lappato_MCB},
   license = {MIT}
 }
 ```
 
-**Changes.** [`CHANGELOG.md`](CHANGELOG.md). Version 2.1.0 adds sources, web search, retraction
-screening, BM25 ranking of the offline corpus and a new HTTP transport; its outputs add columns
-and keys but remove none. Version 2.0.0 is a clean break, with a migration table for the 1.x names.
+**Changes.** [`CHANGELOG.md`](CHANGELOG.md). Version 2.1.1 fixes defects found by checking this
+documentation against the code, and corrects the documentation where it was wrong. Version 2.1.0
+adds sources, web search, retraction screening, BM25 ranking of the offline corpus and a new
+HTTP transport; its outputs add columns and keys but remove none. Version 2.0.0 is a clean break, with a migration table for the 1.x names.
 
 **Contributing.** See [`CONTRIBUTING.md`](CONTRIBUTING.md). Issues and proposals for new manifests
 are welcome through the [issue templates](.github/ISSUE_TEMPLATE/).

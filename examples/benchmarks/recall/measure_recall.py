@@ -221,7 +221,8 @@ def main() -> int:
     p.add_argument(
         "--min-macro-recall", type=float, default=0.70,
         help=("Exit non-zero when any domain macro-recall drops below "
-              "this value. CI uses the default to catch regressions."),
+              "this value. No CI job runs this script: it needs a real "
+              "harvest, which the repository does not version."),
     )
     args = p.parse_args()
 

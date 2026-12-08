@@ -27,7 +27,7 @@ What this is NOT
 - Not a measurement on real arXiv / OpenAlex / Crossref harvests.
 - Not a study with human-labelled relevance judgements.
 - Not a validation that the *manifests' detectors* work; that lives
-  in ``tests/test_detector_thresholds.py``.
+  in ``tests/unit/manifests/test_detector_thresholds.py``.
 
 The synthetic corpora are constructed so that the lexical baseline
 will fail or struggle on the **hard** scenario by design (titles
@@ -53,9 +53,9 @@ Two scenarios per domain
     - 1 "morphologically shifted relevant" paper whose title
       contains *transformed* keywords (suffix added, prefix added,
       compound word). The original keyword string is NOT present.
-    - 19 "near-noise" papers whose titles randomly contain ONE
-      keyword from the topic (so token-overlap may rank them above
-      the relevant paper).
+    - 19 "near-noise" papers; each one, with probability 0.3,
+      contains ONE keyword of the topic (so token-overlap may rank
+      it above the relevant paper), otherwise random unrelated text.
 
   Expectation: lexical baseline degrades; reranker rescues some
   topics by exploiting the trigram overlap between the keyword and

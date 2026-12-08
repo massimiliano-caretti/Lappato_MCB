@@ -1,5 +1,7 @@
 # Phase 0.5 — micro-benchmark del reranker stdlib
 
+> **Nota (2.1.1).** Il documento descrive la misura della versione 1.4. Da allora `blend_mode="rrf"` (Phase 0.6) è implementato nel core; il default resta `additive`. Percorsi, rapporti e percentuali di questo testo sono stati corretti nella 2.1.1; le tabelle di risultati non sono cambiate.
+
 > **Scopo del documento.** Riportare onestamente cosa una versione minimale del reranker (senza modello di embedding, senza dipendenze nuove) cambia rispetto al baseline lessicale del core, sui 35 domini bundlati. Il risultato decide se Phase 1/2 (extras `[embed]` con MiniLM via ONNX) è giustificato o se basta un reranker lessicale fine-grained nel core.
 
 ## Setup, in una pagina
@@ -13,14 +15,14 @@
 | Paper sintetici per topic | 20 (1 rilevante + 19 rumore) |
 | Random seed | 42 (run completamente deterministico) |
 | Script | [`examples/benchmarks/reranking/benchmark_reranker_stdlib.py`](../examples/benchmarks/reranking/benchmark_reranker_stdlib.py) |
-| Test di regressione | [`tests/test_trigram_reranker.py`](../tests/test_trigram_reranker.py) |
+| Test di regressione | [`tests/unit/retrieval/test_trigram_reranker.py`](../tests/unit/retrieval/test_trigram_reranker.py) |
 | Run completo | ~1 secondo, CPU singolo core |
 
 ### Due scenari
 
 **Easy (controllo).** Per ogni topic del gold-set, sintetizziamo un paper rilevante che contiene **verbatim** le `must_match_keywords` + 19 paper di rumore con titoli random. Il baseline lessicale dovrebbe già fare 1.000.
 
-**Hard (caso di interesse).** Per ogni topic, sintetizziamo un paper rilevante che usa **varianti morfologiche** delle keyword (`calibration` → `pre-calibrationation`, `framewise` → `sub-framewisation`) — il keyword originale **non è presente nel titolo**. I 19 paper di rumore hanno il 30% di probabilità di contenere uno dei keyword originali, in modo da **batterci il baseline lessicale**: il rumore ha overlap=1, il rilevante overlap=0.
+**Hard (caso di interesse).** Per ogni topic, sintetizziamo un paper rilevante che usa **varianti morfologiche** delle keyword (`calibration` → `pre-calibratioation`, `framewise` → `sub-framewisation`: l'ultima lettera del keyword viene tolta e si aggiunge un suffisso, con o senza prefisso) — il keyword originale **non è presente nel titolo**. I 19 paper di rumore hanno il 30% di probabilità di contenere uno dei keyword originali, in modo da **batterci il baseline lessicale**: il rumore ha overlap=1, il rilevante overlap=0.
 
 ### Cinque modi di blending testati
 
@@ -56,7 +58,7 @@ Conclusione: nessun blend degrada lo scenario facile. Il reranker non genera reg
 
 Tre fatti distinti:
 
-1. **Il reranker da solo ha segnale fortissimo**: passa da 0.49 a 0.89 su R@5. Trecentonovantacinque centesimi di recall recuperati su 505 topic. Il segnale c'è.
+1. **Il reranker da solo ha segnale fortissimo**: passa da 0.49 a 0.89 su R@5, cioè +0.3975 di recall macro (media per dominio delle recall delle weakness, poi media sui 35 domini; 505 topic in tutto). Il segnale c'è.
 
 2. **Il blend additivo del Phase 0 lo schiaccia completamente**: delta = +0.0000. Il motivo lo abbiamo verificato con uno spot check (vedi `Diagnostica`): il punteggio lessicale grezzo (token-overlap intero, valori 0/1/2/...) sovrasta sempre il delta di Jaccard del reranker (valori frazionari 0.05-0.20). Il `floor` di 0.30 castra ulteriormente il poco segnale residuo. **Il blend additivo è strutturalmente inadatto a fondere segnali con scale così diverse.**
 
@@ -64,7 +66,7 @@ Tre fatti distinti:
 
 ### A K=10 il gap si comprime
 
-Il delta sul Recall@10 è circa 10× più piccolo del delta sul Recall@5 (+0.01 vs +0.34). Coerente con l'intuizione: a K=10 il rumore ha già "scaricato" abbastanza candidati che il rilevante entra comunque nei primi 10. **Il valore del reranker è soprattutto sui top results visibili all'utente** (top-5 del weakness card).
+Il delta sul Recall@10 è circa 35× più piccolo del delta sul Recall@5 (+0.0096 vs +0.3401). Coerente con l'intuizione: a K=10 il rumore ha già "scaricato" abbastanza candidati che il rilevante entra comunque nei primi 10. **Il valore del reranker è soprattutto sui top results visibili all'utente** (top-5 del weakness card).
 
 ---
 
@@ -161,10 +163,10 @@ Senza dati su quanto frequenti siano i casi sinonimo-puro nei manifest reali, lo
 | Le "varianti morfologiche" sono prefissi/suffissi standard | Il reranker semantico (MiniLM) qui è probabilmente *sotto*-stimato perché non testiamo sinonimi puri |
 | Il rumore è generato da un dizionario di 25 parole funzionali | I decoy lessicali non rappresentano la varietà del rumore arXiv reale |
 | 20 paper per topic, fissi | Diversi K e diverse densità di rumore potrebbero invertire qualche risultato |
-| Il segnale lessicale è token-overlap intero (=BM25-lite) | Il lex `score_hit` reale della libreria è più ricco (recency, citazioni); i numeri qui sono uno stress-test del "solo lessicale" |
+| Il segnale lessicale è il conteggio intero dei token in comune (non BM25) | Il lex `score_hit` reale della libreria è più ricco (recency, citazioni); i numeri qui sono uno stress-test del "solo lessicale" |
 | Risultati su synthetic ≠ risultati online | Sui veri arXiv harvests, il lessicale è probabilmente più forte (la query ha più token discriminanti); il delta atteso del reranker resta plausibilmente positivo, magnitude ignota |
 
-I test di regressione in `tests/test_trigram_reranker.py` pinzano i numeri così come misurati qui: se driftano, sapremo che qualcosa è cambiato.
+I test di regressione in `tests/unit/retrieval/test_trigram_reranker.py` controllano dei limiti, non i numeri esatti: scenario easy = 1.0 per ogni modo, `lex` R@5 tra 0.40 e 0.60 nello scenario hard, delta dell'`additive` = 0, delta di `rrf_2x` ≥ +0.30. Se i numeri escono da questi limiti, sapremo che qualcosa è cambiato.
 
 ---
 
@@ -172,11 +174,11 @@ I test di regressione in `tests/test_trigram_reranker.py` pinzano i numeri così
 
 Phase 0.5 ha dimostrato **tre cose, in ordine di importanza**:
 
-1. **Il segnale del reranker esiste**, ed è grosso (+0.40 R@5 su 505 topic hard). Il dubbio "vale la pena un reranker?" è risolto: sì.
+1. **Il segnale del reranker esiste**, ed è grosso (+0.40 di R@5 macro nello scenario hard, 505 topic). Il dubbio "vale la pena un reranker?" è risolto: sì.
 2. **Il blend additivo del Phase 0 lo spreca**: delta +0.0000. Strutturalmente inadeguato.
-3. **Il fix è banale**: cambiare il blend da additivo a RRF (scale-invariante) recupera ~80% del segnale (+0.34 vs +0.40 dell'upper bound). RRF è zero-deps, sta in ~30 righe nel core, e non degrada lo scenario easy.
+3. **Il fix è banale**: cambiare il blend da additivo a RRF (scale-invariante) recupera ~86% del segnale (+0.34 vs +0.40 dell'upper bound). RRF è zero-deps, sta in ~30 righe nel core, e non degrada lo scenario easy.
 
-**Prossimo passo proposto**: implementare Phase 0.6 — `blend_mode="rrf"` come opzione nel core, con `additive` ancora come default per backward compatibility. **Dopo** Phase 0.6, decidere su Phase 1/2 (extras `[embed]`) sulla base di feedback degli utenti reali, non in anticipo.
+**Prossimo passo proposto** (poi realizzato, vedi la nota in cima): implementare Phase 0.6 — `blend_mode="rrf"` come opzione nel core, con `additive` ancora come default per backward compatibility. **Dopo** Phase 0.6, decidere su Phase 1/2 (extras `[embed]`) sulla base di feedback degli utenti reali, non in anticipo.
 
 Tabella riassuntiva delle proposte rivedute alla luce di Phase 0.5:
 
@@ -184,7 +186,7 @@ Tabella riassuntiva delle proposte rivedute alla luce di Phase 0.5:
 |---|---|---|---|
 | Phase 0 (fatta) | Reranker Protocol nel core | 0 deps, 30 LOC | abilita plug-in |
 | Phase 0.5 (fatta) | Trigram reranker + benchmark | 0 deps, ~200 LOC | identifica il problema del blend |
-| **Phase 0.6** (proposta) | `blend_mode="rrf"` nel core | 0 deps, ~30 LOC | **+0.34 R@5 dimostrato** |
+| **Phase 0.6** (proposta, poi implementata) | `blend_mode="rrf"` nel core | 0 deps, ~30 LOC | **+0.34 R@5 dimostrato** |
 | Phase 1 (proposta originale) | Export ONNX MiniLM | runtime di build | non dimostrato finché non c'è feedback utente |
 | Phase 2 (proposta originale) | Extras `[embed]` con MiniLM | ~120 MB deps | non dimostrato |
 | Phase 4 (gate decisionale) | Benchmark online reale | rete + quota API | l'unico modo di chiudere il dubbio |

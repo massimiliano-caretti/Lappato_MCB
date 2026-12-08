@@ -162,3 +162,9 @@ def test_sandbox_defaults_offline_local_defaults_online(tmp_path):
     assert OperationContext.sandboxed(tmp_path).offline(None) is True
     assert OperationContext.local().offline(None) is False
     assert OperationContext.sandboxed(tmp_path).offline(False) is False
+
+
+@pytest.mark.parametrize("tau", [0.0, 1.5, 5.0])
+def test_deduplicate_titles_rejects_tau_outside_the_unit_interval(tau):
+    with pytest.raises(InvalidArgumentError):
+        asyncio.run(invoke("deduplicate_titles", OperationContext.local(), {"titles": ["a", "b"], "tau": tau}))

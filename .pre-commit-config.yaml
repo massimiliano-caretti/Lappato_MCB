@@ -1,9 +1,10 @@
 # Optional pre-commit hooks for LAPPATO_MCB contributors.
 #
-# These hooks run the same checks that the CI workflow in
-# .github/workflows/tests.yml gates on, but locally — before the
-# commit lands — so an author catches lint regressions in seconds
-# rather than waiting for the CI round-trip.
+# The ruff hook runs the linter that the CI workflow in
+# .github/workflows/tests.yml gates on (same version), locally, before
+# the commit lands. Unlike CI it also applies ruff's automatic fixes
+# and fails when it changed a file. The other hooks are file-hygiene
+# checks that CI does not run.
 #
 # Install (once per clone):
 #     python -m pip install pre-commit
@@ -15,9 +16,9 @@
 # Skipping a specific hook for a single commit:
 #     SKIP=ruff git commit -m "..."
 #
-# The hooks are intentionally narrow: format-on-save, lint-on-save,
-# and small hygiene checks. They never run the full test suite
-# (that lives in CI) so the commit feedback loop stays fast.
+# The hooks are intentionally narrow: lint and small hygiene checks,
+# no code formatter. They never run the test suite (that lives in CI)
+# so the commit feedback loop stays fast.
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

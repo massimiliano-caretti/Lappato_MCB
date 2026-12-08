@@ -106,13 +106,13 @@ target-version = "py311"
 # lint enforces correctness + idiomatic style, not subjective taste.
 select = ["E", "F", "W", "I", "UP"]
 ignore = [
-  "E501",  # line length is enforced by formatter, not lint
+  "E501",  # line length is not enforced (no formatter runs); long URLs and tables are allowed
   "E731",  # lambdas are used deliberately for inline manifest hooks
-  "UP006", # `Dict[str,X]` vs `dict[str,X]` — leave deliberate uses in place
-  "UP007", # `Optional[X]` vs `X | None` — same rationale
+  "UP006", # `Dict[str,X]` vs `dict[str,X]`: no code uses the old form today;
+  "UP007", # `Optional[X]` vs `X | None`: same; both kept so the rules never force a rewrite
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests touch internals; allow unused imports and "useless" returns
-# when they document intent.
+# Tests touch internals; allow unused imports and redefined names
+# (for example fixtures imported for pytest).
 "tests/*" = ["F401", "F811"]

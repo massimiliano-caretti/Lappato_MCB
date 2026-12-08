@@ -17,7 +17,7 @@ function validation(r) {
     status: !f.present ? "missing" : f.missing_required.length ? "incomplete" : f.type_warnings.length ? "warnings" : "valid",
   }));
   return h("div", { class: "stack" },
-    h("div", { class: "row" }, h("span", { class: `pill ${r.ok ? "ok" : "bad"}` }, h("span", { class: "dot" }), r.ok ? "all present files valid" : "problems found"),
+    h("div", { class: "row" }, h("span", { class: `pill ${r.ok ? "ok" : "bad"}` }, h("span", { class: "dot" }), r.ok ? (r.files.some((f) => f.present && f.type_warnings.length) ? "required columns present, with type warnings" : "all present files valid") : "problems found"),
       h("span", { class: "muted small" }, `schema v${r.schema_version} · ${fmt.path(r.checkpoints)}`)),
     table([
       { key: "filename", label: "File", render: (f) => h("span", { class: "mono" }, f.filename) },

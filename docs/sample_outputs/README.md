@@ -9,8 +9,13 @@ Files:
 - `summary.json`: run-level counts for the bundled demos.
 - `wdbc_sample.json`: clinical tabular WDBC sample cards and papers.
 - `nlp_sample.json`: 20newsgroups NLP sample cards and papers.
-- `timeseries_sample.json`: synthetic time-series sample cards and papers,
-  including JOSS research-software hits.
+- `timeseries_sample.json`: synthetic time-series sample cards and papers.
+  JOSS appears only in the per-source counts (22 hits); the sample papers
+  are arXiv records.
+
+The field `pdf_generated_locally` records the 1.x file name
+`<run_tag>_lappato_mcb_report.pdf`; since 2.0, `build_report` writes
+`<run_tag>_report.pdf`.
 
 The sample paper lists were deduplicated by canonical DOI/arXiv id and by
 normalized title before these files were written.

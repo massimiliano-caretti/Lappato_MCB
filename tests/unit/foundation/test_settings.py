@@ -185,6 +185,8 @@ def test_enabled_source_without_endpoint_is_rejected():
     {"screening": {"retracted": "hide"}},
     {"sources": {"Crossref": {"kind": "news"}}},
     {"http": {"cache_ttl_s": -1}},
+    {"sources": {"Brave": {"enabled": True}}},          # no api_key
+    {"mcp": {"transport": "streamable-http"}},          # no authentication: stdio only
 ])
 def test_new_keys_are_validated(override):
     with pytest.raises(ConfigurationError):
@@ -195,3 +197,15 @@ def test_api_keys_are_masked_in_the_dump():
     s = load_settings(environ={"LAPPATO_MCB__SOURCES__BRAVE__API_KEY": "secret"})
     assert s.sources["Brave"].api_key == "secret"
     assert s.to_dict()["sources"]["Brave"]["api_key"] == "***"
+
+
+@pytest.mark.parametrize("raw, expected", [("1", True), ("0", False), ("yes", True), ("off", False)])
+def test_boolean_variables_accept_the_1x_spellings(raw, expected):
+    assert load_settings(environ={"LAPPATO_MCB_MCP_ONLINE": raw}).mcp.online is expected
+    assert load_settings(environ={"LAPPATO_MCB__MCP__ONLINE": raw}).mcp.online is expected
+
+
+def test_numeric_variables_stay_numbers():
+    s = load_settings(environ={"LAPPATO_MCB__ENGINE__POLL_INTERVAL_S": "1",
+                               "LAPPATO_MCB__HTTP__MAX_RETRIES": "0"})
+    assert s.engine.poll_interval_s == 1.0 and s.http.max_retries == 0

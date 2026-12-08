@@ -7,7 +7,7 @@
 
 Every number drawn here is read from the library itself (manifest
 registry, thresholds, source table) or from the frozen output of a real
-run under ``docs/figures/data/`` — nothing is typed in by hand, so a
+run under ``docs/figures/data/`` — no number is typed in by hand, so a
 figure cannot silently drift from the code. Re-run after changing
 manifests, sources or the demo data:
 
@@ -231,8 +231,8 @@ def fig_overview(t: Theme) -> tuple[int, int, str, str, str]:
         b += path(f"M{x + 8},{y + 8} V{fy + 13} H{x + 24}", t.hair, sw=1.5)
         c, _ = chip(x + 28, fy, f, t, size=13.5, bg=t.blue_soft if j == 0 else t.code_bg)
         b += c
-    b += lines_at(x, 334, wrap("A CSV that is missing or unreadable keeps its detectors silent (fail-closed). "
-                               "The JSON context is optional.", 40), t, size=14, gap=20)
+    b += lines_at(x, 334, wrap("A missing CSV keeps its detectors silent. Check the columns with "
+                               "validate-evidence. The JSON context is optional.", 40), t, size=14, gap=20)
 
     # column 2 · detect + retrieve
     x = 454
@@ -243,8 +243,7 @@ def fig_overview(t: Theme) -> tuple[int, int, str, str, str]:
     b += rect(x, 238, 292, 160, t.panel, rx=10)
     b += text(x + 16, 266, "Retrieve", size=16, fill=t.ink, weight=650)
     cx = x + 16
-    on_demand = len(SOURCES) - len(GENERAL_SOURCES)
-    for src in (*GENERAL_SOURCES, f"+{on_demand}") if on_demand else GENERAL_SOURCES:
+    for src in card["raw_hits_by_source"]:  # the sources this weakness queried in that cycle
         c, cw = chip(cx, 280, src, t, size=13, mono=False, bg=t.card, pad=9, h=26)
         b += c
         cx += cw + 6
@@ -292,7 +291,7 @@ def catalogue_facts() -> dict:
     try:  # the MCP SDK is an optional extra
         from lappato_mcb.mcp_server import prompts, resources
 
-        facts["n_resources"] = len(resources.STATIC_RESOURCES) + len(resources.DOMAIN_RESOURCES)
+        facts["n_resources"] = len(resources.RESOURCE_URIS)
         facts["n_prompts"] = len(prompts.PROMPTS)
     except ImportError:
         pass
@@ -504,9 +503,10 @@ def fig_gating(t: Theme):
               "changes them). Measured values: complete demo cycles of "
               f"{demo_runs()['provenance']['date']}.", size=13.5, fill=t.muted)
     return W, H, b, "How a detector decides", (
-        "Two number lines with threshold bands. Time-series residual variance ratio 1.848 is above the "
-        "1.5 threshold, so the detector is active with severity medium. WDBC mean Brier 0.027 is below "
-        "0.10, so that detector stays inactive and sends no query.")
+        f"Two number lines with threshold bands. Time-series residual variance ratio "
+        f"{ts_sum['last_first_variance_ratio']:.3f} is above the {T1['var_ratio_warning']:g} threshold, so the "
+        f"detector is active with severity {ts_sev}. WDBC mean Brier {wd_sum['mean_brier']:.3f} is below "
+        f"{T2['brier_warning']:.2f}, so that detector stays inactive and sends no query.")
 
 
 # ******************************************************************************

@@ -8,9 +8,9 @@ assignees: ''
 
 ## Domain
 
-<!-- One-line domain id (e.g. "computer-vision-classification",
-"rl-policy-eval", "generative-text-eval") and what kind of pipeline it
-targets. -->
+<!-- One-line domain id in snake_case (e.g. "medical_imaging", "rl_eval",
+"llm_eval"; check `lappato-mcb list-manifests` for the existing ones) and
+what kind of pipeline it targets. -->
 
 ## Diagnostic CSVs the host pipeline writes
 
@@ -19,7 +19,7 @@ with the columns it expects and how the host pipeline produces it. -->
 
 | File | Columns | Producer |
 | --- | --- | --- |
-| `cv_per_class.csv` | class, precision, recall, f1 | `examples/demos/demo_cv.py` |
+| `<domain>_per_class.csv` | class, precision, recall, f1 | the training or evaluation script |
 
 ## Weakness entries
 
@@ -29,10 +29,10 @@ For each entry, provide:
 - `evidence` + `evidence_check`: the file and the boolean function
   that activates the entry (or `None` for a structural entry).
 - `severity`: static string or callable returning `info|low|medium|high|critical`.
-- `queries`: 1–3 templated query strings.
+- `queries`: templated query strings (the shipped manifests use 2 or 3).
 - `transplant`: actionable, evidence-grounded recommendation.
-- `next_checks` and `success_criteria`: each 2–4 bullets.
-- `references`: short list of canonical works.
+- `next_checks` (shipped: 2–3) and `success_criteria` (shipped: 1–2).
+- `references`: short list of canonical works (shipped: 3).
 
 ## Threshold rationale
 
@@ -42,9 +42,13 @@ without a citation should be flagged in the PR description.
 
 ## Validation
 
-- [ ] Bundled `examples/demos/demo_<domain>.py` produces the expected CSVs.
-- [ ] `examples/benchmarks/recall/measure_recall.py --domain <domain>` passes (gold set
-  added under `docs/gold_sets/<domain>_gold.json`).
-- [ ] Manifest registry updated (`lappato_mcb/manifests/__init__.py`).
-- [ ] Report pack registered (`lappato_mcb/reports/__init__.py`).
+- [ ] Evidence schema added: `lappato_mcb/manifests/schemas/<domain>.schema.json`
+  (required by the tests).
+- [ ] Gold set added: `docs/gold_sets/<domain>_gold.json`, at least
+  max(10, number of detectors) topics (required by the tests).
+- [ ] Domain id added to `DOMAINS` in `lappato_mcb/manifests/__init__.py` and
+  to `EXPECTED_DOMAINS` in `tests/unit/manifests/test_registry.py`.
 - [ ] Unit tests added for evidence detectors.
+- [ ] Optional: a demo under `examples/demos/` that writes the CSVs (only 3
+  domains have one), and a report pack registered in `REGISTRY` of
+  `lappato_mcb/reporting/packs/__init__.py`.

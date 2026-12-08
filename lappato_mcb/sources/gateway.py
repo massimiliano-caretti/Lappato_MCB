@@ -115,6 +115,11 @@ class OnlineGateway:
             dict(adapters) if adapters is not None else build_adapters(settings, http=self.http)
         )
         self._sleep = sleep
+        space = getattr(self.http, "space_requests", None)  # absent on custom clients written for 2.1.0
+        for name in self._adapters if space else ():  # the spacing holds across calls and retries
+            config = settings.sources.get(name)
+            if config is not None:
+                space(urllib.parse.urlsplit(config.endpoint).hostname or "", config.delay_s)
 
     def lane(self, source: str) -> str:
         return self._settings.sources[source].lane or source

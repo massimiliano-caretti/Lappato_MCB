@@ -16,7 +16,13 @@ import pytest
 from lappato_mcb.foundation.errors import InvalidArgumentError
 from lappato_mcb.foundation.settings import load_settings
 from lappato_mcb.retrieval import search as search_module
-from lappato_mcb.retrieval.corpus import CorpusCache, CorpusGateway, Ranking, token_counts
+from lappato_mcb.retrieval.corpus import (
+    CorpusCache,
+    CorpusGateway,
+    Ranking,
+    shared_corpus,
+    token_counts,
+)
 from lappato_mcb.retrieval.fingerprint import TitleDeduper, jaccard, trigrams
 from lappato_mcb.retrieval.search import merge_hits, screen_retracted, search_literature, search_web
 from lappato_mcb.sources.gateway import OnlineGateway
@@ -94,6 +100,35 @@ def test_index_stays_consistent_after_appends(tmp_path):
     fresh = CorpusCache(path)
     for query in ("calibration", "conformal coverage"):
         assert [r["id"] for r in cache.search(query, k=5)] == [r["id"] for r in fresh.search(query, k=5)]
+
+
+def test_index_follows_appends_by_another_writer(tmp_path):
+    path = _corpus(tmp_path, DOCS[:2])
+    cache = CorpusCache(path)
+    assert len(cache) == 2
+    CorpusCache(path).record_many(DOCS[2:3])            # another process
+    with path.open("a", encoding="utf-8") as fh:        # a line still being written
+        fh.write('{"id": "partial", "tit')
+    assert len(cache) == 3
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write('le": "calibration again"}\n')
+    assert len(cache) == 4 and "partial" in {r["id"] for r in cache.search("calibration", k=10)}
+
+
+def test_replaced_corpus_is_reloaded(tmp_path):
+    path = _corpus(tmp_path, DOCS)
+    cache = CorpusCache(path)
+    assert len(cache) == len(DOCS)
+    replacement = tmp_path / "new.jsonl"
+    replacement.write_text(json.dumps(DOCS[0]) + "\n", encoding="utf-8")
+    replacement.replace(path)
+    assert len(cache) == 1
+
+
+def test_shared_corpus_is_one_per_file_and_ranking(tmp_path):
+    path = _corpus(tmp_path, DOCS)
+    assert shared_corpus(path) is shared_corpus(tmp_path / "." / path.name)
+    assert shared_corpus(path) is not shared_corpus(path, Ranking("overlap"))
 
 
 def test_corpus_gateway_answers_per_source(tmp_path):
@@ -279,3 +314,19 @@ def test_web_search_keeps_engine_order_and_merges_same_page(stubs):
     assert out["sources"] == ["SearXNG"]
     assert [h["url"] for h in out["hits"]] == ["https://b.org/x", "https://a.org/y"]
     assert out["stats"]["n_merged"] == 1
+
+
+def test_screening_removes_copies_from_other_sources():
+    hits = [{"source": "arXiv", "id": "2401.1", "title": "A retracted calibration study"},
+            {"source": "Crossref", "id": "10.1/r", "doi": "10.1/r", "title": "A retracted calibration study",
+             "retracted": True, "retraction_source": "crossref:publisher"},
+            {"source": "EuropePMC", "id": "x", "doi": "10.1/t", "title": "Unrelated wording"},
+            {"source": "Crossref", "id": "10.1/n", "title": "Retraction notice", "retraction_notice_for": "10.1/T"},
+            {"source": "OpenAlex", "id": "y", "title": "Fine paper"}]
+    kept, removed = screen_retracted([dict(h) for h in hits], "drop")
+    assert [h["id"] for h in kept] == ["y"] and removed == 4
+    flagged, removed = screen_retracted([dict(h) for h in hits], "flag")
+    assert removed == 0
+    marks = {h["id"]: h.get("retraction_source") for h in flagged}
+    assert marks["2401.1"] == "copy:crossref:publisher" and marks["x"] == "copy:notice:Crossref"
+    assert marks["y"] is None

@@ -14,7 +14,7 @@ Validates that:
   - missing or malformed CSVs leave detectors fail-closed (return False)
 
 Run with:
-    python -m unittest tests.test_new_manifests
+    python -m pytest tests/unit/manifests/test_domain_manifests.py
 """
 from __future__ import annotations
 

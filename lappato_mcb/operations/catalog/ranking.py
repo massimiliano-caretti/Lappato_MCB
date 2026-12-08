@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from ...foundation.errors import InvalidArgumentError
 from ...foundation.settings import RerankerSettings
 from ...rerankers.trigram import TrigramJaccardReranker
 from ...retrieval import ScoreWeights, TitleDeduper, apply_reranker, score_hit
@@ -74,7 +75,14 @@ async def deduplicate_titles(ctx: OperationContext, titles: list[str],
     Returns:
         ``{"tau", "results", "stats"}``; each result has ``title``,
         ``duplicate``, ``similarity`` and ``matched``.
+
+    Raises:
+        InvalidArgumentError: ``tau`` outside (0, 1].
     """
+    if tau is None:
+        tau = ctx.settings.dedup.jaccard_tau
+    if not 0.0 < tau <= 1.0:
+        raise InvalidArgumentError(f"tau must be in (0, 1], got {tau}")
     deduper = TitleDeduper(tau=tau)
     results = []
     for title in titles:

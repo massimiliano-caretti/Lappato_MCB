@@ -294,3 +294,17 @@ def test_empty_lane_defaults_to_the_source_name():
                                                       "endpoint": "https://api.crossref.org/works"}}})
     assert s.sources["Mine"].lane == ""
     assert OnlineGateway(s, adapters={}).lane("Mine") == "Mine"
+
+
+def test_gateway_registers_each_source_delay_as_host_spacing():
+    class Http:
+        def __init__(self):
+            self.spacing = {}
+
+        def space_requests(self, host, seconds):
+            self.spacing[host] = max(self.spacing.get(host, 0.0), seconds)
+
+    http = Http()
+    stub = object()
+    OnlineGateway(SETTINGS, adapters={"arXiv": stub, "Crossref": stub, "JOSS": stub}, http=http)
+    assert http.spacing == {"export.arxiv.org": 3.0, "api.crossref.org": 0.25}

@@ -1,6 +1,6 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    examples/benchmarks/performance/measure_online_cycle.py
-# ║ FUNCTION  Time one ONLINE audit cycle on the bundled demo evidence with
+# ║ FUNCTION  Time one ONLINE audit cycle on the demo evidence with
 # ║           the current HTTP transport and with a re-implementation of the
 # ║           2.0 transport (one urllib connection per request, no
 # ║           compression, no advertised-interval adaptation, every failure
@@ -11,10 +11,11 @@
 Usage:
     python examples/benchmarks/performance/measure_online_cycle.py [--domain timeseries] [--rounds 2]
 
-Each cycle runs in a temporary copy of ``checkpoints/<domain>_*.csv`` and the
-domain's context file, so earlier harvests do not suppress hits through
+The evidence is not shipped: run ``python examples/demos/demo_<domain>.py``
+first, which writes ``checkpoints/<domain>_*.csv``. Each cycle runs in a
+temporary copy of those files and of the domain's context file, so earlier harvests do not suppress hits through
 deduplication and nothing is written to the repository. This sends real
-requests to arXiv, OpenAlex and Crossref (about 30-40 per cycle) without a
+requests to arXiv, OpenAlex and Crossref, JOSS included (about 30-40 per cycle) without a
 contact e-mail unless ``LAPPATO_MCB_MAILTO`` is set. Network latency varies
 from run to run; report every round, not only the best.
 """
@@ -59,6 +60,9 @@ class LegacyHttp:
     def min_interval(self, host: str) -> float:
         return 0.0
 
+    def space_requests(self, host: str, seconds: float) -> None:
+        """2.0 spaced requests only inside a lane (the gateway's delay)."""
+
     def get(self, url, params=None, *, headers=None):
         full = f"{url}?{urllib.parse.urlencode(params)}" if params else url
         request = urllib.request.Request(full, headers={"User-Agent": self.user_agent, **(headers or {})})
@@ -92,6 +96,9 @@ def one_cycle(domain: str, mode: str) -> dict:
             evidence = path.suffix == ".csv" and "lappato_mcb" not in path.name
             if evidence or path.name.endswith("_lappato_context.json"):
                 shutil.copy(path, target / path.name)
+        if not any(target.glob("*.csv")):
+            raise SystemExit(f"no evidence in {source_dir} for {domain!r}: "
+                             f"run python examples/demos/demo_{domain}.py first")
         if mode == "legacy":
             http = LegacyHttp(settings.http)
             gateway = OnlineGateway(settings, http=http, retry_policy=legacy_retry)

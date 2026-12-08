@@ -7,7 +7,7 @@
 """Turn raw hits into a ranked, deduplicated list of papers."""
 from __future__ import annotations
 
-from .corpus import CorpusCache, CorpusGateway, Ranking, merge_jsonl_into_corpus
+from .corpus import CorpusCache, CorpusGateway, Ranking, merge_jsonl_into_corpus, shared_corpus
 from .fingerprint import TitleDeduper, jaccard, normalise_title, trigrams
 from .reranking import Reranker, apply_reranker
 from .scoring import ScoreWeights, score_hit
@@ -36,6 +36,7 @@ __all__ = [
     "normalise_title",
     "score_hit",
     "screen_retracted",
+    "shared_corpus",
     "search_literature",
     "search_web",
     "trigrams",

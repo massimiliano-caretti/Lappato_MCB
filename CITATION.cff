@@ -38,14 +38,16 @@ abstract: >-
   pipeline writes to a checkpoints/ folder, activates manifest-defined
   weakness detectors when measured evidence crosses documented
   thresholds, and retrieves targeted scientific literature from arXiv,
-  OpenAlex, Crossref, JOSS, Europe PMC and Semantic Scholar, with
-  optional web search through SearXNG or the Brave Search API. Retracted
-  works are screened out, the same work found by several sources is
-  merged, and offline replay ranks a local corpus with Okapi BM25. It
+  OpenAlex and Crossref (JOSS for some detectors; Europe PMC and Semantic
+  Scholar for direct searches and custom manifests), with optional web
+  search through SearXNG or the Brave Search API. Works that Crossref or
+  OpenAlex mark as retracted, and their copies from other sources, are
+  screened out; free-text searches merge the same work found by several
+  sources; offline replay ranks a local corpus with Okapi BM25. It
   ships 35 domain manifests with 193 detectors (155 evidence-gated, 38
   structural), a pluggable reranker interface with a standard-library
   baseline, a command line and an optional Model Context Protocol server
   generated from one catalogue of 18 operations, and an optional local web
   interface distributed as a separate package.
-version: "2.1.0"
-date-released: "2026-12-07"
+version: "2.1.1"
+date-released: "2026-12-08"

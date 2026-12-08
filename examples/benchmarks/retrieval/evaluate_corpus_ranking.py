@@ -1,7 +1,8 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    examples/benchmarks/retrieval/evaluate_corpus_ranking.py
 # ║ FUNCTION  Retrieval quality and speed of the offline corpus ranking (BM25
-# ║           vs distinct-token overlap) and of title deduplication, on the
+# ║           vs distinct-token overlap) and of title deduplication (indexed
+# ║           vs the linear scan of 2.0, same decisions required), on the
 # ║           public BEIR SciFact test collection (5,183 abstracts, 300 test
 # ║           queries with relevance judgements).
 # ╚═════════════════════════════════════════════════════════════════════════════
@@ -34,7 +35,7 @@ import zipfile
 from pathlib import Path
 
 from lappato_mcb.retrieval.corpus import CorpusCache, Ranking
-from lappato_mcb.retrieval.fingerprint import TitleDeduper
+from lappato_mcb.retrieval.fingerprint import TitleDeduper, jaccard, trigrams
 
 URL = "https://public.ukp.informatik.tu-darmstadt.de/thakur/BEIR/datasets/scifact.zip"
 
@@ -112,13 +113,41 @@ def evaluate(corpus_file: Path, ranking: Ranking, queries: dict, qrels: dict) ->
     }
 
 
-def dedup_timing(titles: list[str]) -> dict:
-    deduper = TitleDeduper(tau=0.8)
-    started = time.perf_counter()
-    for title in titles:
-        deduper.seen_or_register(title)
-    return {"n_titles": len(titles), "seconds": round(time.perf_counter() - started, 3),
-            "duplicates_blocked": deduper.stats["duplicates_blocked"]}
+class LinearScanDeduper:
+    """The title deduplication of 2.0: every new title against every kept one."""
+
+    def __init__(self, tau: float):
+        self.tau, self.kept = tau, []
+
+    def seen_or_register(self, title: str) -> tuple[bool, float, str]:
+        fp = trigrams(title)
+        if not fp:
+            return False, 0.0, ""
+        best, match = 0.0, ""
+        for ref_title, ref_fp in self.kept:
+            sim = jaccard(fp, ref_fp)
+            if sim > best:
+                best, match = sim, ref_title
+                if sim >= 1.0:
+                    break
+        if best >= self.tau:
+            return True, best, match
+        self.kept.append((title, fp))
+        return False, best, ""
+
+
+def dedup_timing(titles: list[str], tau: float = 0.8) -> dict:
+    """Time both deduplicators on the same title stream and compare their answers."""
+    out, answers = {"n_titles": len(titles)}, {}
+    for name, deduper in (("indexed", TitleDeduper(tau=tau)), ("linear_scan_2_0", LinearScanDeduper(tau))):
+        started = time.perf_counter()
+        answers[name] = [deduper.seen_or_register(t) for t in titles]
+        out[f"{name}_seconds"] = round(time.perf_counter() - started, 3)
+    out["duplicates_blocked"] = sum(1 for dup, _, _ in answers["indexed"] if dup)
+    out["identical_answers"] = all(
+        a[0] == b[0] and abs(a[1] - b[1]) < 1e-12 and a[2] == b[2]
+        for a, b in zip(answers["indexed"], answers["linear_scan_2_0"]))
+    return out
 
 
 def main() -> None:

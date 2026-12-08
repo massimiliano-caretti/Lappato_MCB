@@ -15,8 +15,8 @@ import { getCatalogue, getManifests, getSources } from "../store.js";
 const STEPS = [
   ["Detect", "Detectors read the evidence CSVs your pipeline writes to checkpoints/ and grade each weakness."],
   ["Retrieve", "For active weaknesses, queries go to the configured sources (or to the local corpus offline)."],
-  ["Screen and rank", "Retracted works are screened out; duplicates are removed by DOI or arXiv id and by title-trigram similarity; the rest is scored."],
-  ["Record", "Weakness cards, papers, a Markdown log and a metrics row are appended under checkpoints/."],
+  ["Screen and rank", "Works that Crossref or OpenAlex mark as retracted, retraction notices and their copies from other sources are dropped by default; duplicates are removed by identifier (arXiv id, DOI, URL) and by title-trigram similarity; the rest is scored."],
+  ["Record", "Papers, card history, a Markdown log and a metrics row are appended under checkpoints/, the latest cards are rewritten, and online cycles add their papers to the corpus."],
 ];
 
 // *****************************************************************************
@@ -57,7 +57,7 @@ export default {
     root.append(h("div", { class: "stack" },
       h("section", { class: "panel hero" },
         h("h2", {}, "Find methodological weaknesses in a pipeline, with the literature that addresses them."),
-        h("p", {}, "LAPPATO_MCB evaluates rule-based detectors on CSV files your training code writes, grades each weakness, and attaches ranked papers from scholarly sources. Every function of the library is reachable from this interface, from the command line and from an MCP client."),
+        h("p", {}, "LAPPATO_MCB evaluates rule-based detectors on CSV files your training code writes, grades each weakness, and attaches ranked papers from scholarly sources. Every operation of the library's catalogue is reachable from this interface, from the command line and from an MCP client."),
         h("div", { class: "flow" }, STEPS.map(([title, text], i) => h("div", { class: "step" }, h("span", { class: "n" }, `0${i + 1}`), h("b", {}, title), h("span", {}, text)))),
         h("div", { class: "row", style: { marginTop: "18px" } },
           h("a", { class: "btn primary", href: "#/audit" }, "Run an audit"),

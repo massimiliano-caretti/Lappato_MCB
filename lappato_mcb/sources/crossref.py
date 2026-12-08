@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..foundation.settings import SourceSettings
-from .base import Hit, clean
+from .base import Hit, clean, plain_text
 from .http import HttpClient
 from .identity import normalise_doi
 
@@ -22,18 +22,13 @@ _FIELDS = "DOI,title,abstract,issued,container-title,is-referenced-by-count,URL,
 
 
 def strip_tags(text: str) -> str:
-    """Remove the JATS/XML tags Crossref sometimes embeds in abstracts."""
-    if not text.startswith("<"):
-        return text
-    depth, out = 0, []
-    for ch in text:
-        if ch == "<":
-            depth += 1
-        elif ch == ">":
-            depth = max(depth - 1, 0)
-        elif depth == 0:
-            out.append(ch)
-    return clean("".join(out))
+    """Remove the JATS/HTML tags and entities Crossref embeds in abstracts.
+
+    Tags anywhere in the text are removed, not only a leading wrapper
+    (2.1.0 and earlier kept inline tags such as ``<jats:italic>`` when the
+    abstract did not start with a tag).
+    """
+    return plain_text(text)
 
 
 def issued_year(work: dict[str, Any]) -> str:
@@ -79,7 +74,7 @@ class CrossrefAdapter:
         hit: Hit = {
             "id": doi,
             "doi": normalise_doi(doi),
-            "title": clean(titles[0] if titles else ""),
+            "title": plain_text(titles[0] if titles else ""),
             "abstract": strip_tags(clean(work.get("abstract"))),
             "year": issued_year(work),
             "url": work.get("URL") or (f"https://doi.org/{doi}" if doi else ""),

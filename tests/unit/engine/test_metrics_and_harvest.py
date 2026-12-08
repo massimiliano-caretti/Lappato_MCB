@@ -35,13 +35,26 @@ def test_per_source_columns_follow_source_names():
     assert row["wall_seconds"] >= 0
 
 
-def test_meta_log_header_written_once_and_kept(tmp_path):
+def test_meta_log_header_written_once(tmp_path):
+    path = tmp_path / "meta.csv"
+    writer = MetaLogWriter(path, ["arXiv"])
+    writer.append({"cycle": 1})
+    writer.append({"cycle": 2})
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == ",".join(meta_log_columns(["arXiv"])) and len(lines) == 3
+
+
+def test_meta_log_of_an_older_version_gains_the_new_columns(tmp_path):
     path = tmp_path / "meta.csv"
     MetaLogWriter(path, ["arXiv"]).append({"cycle": 1, "n_arxiv_hits_raw": 2})
     MetaLogWriter(path, ["arXiv", "OpenAlex"]).append({"cycle": 2, "n_openalex_hits_raw": 9})
     rows = list(csv.DictReader(path.open(encoding="utf-8")))
-    assert list(rows[0]) == meta_log_columns(["arXiv"])
+    new = [c for c in meta_log_columns(["arXiv", "OpenAlex"]) if c not in meta_log_columns(["arXiv"])]
+    assert list(rows[0]) == [*meta_log_columns(["arXiv"]), *new]
     assert [r["cycle"] for r in rows] == ["1", "2"]
+    assert rows[0]["n_arxiv_hits_raw"] == "2" and rows[0]["n_openalex_hits_raw"] == ""
+    assert rows[1]["n_openalex_hits_raw"] == "9"
+    assert not (tmp_path / "meta.csv.tmp").exists()
 
 
 # ******************************************************************************

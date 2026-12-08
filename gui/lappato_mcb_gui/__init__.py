@@ -6,7 +6,7 @@
 # ╚═════════════════════════════════════════════════════════════════════════════
 """LAPPATO_MCB web GUI: ``create_app()`` builds the ASGI application."""
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 from .server import create_app  # noqa: E402
 

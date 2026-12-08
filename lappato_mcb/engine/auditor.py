@@ -26,10 +26,11 @@ from ..foundation.tracing import span
 from ..retrieval.corpus import CorpusCache, CorpusGateway, Ranking
 from ..retrieval.reranking import Reranker, apply_reranker, audit_metadata
 from ..retrieval.scoring import ScoreWeights, score_hit
+from ..retrieval.screening import mark_copy
 from ..sources import FetchOutcome, FetchRequest, Gateway, OnlineGateway, fetch_in_order
 from ..sources.base import RETRACTION_MARKERS
 from . import cards as render
-from .artefacts import ArtefactWriter, RunArtefacts, iter_jsonl
+from .artefacts import ArtefactWriter, RunArtefacts, iter_jsonl, last_recorded_cycle
 from .harvest import HarvestState, paper_key
 from .metrics import CycleMetrics, MetaLogWriter
 from .queries import load_context, render_query
@@ -180,7 +181,10 @@ class LAPPATO_MCB:
         self._state = HarvestState(s.dedup.jaccard_tau, s.screening.retracted)
         self._prior_keys = self._state.seed(iter_jsonl(self._artefacts.papers_jsonl))
 
-        self._cycle_n = 0
+        # cycle numbers continue those already recorded under this run tag, so
+        # separate processes (CLI, MCP and GUI audits) do not all write cycle 1
+        self._cycle_offset = last_recorded_cycle(self._artefacts)
+        self._cycle_n = self._cycle_offset
         self._cycle_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -297,6 +301,7 @@ class LAPPATO_MCB:
                 for plan in plans:
                     async for request, outcome in _take(answers, len(plan.requests)):
                         self._absorb(plan, request, outcome, metrics, cycle)
+                    self._screen_late_copies(plan, metrics)
                     stopped = stopped or plan.answered < len(plan.requests)
                     card, lines = await self._finalise(plan, cycle)
                     cards.append(card)
@@ -362,6 +367,25 @@ class LAPPATO_MCB:
             metrics.mark_first_paper()
             plan.papers.append((request.source, hit))
             plan.rows.append(self._paper_row(cycle, plan.weakness["id"], request, hit))
+
+    def _screen_late_copies(self, plan: _WeaknessPlan, metrics: CycleMetrics) -> None:
+        """Drop or flag kept papers whose retracted twin arrived after them."""
+        policy = self._settings.screening.retracted
+        if policy == "keep" or not len(self._state.retracted_works) or not plan.papers:
+            return
+        papers, rows = [], []
+        for (source, hit), row in zip(plan.papers, plan.rows):
+            reason = self._state.retracted_copy(hit)
+            if reason and policy == "drop":
+                metrics.n_papers_kept -= 1
+                metrics.n_retracted_blocked += 1
+                continue
+            if reason:
+                mark_copy(hit, reason)
+                row.update(retracted=True, retraction_source=hit["retraction_source"])
+            papers.append((source, hit))
+            rows.append(row)
+        plan.papers, plan.rows = papers, rows
 
     async def _finalise(self, plan: _WeaknessPlan, cycle: int) -> tuple[dict, list[str]]:
         """Rerank, sort and turn one weakness into a card and a log section."""
@@ -458,7 +482,7 @@ class LAPPATO_MCB:
         )
         return (
             f"\n---\n_LAPPATO_MCB stopped {datetime.now():%Y-%m-%d %H:%M:%S}_  ·  "
-            f"cycles run: {self._cycle_n}  ·  {per_source}  ·  "
+            f"cycles run: {self._cycle_n - self._cycle_offset}  ·  {per_source}  ·  "
             f"trigram dedup: {stats['duplicates_blocked']} blocked / {stats['unique_kept']} kept "
             f"(rate {stats['dedup_rate'] * 100:.1f}%, τ={stats['tau']:.2f})\n"
         )

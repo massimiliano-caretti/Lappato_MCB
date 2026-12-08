@@ -2,9 +2,10 @@
 # ║ SCRIPT    tests/unit/sources/test_http.py
 # ║ FUNCTION  HTTP transport against a local server (no network): keep-alive
 # ║           reuse, re-send on a stale socket, gzip and deflate bodies,
-# ║           redirects, typed status errors with Retry-After, advertised
-# ║           request intervals, the response cache, header forwarding,
-# ║           proxy detection and credential redaction.
+# ║           redirects (credentials stay on their host), typed status
+# ║           errors with Retry-After, advertised request intervals, the
+# ║           response cache, per-host request spacing, header
+# ║           forwarding, proxy detection and credential redaction.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -66,6 +67,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, zlib.compress(payload), {"Content-Encoding": "deflate"})
         elif path == "/redirect":
             self._send(302, b"", {"Location": "/json?moved=1"})
+        elif path == "/elsewhere":  # same server, other host name: another origin
+            self._send(302, b"", {"Location": f"http://localhost:{self.server.server_address[1]}/json"})
         elif path == "/loop":
             self._send(302, b"", {"Location": "/loop"})
         elif path == "/limited":
@@ -178,12 +181,65 @@ def test_advertised_interval_can_be_ignored(server):
     assert client.min_interval("127.0.0.1") == 0.0
 
 
+@pytest.mark.parametrize("via_urllib", [False, True])
+def test_credentials_do_not_follow_a_redirect_to_another_host(server, via_urllib):
+    client = HttpClient(_settings(cache_ttl_s=0.0))
+    if via_urllib:  # the proxy path must not let urllib follow the redirect itself
+        client._uses_proxy = lambda parts: True
+    client.get_json(f"{server}/redirect", headers={"X-Api-Key": "k"})
+    assert Handler.log[-1]["headers"].get("X-Api-Key") == "k"  # same host: kept
+    client.get_json(f"{server}/elsewhere", headers={"X-Api-Key": "k", "X-Subscription-Token": "t"})
+    first, moved = Handler.log[-2], Handler.log[-1]
+    assert first["headers"]["X-Api-Key"] == "k"
+    assert moved["path"] == "/json"
+    assert "X-Api-Key" not in moved["headers"] and "X-Subscription-Token" not in moved["headers"]
+    assert moved["headers"]["Accept"] == "application/json"
+
+
+class FakeTime:
+    def __init__(self):
+        self.now, self.slept = 100.0, []
+
+    def clock(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(round(seconds, 6))
+        self.now += seconds
+
+
+def test_requests_to_a_spaced_host_start_apart_across_calls(server):
+    fake = FakeTime()
+    client = HttpClient(_settings(cache_ttl_s=0.0), clock=fake.clock, sleep=fake.sleep)
+    client.space_requests("127.0.0.1", 3.0)
+    for i in range(3):  # three separate calls, as consecutive MCP or GUI searches would make
+        client.get(f"{server}/json", {"i": i})
+    assert fake.slept == [3.0, 3.0]
+    fake.now += 10.0  # a quiet period earns no credit beyond one immediate request
+    client.get(f"{server}/json", {"i": 9})
+    client.get(f"{server}/json", {"i": 10})
+    assert fake.slept == [3.0, 3.0, 3.0]
+
+
+def test_cached_answers_and_unspaced_hosts_do_not_wait(server):
+    fake = FakeTime()
+    client = HttpClient(_settings(), clock=fake.clock, sleep=fake.sleep)
+    client.get(f"{server}/json", {"i": 1})
+    client.get(f"{server}/json", {"i": 2})
+    assert fake.slept == []  # no spacing registered for this host
+    client.space_requests("127.0.0.1", 2.0)
+    client.get(f"{server}/json", {"i": 3})
+    client.get(f"{server}/json", {"i": 3})  # cached: nothing is sent
+    assert fake.slept == [] and client.stats.cache_hits == 1
+
+
 def test_extra_headers_and_identity_are_sent(server):
     client = HttpClient(_settings(cache_ttl_s=0.0, mailto="ops@example.org"))
     client.get(f"{server}/json", headers={"X-Api-Key": "k"})
     sent = Handler.log[-1]["headers"]
     assert sent["X-Api-Key"] == "k"
-    assert sent["User-Agent"].endswith("(mailto:ops@example.org)")
+    assert "ops@example.org" not in sent["User-Agent"]  # sent only to OpenAlex and Crossref, as mailto
+    assert client.mailto == "ops@example.org"
 
 
 def test_response_cache_serves_repeated_requests(server):

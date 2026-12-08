@@ -6,6 +6,7 @@
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
+import csv
 import json
 import threading
 from collections.abc import Iterator
@@ -106,6 +107,28 @@ def iter_jsonl(path: Path) -> Iterator[dict[str, Any]]:
                 yield row
 
 
+def last_recorded_cycle(artefacts: RunArtefacts) -> int:
+    """Highest cycle number in the meta-log and the cards history (0 when none).
+
+    Both files are read because either can be switched off in ``[stages]``.
+    """
+    best = 0
+    if artefacts.meta_log.exists():
+        with artefacts.meta_log.open(newline="", encoding="utf-8") as fh:
+            for row in csv.DictReader(fh):
+                best = max(best, _as_cycle(row.get("cycle")))
+    for card in iter_jsonl(artefacts.cards_jsonl):
+        best = max(best, _as_cycle(card.get("cycle")))
+    return best
+
+
+def _as_cycle(value: Any) -> int:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return 0
+
+
 def read_latest_cards(artefacts: RunArtefacts) -> dict[str, Any]:
     """Return the latest-cards snapshot, or an empty one.
 
@@ -184,4 +207,4 @@ class ArtefactWriter:
         append_text(path, text)
 
 
-__all__ = ["ArtefactWriter", "RunArtefacts", "iter_jsonl", "read_latest_cards"]
+__all__ = ["ArtefactWriter", "RunArtefacts", "iter_jsonl", "last_recorded_cycle", "read_latest_cards"]

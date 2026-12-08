@@ -2,7 +2,7 @@
 
 A local web interface for the [LAPPATO_MCB](../README.md) library. It is a
 separate package: the library does not import it, does not depend on it, and
-keeps working if this folder is deleted (`tests/test_static_and_independence.py`
+keeps working if this folder is deleted (`gui/tests/test_static_and_independence.py`
 checks this).
 
 Every operation of the library's catalogue is reachable from the interface.
@@ -62,14 +62,16 @@ The interface is meant for one user on their own machine.
 
 - It binds to `127.0.0.1` by default and has **no authentication**. Do not
   expose it on a shared network.
-- `Host` headers outside `[server] allowed_hosts` are rejected (protection
+- `Host` headers outside `[server] allowed_hosts` are rejected with HTTP 400
+  and Starlette's plain-text message, not the JSON error below (protection
   against DNS rebinding).
 - Operation calls require the header `X-Lappato-Client: gui`. A cross-site
   page cannot send a custom header without a CORS preflight, and the server
   sends no CORS headers, so the browser blocks such a call.
 - Project folders are resolved inside the sandbox root; paths that escape it
   fail with `path_outside_root` (HTTP 403).
-- Request bodies above `[server] max_body_bytes` are refused (HTTP 413).
+- Request bodies above `[server] max_body_bytes` are refused (HTTP 413) as
+  soon as the limit is passed while reading, without reading the rest.
 - The front end builds the page with DOM calls and text nodes only, never
   with HTML strings, and loads no remote script, font or stylesheet.
 
@@ -77,14 +79,16 @@ The interface is meant for one user on their own machine.
 
 | Method and path | Answer |
 |---|---|
-| `GET /api/health` | versions, sandbox root, literature default, enabled sources |
+| `GET /api/health` | library and GUI versions, Python version, sandbox root, the user's home folder (to shorten paths on screen), literature default, enabled sources |
 | `GET /api/operations` | the catalogue (`name`, `input_schema`, `examples`, side-effect flags, …) |
 | `POST /api/operations/{name}` with `{"arguments": {...}}` | `{"ok": true, "operation", "duration_ms", "result"}` |
-| `GET /api/activity?after=N&limit=M` | log records with `seq > N` |
+| `GET /api/activity?after=N&limit=M` | log records with `seq > N`: the newest `M` of them (default 200, at most 1000), oldest first |
 
 Failures return `{"ok": false, "error": {"code", "message", "type", "hint", "details"}}`
 with an HTTP status derived from the code (`invalid_argument` 400,
-`unknown_operation` 404, `path_outside_root` 403, `source_error` 502, …).
+`unknown_operation` 404, `path_outside_root` 403, `forbidden` 403 for a call
+without the client header, `payload_too_large` 413, `dependency_missing` 501,
+`internal_error` 500, …).
 
 ## Tests
 

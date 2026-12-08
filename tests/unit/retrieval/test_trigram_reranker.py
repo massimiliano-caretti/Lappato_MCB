@@ -26,7 +26,7 @@ is updated, update the assertions here in lockstep.
 
 Run with::
 
-    python -m unittest tests.test_trigram_reranker
+    python -m pytest tests/unit/retrieval/test_trigram_reranker.py
 """
 from __future__ import annotations
 

@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ...foundation.concurrency import offload
-from ...retrieval import CorpusCache, asearch_literature, asearch_web
-from ...retrieval.corpus import Ranking
+from ...retrieval import asearch_literature, asearch_web
+from ...retrieval.corpus import Ranking, shared_corpus
 from ..context import OperationContext
 from ..registry import ProjectPath, operation
 
@@ -34,10 +34,11 @@ async def search_literature(
 ) -> dict[str, Any]:
     """Search scholarly literature for a free-text query, independent of any manifest.
 
-    Online, the sources are queried in parallel; a failing source is reported
-    in ``errors`` while the others still answer. Offline, the corpus harvested
+    Online, the sources are queried concurrently, one lane per host (requests
+    to the same host stay sequential); a failing source is reported in
+    ``errors`` while the others still answer. Offline, the corpus harvested
     by earlier audits in ``<project_root>/checkpoints/`` is searched instead
-    (BM25 ranking). Works flagged as retracted are removed, flagged or kept
+    (``[corpus] ranking``, BM25 by default). Works flagged as retracted are removed, flagged or kept
     per ``[screening] retracted``; the same work found by several sources is
     merged into one hit that lists the others in ``also_in``.
 
@@ -92,7 +93,8 @@ async def search_web(
     Returns:
         ``{"query", "sources", "offline", "hits", "errors", "stats"}``; each hit
         has ``kind = "web"``, ``title``, ``abstract`` (the snippet), ``url``,
-        ``venue`` (site) and ``engine``.
+        ``venue`` (the site name Brave reports, else the source's configured
+        venue) and ``engine``.
     """
     return await asearch_web(query, sources=sources, max_results=max_results,
                              settings=ctx.settings, merge=merge, rank=rank)
@@ -130,5 +132,5 @@ async def corpus_stats(ctx: OperationContext, project_root: ProjectPath = ".") -
         ``{"corpus_path", "exists", "n_rows", "by_source"}``.
     """
     path = ctx.checkpoints(Path(project_root)) / ctx.settings.paths.corpus_filename
-    stats = await offload(lambda: CorpusCache(path, Ranking.from_settings(ctx.settings.corpus)).stats)
+    stats = await offload(lambda: shared_corpus(path, Ranking.from_settings(ctx.settings.corpus)).stats)
     return {**stats, "exists": path.exists()}

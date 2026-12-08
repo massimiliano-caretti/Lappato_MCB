@@ -27,7 +27,7 @@ useful for two **regression** purposes:
      list that is empty, contradictory, or refers to terminology that
      no realistic paper would use will produce <100% recall on this
      synthetic corpus. The gold-set regression test in
-     ``tests/test_synthetic_recall_floor.py`` enforces a 100%
+     ``tests/integration/test_synthetic_recall_floor.py`` enforces a 100%
      synthetic floor on every domain — drop below and the offending
      topic is reported by name.
 

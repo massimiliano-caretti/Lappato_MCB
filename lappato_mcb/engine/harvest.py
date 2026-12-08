@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from ..retrieval.fingerprint import TitleDeduper, normalise_title
+from ..retrieval.screening import RetractedWorks, mark_copy
 from ..sources.base import RETRACTION_MARKERS, is_retraction_related
 from ..sources.identity import canonical_id
 from .metrics import CycleMetrics
@@ -41,9 +42,12 @@ class HarvestState:
     """Which papers a run has already kept.
 
     Three gates, in order: retraction screening (``[screening] retracted``;
-    retracted works and retraction notices),
-    identifiers (per source, and canonical across sources: arXiv id, DOI,
-    URL), then near-duplicate titles (trigram Jaccard >= tau).
+    retracted works, retraction notices, and copies from other sources of a
+    work seen retracted earlier in the run), identifiers (per source, and
+    canonical across sources: arXiv id, DOI, URL), then near-duplicate titles
+    (trigram Jaccard >= tau). A copy admitted before its retracted twin
+    arrives is caught by :meth:`retracted_copy` when the weakness is
+    finalised.
 
     Args:
         tau: Title-similarity threshold.
@@ -55,6 +59,7 @@ class HarvestState:
         self.seen_global: set[str] = set()
         self.titles = TitleDeduper(tau=tau)
         self.retracted = retracted
+        self.retracted_works = RetractedWorks(tau)
 
     def seed(self, rows: Iterable[dict[str, Any]]) -> dict[str, set[str]]:
         """Register papers kept by earlier processes.
@@ -88,13 +93,22 @@ class HarvestState:
         or ``n_fp_dedup_blocked``. Under ``retracted = "keep"`` the flag is
         removed from the hit; under ``"flag"`` it is kept.
         """
-        if is_retraction_related(hit):
-            if self.retracted == "drop":
-                metrics.n_retracted_blocked += 1
-                return False
-            if self.retracted == "keep":
-                for marker in RETRACTION_MARKERS:
-                    hit.pop(marker, None)
+        if self.retracted != "keep":
+            if is_retraction_related(hit):
+                self.retracted_works.add({**hit, "source": source})
+                if self.retracted == "drop":
+                    metrics.n_retracted_blocked += 1
+                    return False
+            else:
+                reason = self.retracted_copy(hit)
+                if reason and self.retracted == "drop":
+                    metrics.n_retracted_blocked += 1
+                    return False
+                if reason:
+                    mark_copy(hit, reason)
+        else:
+            for marker in RETRACTION_MARKERS:
+                hit.pop(marker, None)
         ident = hit.get("id") or ""
         canonical = canonical_paper_id(hit)
         per_source = self.seen_ids.setdefault(source, set())
@@ -109,6 +123,12 @@ class HarvestState:
         if canonical:
             self.seen_global.add(canonical)
         return True
+
+    def retracted_copy(self, hit: dict[str, Any]) -> str:
+        """Reason ``hit`` copies a work seen retracted in this run, or ``""``."""
+        if self.retracted == "keep" or is_retraction_related(hit):
+            return ""
+        return self.retracted_works.match(hit)
 
 
 __all__ = ["HarvestState", "canonical_paper_id", "paper_key"]

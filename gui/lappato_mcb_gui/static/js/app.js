@@ -42,24 +42,37 @@ function currentRoute() {
   return { id: VIEWS.has(id) ? id : "overview", param: rest.map(decodeURIComponent).join("/") };
 }
 
+let navigation = 0;  // increases on every route change; a slower, older render is discarded
+
 async function route() {
   const { id, param } = currentRoute();
   const view = VIEWS.get(id);
+  const token = ++navigation;
   if (typeof cleanup === "function") cleanup();
   cleanup = null;
   document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.view === id));
   document.getElementById("view-title").textContent = view.title;
   document.getElementById("view-sub").textContent = view.subtitle;
   document.title = `${view.label} · LAPPATO_MCB`;
-  const root = clear(document.getElementById("view"));
-  root.style.animation = "none";
-  void root.offsetWidth; // restart the entry animation
-  root.style.animation = "";
+  const frame = clear(document.getElementById("view"));
+  frame.style.animation = "none";
+  void frame.offsetWidth; // restart the entry animation
+  frame.style.animation = "";
+  // each render gets its own container: a render still loading when the user
+  // navigates away keeps appending into a detached node, not into the new view
+  const root = h("div", {});
+  frame.append(root);
+  let done = null;
   try {
-    cleanup = await view.render(root, param);
+    done = await view.render(root, param);
   } catch (exc) {
     root.append(errorBox(exc));
   }
+  if (token !== navigation) {
+    if (typeof done === "function") done();
+    return;
+  }
+  cleanup = done;
 }
 
 // *****************************************************************************

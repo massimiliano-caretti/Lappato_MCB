@@ -12,18 +12,21 @@ least one harvested paper title or abstract contains *every* keyword in
 the topic's `must_match_keywords` list (case-insensitive). The harness
 reports per-weakness, per-domain and macro `Recall@K`.
 
-A healthy recall (≥ 70% on the bundled corpus) means LAPPATO_MCB is
-reaching the topics a domain expert would expect to see surface for
-that weakness. A drop is a regression signal — not proof of universal
-coverage.
+Recall is computed only over the weaknesses that fired in the harvest
+being measured; the macro value is the mean of their per-weakness
+recalls. The repository versions no harvest (`checkpoints/` is
+ignored), so the script measures the harvest of your own runs; its
+default floor is a macro recall of 0.70. A healthy value means the run
+reached the topics a domain expert would expect for those weaknesses.
+A drop is a regression signal — not proof of universal coverage.
 
 ## File layout
 
-One file per registered manifest domain — the v1.3 release expanded
-the gold-set catalogue from 3 to **35 files**, one for every manifest
-in `lappato_mcb.manifests.REGISTRY`. Across those files there are
-**~500 hand-curated topics** (10–15 per 5-detector manifest, 32 for
-the 16-detector `pipeline_health`).
+One file per registered manifest domain: **35 files**, one for every
+manifest in `lappato_mcb.manifests.REGISTRY`. Across those files there
+are **505 hand-curated topics**: 12 to 21 per 5-detector manifest, and
+32 for `pipeline_health`, which cover 16 of its 23 detectors. The tests
+require at least max(10, number of detectors) topics per file.
 
 The harness in [`examples/benchmarks/recall/measure_recall.py`](../../examples/benchmarks/recall/measure_recall.py)
 discovers gold sets dynamically by globbing
@@ -44,7 +47,7 @@ for p in sorted(glob.glob('docs/gold_sets/*_gold.json')):
 
 For a sanity check that every gold-set key still maps to a real
 detector ID after a manifest edit, run
-`python -m unittest tests.test_gold_sets`.
+`python -m pytest tests/unit/manifests/test_knowledge_integrity.py`.
 
 ## Schema
 

@@ -4,6 +4,88 @@ All notable changes to LAPPATO_MCB are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] — 2026-12-08
+
+Verification release. The README and the other documents were checked
+statement by statement against the code and against new runs; the defects
+found are fixed here, and the statements that were wrong are corrected.
+Detectors, manifests, thresholds, queries and the score formula are unchanged.
+
+### Fixed
+
+- **Boolean environment variables.** `LAPPATO_MCB_MCP_ONLINE=1` (and `0`) raised
+  `ConfigurationError` in 2.0.0 and 2.1.0, because `1` and `0` were read as
+  integers. A value is now converted to the type of the key it replaces.
+- **Crossref text kept inline tags.** Titles kept tags such as
+  `<jats:italic>`, and abstracts were cleaned only when they started with a
+  tag. Both are now plain text.
+- **Credentials followed redirects.** A redirect to another host received the
+  request's headers, including `x-api-key` and `X-Subscription-Token`. Only
+  `Accept` now crosses to another host; on the proxy path, `urllib` no longer
+  follows redirects on its own.
+- **arXiv spacing.** The 3 s between arXiv requests held only inside one lane
+  of one cycle; two operations, or a retry, could start requests closer
+  together. The HTTP client now spaces requests per host (each source's
+  `delay_s`, or the interval a host advertises if longer) across operations
+  and retries of a process.
+- **Copies of retracted works.** A retracted work returned without a flag by
+  another source (same identifier, or a similar title) passed the screening.
+  Searches and audits now drop or flag such copies as well; a flagged copy has
+  `retraction_source = "copy:<reason>"`. Limits: see README, section 11.
+- **Cycle numbers restarted at 1** in every new process, so the cards and the
+  meta-log of one project held several cycles with the same number. The
+  numbering now continues from the highest recorded cycle.
+- **Meta-log of an older version.** A meta-log written by 2.0 kept its header,
+  and the columns added in 2.1.0 were silently dropped from new rows. The
+  file is now rewritten once with the missing columns (empty in old rows).
+- **Offline index rebuilt on every search.** Each offline search of the
+  operations and the GUI built the BM25 index again. One index per corpus
+  file and ranking is now shared within a process; it reads only rows
+  appended since the last search, also by another process, and is rebuilt
+  when the file is replaced.
+- **`deduplicate_titles`** ignored `[dedup] jaccard_tau` when `tau` was unset
+  and accepted values outside (0, 1].
+- **GUI:** a page that was still loading when the user navigated away
+  appended its content into the next page; request bodies above
+  `max_body_bytes` are refused while reading instead of after; the hits field
+  of the Literature view no longer offers values above 25, the library's cap.
+
+### Changed
+
+- **Contact e-mail.** `[http] mailto` is sent only to OpenAlex and Crossref
+  (JOSS included), as their `mailto` parameter. It is no longer part of the
+  User-Agent, which every host received.
+- **Configuration checks.** An enabled Brave source without `api_key`, and an
+  `[mcp] transport` other than `stdio`, are configuration errors. The value
+  was accepted and ignored before; the server has no authentication and
+  speaks only stdio.
+- GUI texts that described the corpus, the project folder and the evidence
+  check inaccurately were corrected.
+
+### Documentation
+
+- Corrected in the README: JOSS is named by 15 detectors and Europe PMC and
+  Semantic Scholar by none (they serve searches and custom manifests);
+  "fail-closed" does not cover a CSV with the wrong columns (6 of 155
+  detectors fired on such files); only 4 manifests state the source of their
+  thresholds; the MCP server has 8 resources (`lappato://schemas/{domain}` was
+  missing); `source_error` and `cancelled` are defined but never raised;
+  `--help` does not print defaults; offline determinism also needs the same
+  papers file; only audit cycles write the corpus; the recall figures come
+  from the frozen complete cycles; the retried status codes; the screenshots
+  were retaken with this version.
+- The figures take their numbers from the code and from the frozen run
+  (sources of the demo card, 8 MCP resources).
+- `evaluate_corpus_ranking.py` now times the 2.0 linear-scan deduplication
+  next to the indexed one: 46.5 s and 8.3 s on 5,183 titles, same answers.
+  `measure_online_cycle.py` stops with a message when the demo evidence is
+  missing.
+
+### Corrections to the 2.1.0 entry below
+
+Statements of that entry that were wrong are marked *[corrected in 2.1.1]*
+in place.
+
 ## [2.1.0] — 2026-12-07
 
 Retrieval and transport release. Detectors, manifests, thresholds, queries
@@ -12,6 +94,8 @@ tools and literature and measured here before being adopted: Okapi BM25 for
 the offline corpus (the BM25 baseline of the BEIR benchmark), Retry-After
 handling as in habanero, cross-source identifiers as used by literature
 managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
+*[corrected in 2.1.1: only BM25, the indexed deduplication and the transport
+were measured; the other techniques are covered by tests.]*
 
 ### Added
 
@@ -26,7 +110,8 @@ managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
   `lappato-mcb search-web`, MCP tool, GUI tab "Web"); it is refused with a
   configuration hint while no web source is enabled. Web hits carry
   `kind = "web"`, the snippet as `abstract`, the site as `venue` and the
-  `engine`. These two adapters are tested against the response fields of the
+  `engine`. *[corrected in 2.1.1: `venue` is the site only for Brave; SearXNG
+  hits carry the source's configured `venue`.]* These two adapters are tested against the response fields of the
   official documentation (fixtures), not against a live instance.
 - **Retraction screening.** Crossref hits read `updated-by` (publisher and
   Retraction Watch notices) and `update-to` (the record is itself a
@@ -34,10 +119,14 @@ managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
   `[screening] retracted = "drop" | "flag" | "keep"` (default `drop`), applied
   by audits and searches; new meta-log column `n_retracted_blocked`.
   Checked live: the retracted 1998 Lancet article
-  10.1016/s0140-6736(97)11096-0 is flagged with source `retraction-watch`.
+  10.1016/s0140-6736(97)11096-0 is flagged with source `retraction-watch`
+  *[corrected in 2.1.1: the stored value is `crossref:retraction-watch`]*.
+  *[2.1.1: the meta-log gained 9 columns in 2.1.0, `n_retracted_blocked` and
+  the hit and error columns of the four new sources.]*
 - **Cross-source identity.** `sources/identity.py`: normalised DOI, arXiv id
   without version (also from `10.48550/arXiv.*` DOIs), normalised URL.
-  Every adapter now fills `doi`.
+  Every adapter now fills `doi` *[corrected in 2.1.1: web hits have one only
+  when the URL is a doi.org link]*.
 - **Merged search results.** `search_literature` merges the same work found
   by several sources (same arXiv id or DOI, or similar titles from different
   sources) into one hit listing `also_in`, fills its empty fields from the
@@ -82,7 +171,8 @@ managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
   could receive none.
 - **Retries follow the error.** 429, 5xx and network errors are retried
   (waiting at least `Retry-After`); other 4xx answers and malformed bodies
-  fail at once. A `Retry-After` above `max_retry_after_s` ends the retries.
+  fail at once. *[corrected in 2.1.1: the retried statuses are 408, 425, 429,
+  500, 502, 503 and 504.]* A `Retry-After` above `max_retry_after_s` ends the retries.
 - **Title deduplication is indexed** (trigram -> titles, candidates visited
   by decreasing overlap with the bound Jaccard <= overlap/|query|); decisions
   are identical to the linear scan. On the 5,183 SciFact titles, two paired
@@ -101,7 +191,9 @@ managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
 ### Fixed
 
 - Web and Europe PMC text kept inline HTML (`<strong>`, `<i>`) because tags
-  were stripped only when the text started with one.
+  were stripped only when the text started with one. *[2.1.1: these adapters
+  were new in 2.1.0, so no released version had this defect; Crossref, which
+  had it, is fixed in 2.1.1.]*
 
 ### Measured (2026-12-07, Intel Core i7-12700H, Python 3.13)
 
@@ -110,6 +202,12 @@ managers, retraction data from Crossref (Retraction Watch) and OpenAlex.
 | One online time-series cycle, 4 rounds alternated | 34.55, 34.20, 34.13, 34.06 s | 33.52, 33.58, 33.41, 33.49 s |
 | HTTP requests for the same plan (36 planned) | 41, 37, 40, 37 | 36, 36, 36, 36 |
 | TCP/TLS connections | one per request | 3 (one per host) |
+
+*[corrected in 2.1.1: the 36 requests are 32 planned and 4 arXiv repeats with
+one keyword fewer after an empty answer. The "2.0 transport" is a
+re-implementation inside the benchmark script, and its connection count is
+inferred from `urllib`, which opens one connection per request; it was not
+counted.]*
 | Bytes received (last round; body bytes, headers excluded) | 299,551 | 156,360 for 299,551 bytes of bodies |
 | Raw hits, papers kept | 153, 122 | 153, 122 |
 

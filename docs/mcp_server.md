@@ -56,6 +56,7 @@ virtualenv), give its absolute path, or use
 | Directory all paths are confined to | `--root DIR` | `[mcp] root` / `LAPPATO_MCB__MCP__ROOT` (legacy `LAPPATO_MCB_MCP_ROOT`) | current directory |
 | Query the network by default | `--online` | `[mcp] online` / `LAPPATO_MCB__MCP__ONLINE` (legacy `LAPPATO_MCB_MCP_ONLINE`) | offline |
 | Log level (JSON lines on stderr) | `--log-level` | `[logging] level` / `LAPPATO_MCB__LOGGING__LEVEL` | `WARNING` |
+| Transport | none | `[mcp] transport` | `stdio`, the only accepted value (the server has no authentication) |
 
 Flags override the configuration. Every other parameter (sources, rate
 limits, retries, score weights, thresholds) comes from the same
@@ -67,8 +68,9 @@ messages; logs go to stderr.
 **Why offline by default.** An online audit sends rate-limited requests
 (arXiv asks for one request every 3 s) for each active weakness and can take
 longer than a client's request timeout. Offline mode searches the corpus
-that earlier online runs saved to `checkpoints/corpus.jsonl`. A single call
-can still pass `offline=false`.
+that earlier online audit cycles saved to `checkpoints/corpus.jsonl`. A single
+call can still pass `offline=false`. `search_web` has no offline mode: it
+always queries the enabled web sources, and fails while none is enabled.
 
 ## Tools
 
@@ -118,10 +120,13 @@ whose text and `structuredContent` are:
 
 `code` is one of `invalid_argument`, `unknown_domain`, `unknown_operation`,
 `schema_not_found`, `path_outside_root`, `project_not_found`,
-`configuration_error`, `dependency_missing`, `source_error`, `cancelled`,
-`lappato_error`, or `internal_error` for an unexpected exception (also
-logged with its traceback). Arguments that do not match the input schema are rejected by
-the SDK before the operation runs.
+`configuration_error`, `dependency_missing`, or `internal_error` for an
+unexpected exception (also logged with its traceback). `source_error`,
+`cancelled` and `lappato_error` are defined but not raised by any operation in
+this version: a failing source is reported inside the result (`errors`).
+Arguments that do not match the input schema are rejected by the SDK before
+the operation runs; that error is the SDK's plain-text message, not the JSON
+above.
 
 ## Resources
 
@@ -157,9 +162,13 @@ unless the user asks; report what could not be verified.
 - Files are written only by `run_audit` (run artefacts under
   `<project_root>/checkpoints/`, unless `write_outputs=false`) and
   `build_report` (one PDF in the same folder).
-- Network access happens only in online mode, only towards the configured
-  scholarly indices (arXiv, OpenAlex, Crossref by default), without
-  credentials unless you configure an OpenAlex API key.
+- Network access happens in online mode, towards the enabled sources a call
+  names or a weakness lists: arXiv, OpenAlex, Crossref and JOSS for the
+  shipped manifests, and Europe PMC and Semantic Scholar (enabled by default)
+  when `search_literature` names them. `search_web` always goes online, to
+  the web sources you enabled. API keys are sent only to the service they
+  belong to; the `[http] mailto` address, empty by default, only to OpenAlex
+  and Crossref.
 - Concurrent `run_audit` calls on the same project and domain are
   serialised, because they append to the same files.
 
@@ -183,10 +192,13 @@ lappato_mcb/mcp_server/
 
 Add an `@operation` function to a module in
 `lappato_mcb/operations/catalog/`, with type hints, a Google-style docstring
-(summary, `Args:`, `Returns:`) and at least one example. The MCP tool, the
-CLI sub-command and the GUI form are generated from it.
+(summary, `Args:`, `Returns:`) and, preferably, at least one example. The
+module must be listed in `catalog/__init__.py`. The MCP tool, the CLI
+sub-command and the GUI form are generated from it.
 `tests/unit/operations/test_catalogue.py` checks the docstring covers every
-argument and runs every example.
+argument and runs every example (an operation without examples is run with
+no arguments when it has no required parameter, and not run otherwise). It also asserts that there are 18 operations: update
+that number.
 
 ## Testing
 

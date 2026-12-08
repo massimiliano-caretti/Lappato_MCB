@@ -35,7 +35,7 @@ export async function domainPicker({ project = true, onChange = null } = {}) {
   const node = h("div", { class: "form-grid" },
     h("label", { class: "field" }, h("span", {}, "Domain manifest"), domain),
     project ? h("label", { class: "field" }, h("span", {}, "Project folder"), root,
-      h("small", {}, "Relative to the sandbox root; must contain checkpoints/.")) : null);
+      h("small", {}, "Relative to the sandbox root; audits read and write its checkpoints/ folder.")) : null);
   return { node, value, select: (d) => { domain.value = d; changed(); } };
 }
 

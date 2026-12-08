@@ -9,7 +9,9 @@
 # ║           LAPPATO_MCB__SOURCES__ARXIV__ENABLED=false
 # ║   2. a user file            $LAPPATO_MCB_CONFIG, else ./lappato_mcb.toml
 # ║   3. this file
-# ║ A user file only needs the keys it changes. Unknown keys are rejected.
+# ║ A user file only needs the keys it changes. Unknown keys are rejected,
+# ║ except new [sources.<name>] tables and the keys of [thresholds.<domain>],
+# ║ which are checked against the manifest when the thresholds are applied.
 # ╚═════════════════════════════════════════════════════════════════════════════
 
 # ******************************************************************************
@@ -59,17 +61,17 @@ fallback_structural = "info"   # grade of a structural (always-on) weakness
 # ******************************************************************************
 [http]
 timeout_s = 20.0
-max_retries = 2            # retries after the first attempt (429, 5xx and network errors only)
+max_retries = 2            # retries after the first attempt (HTTP 408, 425, 429, 500, 502, 503, 504 and network errors only)
 backoff_base_s = 1.0       # first back-off delay; doubles on every retry
-max_retry_after_s = 60.0   # a longer Retry-After ends the retries instead of waiting
+max_retry_after_s = 60.0   # a longer Retry-After ends the retries instead of waiting; also caps an advertised interval
 user_agent = "lappato_mcb/{version}"
-mailto = ""                # contact e-mail for polite pools; legacy alias $LAPPATO_MCB_MAILTO
-keep_alive = true          # reuse one TCP/TLS connection per host across requests
+mailto = ""                # contact e-mail, sent only to OpenAlex and Crossref (polite pools); legacy alias $LAPPATO_MCB_MAILTO
+keep_alive = true          # reuse TCP/TLS connections (a pool per host); not behind an environment proxy
 compression = true         # ask for gzip/deflate bodies
 cache_ttl_s = 900.0        # in-memory response cache lifetime; 0 disables it
 cache_max_entries = 512    # least recently used entries are evicted beyond this
 max_redirects = 5
-respect_rate_limit_headers = true  # widen a lane's delay to X-Rate-Limit-Limit/-Interval
+respect_rate_limit_headers = true  # widen a host's spacing to X-Rate-Limit-Limit/-Interval
 
 # ******************************************************************************
 # ** QUERY — keyword extraction shared by arXiv rewriting and scoring.
@@ -96,10 +98,10 @@ enabled = true
 general = false            # queried when a weakness does not list its sources
 endpoint = ""
 lane = ""                  # host of the endpoint; "" = the source name
-delay_s = 1.0              # seconds between two requests of the same lane
+delay_s = 1.0              # seconds between two requests of the same lane; also kept per host by the HTTP client
 max_results = 5
 filter = ""                # adapter-specific filter expression
-venue = ""                 # venue reported for hits that carry none
+venue = ""                 # venue reported for hits that carry none (not used by arXiv and OpenAlex)
 api_key = ""               # adapter-specific credential (query parameter or header)
 initial_keywords = 0       # arXiv only: AND-ed keywords on the first attempt
 min_keywords = 0           # arXiv only: widest query tried
@@ -109,7 +111,7 @@ adapter = "arxiv"
 general = true
 endpoint = "https://export.arxiv.org/api/query"
 lane = "export.arxiv.org"
-delay_s = 3.0              # arXiv API terms: at most one request every 3 s
+delay_s = 3.0              # arXiv API terms: at most one request every 3 s (retries and other calls included)
 initial_keywords = 5
 min_keywords = 2
 
@@ -182,7 +184,8 @@ max_results_per_source = 25
 
 # ******************************************************************************
 # ** SCORING — deterministic local relevance score of a hit for a query.
-# ** Validated by examples/benchmarks/scoring/validate_score.py.
+# ** Checked against a small set rated by the maintainer by
+# ** examples/benchmarks/scoring/validate_score.py (CI floor: Spearman 0.70).
 # ******************************************************************************
 [scoring]
 title_overlap = 4.0
@@ -193,7 +196,9 @@ recency_base_year = 2022
 citation_log_weight = 0.15
 
 # ******************************************************************************
-# ** DEDUP — cross-source near-duplicate titles (character trigram Jaccard).
+# ** DEDUP — near-duplicate titles (character trigram Jaccard). Audits apply it
+# ** to every kept paper, same source included; merged searches only across
+# ** sources. Retraction screening uses it to recognise copies.
 # ******************************************************************************
 [dedup]
 jaccard_tau = 0.80
@@ -201,8 +206,9 @@ jaccard_tau = 0.80
 # ******************************************************************************
 # ** SCREENING — what to do with papers flagged as retracted by the source
 # ** (Crossref `updated-by` notices, Retraction Watch included; OpenAlex
-# ** `is_retracted`). "drop" removes them, "flag" keeps them marked
-# ** `retracted: true`, "keep" ignores the flag.
+# ** `is_retracted`), with retraction notices (Crossref `update-to`) and with
+# ** copies of such papers returned by other sources. "drop" removes them,
+# ** "flag" keeps them marked `retracted: true`, "keep" ignores the data.
 # ******************************************************************************
 [screening]
 retracted = "drop"
@@ -240,8 +246,8 @@ file = ""                  # used when destination = "file"
 # ******************************************************************************
 [mcp]
 root = ""                  # directory every project_root must stay in; "" = current directory
-online = false             # audits and searches use the local corpus unless the client asks otherwise
-transport = "stdio"
+online = false             # audits and searches use the local corpus unless the client asks otherwise; search_web is always online
+transport = "stdio"        # the only accepted value: the server has no authentication
 
 # ******************************************************************************
 # ** THRESHOLDS — per-domain detector threshold overrides, applied when the

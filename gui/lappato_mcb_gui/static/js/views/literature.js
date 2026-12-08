@@ -28,7 +28,7 @@ function hits(r) {
     errors.length ? h("div", { class: "error-box" }, h("span", { class: "code-tag" }, "source_error"),
       errors.map(([source, message]) => h("p", { class: "small" }, h("b", {}, `${source}: `), message)),
       h("p", { class: "hint" }, "The other sources still answered.")) : null,
-    r.hits.length ? paperList(r.hits) : empty("No hits", r.offline ? "The corpus has no matching titles; run online audits or searches to grow it." : "No source returned a hit."));
+    r.hits.length ? paperList(r.hits) : empty("No hits", r.offline ? "No corpus row matches the query in its title or abstract; online audits add the papers they keep to the corpus." : "No source returned a hit."));
 }
 
 async function corpus() {
@@ -55,7 +55,7 @@ function literatureForm(sources, health, target) {
   const scholarly = sources.filter((s) => s.enabled && s.kind !== "web");
   const query = h("input", { type: "search", placeholder: "e.g. conformal prediction for time series", value: prefs.get("last_query", "") });
   const chosen = new Set(scholarly.filter((s) => s.general).map((s) => s.name));
-  const max = h("input", { type: "number", min: "1", max: "50", value: "5" });
+  const max = h("input", { type: "number", min: "1", max: "25", value: "5", title: "At most [literature] max_results_per_source (25 by default)" });
   const offline = h("input", { type: "checkbox", checked: health.default_offline });
   const button = h("button", { class: "btn primary", type: "button" }, icon("literature"), "Search");
   const trigger = runner(button, target, "search_literature", () => {
@@ -81,7 +81,7 @@ function webForm(sources, target) {
   }
   const query = h("input", { type: "search", placeholder: "e.g. probability calibration gradient boosting", value: prefs.get("last_web_query", "") });
   const chosen = new Set(web.map((s) => s.name));
-  const max = h("input", { type: "number", min: "1", max: "50", value: "10" });
+  const max = h("input", { type: "number", min: "1", max: "25", value: "10", title: "At most [literature] max_results_per_source (25 by default)" });
   const button = h("button", { class: "btn primary", type: "button" }, icon("literature"), "Search the web");
   const trigger = runner(button, target, "search_web", () => {
     if (!query.value.trim()) throw new Error("type a query first");
@@ -125,7 +125,7 @@ export default {
           { key: "filter", label: "Filter", render: (s) => h("span", { class: "mono small" }, s.filter || "—") },
           { key: "general", label: "Use", render: (s) => (s.enabled ? (s.general ? "general" : "on demand") : "disabled") },
         ], sources)),
-        panel("Local corpus", "Hits recorded by online cycles; offline mode searches this file (BM25 ranking).", corpusBox))));
+        panel("Local corpus", "Papers kept by online audit cycles; offline searches read this file ([corpus] ranking, BM25 by default).", corpusBox))));
     load(corpusBox, corpus);
   },
 };

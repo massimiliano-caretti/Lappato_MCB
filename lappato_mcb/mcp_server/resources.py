@@ -34,6 +34,9 @@ STATIC_RESOURCES = {
     "lappato://operations": ("list_operations", "Every operation with its arguments and side effects."),
     "lappato://manifests": ("list_manifests", "Registered domain manifests."),
 }
+# Served by a dedicated reader (the schema file itself, not an operation).
+SCHEMA_RESOURCE = "lappato://schemas/{domain}"
+RESOURCE_URIS = (*STATIC_RESOURCES, *DOMAIN_RESOURCES, SCHEMA_RESOURCE)
 
 
 # ******************************************************************************
@@ -46,7 +49,7 @@ def register_resources(server: MCPServer, ctx: OperationContext) -> list[str]:
     for uri, (op_name, description) in STATIC_RESOURCES.items():
         server.resource(uri, mime_type=_JSON, description=description)(_static_reader(op_name, ctx))
 
-    @server.resource("lappato://schemas/{domain}", mime_type=_JSON,
+    @server.resource(SCHEMA_RESOURCE, mime_type=_JSON,
                      description="JSON Schema of the evidence CSVs a manifest's detectors read.")
     def schema_resource(domain: str) -> str:
         try:
@@ -54,7 +57,7 @@ def register_resources(server: MCPServer, ctx: OperationContext) -> list[str]:
         except Exception as exc:
             raise ResourceError(json.dumps({"error": describe_error(exc).to_dict()})) from exc
 
-    return [*DOMAIN_RESOURCES, *STATIC_RESOURCES, "lappato://schemas/{domain}"]
+    return list(RESOURCE_URIS)
 
 
 def _domain_reader(op_name: str, ctx: OperationContext) -> Any:
@@ -80,4 +83,4 @@ async def _read(op_name: str, ctx: OperationContext, arguments: dict) -> str:
         raise ResourceError(json.dumps({"error": describe_error(exc).to_dict()})) from exc
 
 
-__all__ = ["DOMAIN_RESOURCES", "STATIC_RESOURCES", "register_resources"]
+__all__ = ["DOMAIN_RESOURCES", "RESOURCE_URIS", "SCHEMA_RESOURCE", "STATIC_RESOURCES", "register_resources"]

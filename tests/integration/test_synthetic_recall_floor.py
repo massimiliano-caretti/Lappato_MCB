@@ -17,7 +17,7 @@ of real-world retrieval quality. See
 
 Run with::
 
-    python -m unittest tests.test_synthetic_recall_floor
+    python -m pytest tests/integration/test_synthetic_recall_floor.py
 """
 from __future__ import annotations
 

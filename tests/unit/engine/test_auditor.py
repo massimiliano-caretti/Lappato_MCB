@@ -113,6 +113,37 @@ def test_same_paper_from_two_sources_is_kept_once(project):
     assert report.metrics["n_id_dedup_blocked"] == 1
 
 
+RETRACTED = {"id": "10.9/ret", "doi": "10.9/ret", "title": "Isotonic calibration of probabilistic classifiers",
+             "year": "2020", "retracted": True, "retraction_source": "crossref:retraction-watch"}
+
+
+@pytest.mark.parametrize("copy_first", [True, False])
+def test_copies_of_a_retracted_work_are_dropped_whatever_the_order(project, copy_first):
+    copy = {**PAPER, "id": "2401.00001", "url": "https://arxiv.org/abs/2401.00001"}
+    first, second = ("arXiv", "Crossref") if copy_first else ("Crossref", "arXiv")
+    answers = {(first, QUERY): [copy if first == "arXiv" else RETRACTED],
+               (second, QUERY): [RETRACTED if second == "Crossref" else copy]}
+    report = _auditor(project, FakeGateway(answers)).run_once()
+    assert report.metrics["n_papers_kept"] == 0
+    assert report.metrics["n_retracted_blocked"] == 2
+
+
+def test_flag_policy_marks_a_late_copy(project):
+    copy = {**PAPER, "id": "2401.00001"}
+    gw = FakeGateway({("arXiv", QUERY): [copy], ("Crossref", QUERY): [RETRACTED]})
+    lap = _auditor(project, gw, settings=_flag_settings())
+    report = lap.run_once()
+    rows = list(iter_jsonl(lap.artefacts.papers_jsonl))
+    assert report.metrics["n_papers_kept"] == 1  # the flagged twin is then a title duplicate
+    (marked,) = rows
+    assert marked["retracted"] is True and marked["retraction_source"] == "copy:crossref:retraction-watch"
+
+
+def _flag_settings():
+    from lappato_mcb.foundation.settings import load_settings
+    return load_settings(environ={}).with_overrides({"screening": {"retracted": "flag"}})
+
+
 def test_second_cycle_keeps_nothing_new(project):
     lap = _auditor(project)
     lap.run_once()
@@ -231,3 +262,11 @@ def test_daemon_survives_a_crashing_cycle(project):
     assert lap.is_running()
     lap.stop(timeout=5)
     assert "Cycle crashed" in lap.artefacts.log.read_text(encoding="utf-8")
+
+
+def test_cycle_numbers_continue_across_processes(project):
+    assert _auditor(project).run_once().cycle == 1
+    second_process = _auditor(project)  # e.g. a later CLI, MCP or GUI audit
+    assert second_process.run_once().cycle == 2
+    with (project / "checkpoints" / "t_lappato_mcb_meta.csv").open(encoding="utf-8") as fh:
+        assert [row["cycle"] for row in csv.DictReader(fh)] == ["1", "2"]

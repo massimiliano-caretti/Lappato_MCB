@@ -30,6 +30,8 @@ from ..foundation.version import __version__
 # Statuses worth retrying: rate limiting and transient server-side failures.
 RETRYABLE_STATUSES = frozenset({408, 425, 429, 500, 502, 503, 504})
 _REDIRECTS = frozenset({301, 302, 303, 307, 308})
+# Extra headers that may follow a redirect to another host; all others are dropped.
+_SAFE_ON_REDIRECT = frozenset({"accept"})
 # Errors of a reused keep-alive socket that the server closed while idle; the
 # request never reached the application, so it is re-sent once on a new socket.
 _STALE_SOCKET = (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError,
@@ -198,31 +200,64 @@ class HttpClient:
     Connections are kept alive and reused per (scheme, host, port); a pool
     holds the idle ones, so concurrent worker threads never share a socket.
     When a proxy is configured in the environment (``HTTPS_PROXY`` ...),
-    requests go through ``urllib`` instead, which honours it.
+    requests go through ``urllib`` instead, which honours it (without
+    keep-alive).
+
+    Requests to a host registered with :meth:`space_requests` start at least
+    that many seconds apart, whoever sends them: consecutive operation calls,
+    retries and redirects included. Cached answers send nothing and wait for
+    nothing.
 
     Args:
         settings: The ``[http]`` section.
-        clock: Monotonic clock for the response cache (tests).
+        clock: Monotonic clock for the response cache and the spacing (tests).
+        sleep: Blocking sleep used for the spacing (tests).
     """
 
-    def __init__(self, settings: HttpSettings, *, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, settings: HttpSettings, *, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], None] = time.sleep):
         self._settings = settings
-        agent = settings.user_agent.format(version=__version__)
-        self.user_agent = f"{agent} (mailto:{settings.mailto})" if settings.mailto else agent
+        # the contact e-mail is not put in the User-Agent: only the OpenAlex and
+        # Crossref adapters send it, as their mailto parameter (polite pools)
+        self.user_agent = settings.user_agent.format(version=__version__)
         self.cache = ResponseCache(settings.cache_ttl_s, settings.cache_max_entries, clock)
         self.stats = HttpStats()
         self._idle: dict[tuple[str, str, int], list[http.client.HTTPConnection]] = {}
         self._intervals: dict[str, float] = {}
+        self._spacing: dict[str, float] = {}
+        self._next_start: dict[str, float] = {}
+        self._clock = clock
+        self._sleep = sleep
         self._lock = threading.Lock()
 
     @property
     def mailto(self) -> str:
-        """Contact e-mail for polite pools, or an empty string."""
+        """Contact e-mail for the OpenAlex and Crossref polite pools, or an empty string."""
         return self._settings.mailto
 
     def min_interval(self, host: str) -> float:
         """Seconds per request last advertised by ``host`` (0 when unknown)."""
         return self._intervals.get(host.lower(), 0.0)
+
+    def space_requests(self, host: str, seconds: float) -> None:
+        """Start requests to ``host`` at least ``seconds`` apart (the largest value registered wins)."""
+        if host and seconds > 0:
+            with self._lock:
+                key = host.lower()
+                self._spacing[key] = max(self._spacing.get(key, 0.0), float(seconds))
+
+    def _wait_turn(self, host: str) -> None:
+        """Reserve the next start time of ``host`` and sleep until it."""
+        key = host.lower()
+        with self._lock:
+            gap = max(self._spacing.get(key, 0.0), self._intervals.get(key, 0.0))
+            if gap <= 0:
+                return
+            now = self._clock()
+            start = max(now, self._next_start.get(key, now))
+            self._next_start[key] = start + gap
+        if start > now:
+            self._sleep(start - now)
 
     # -- public API ------------------------------------------------------------
     def get(
@@ -289,6 +324,7 @@ class HttpClient:
             parts = urllib.parse.urlsplit(url)
             if parts.scheme not in ("http", "https"):
                 raise ValueError(f"unsupported URL scheme in {_redact(url)}")
+            self._wait_turn(parts.hostname or "")
             if self._uses_proxy(parts):
                 status, headers, raw = self._via_urllib(url, extra)
             else:
@@ -296,6 +332,10 @@ class HttpClient:
             self._observe(parts.hostname or "", headers)
             if status in _REDIRECTS and headers.get("location"):
                 url = urllib.parse.urljoin(url, headers["location"])
+                target = urllib.parse.urlsplit(url)
+                if (target.scheme, target.hostname, target.port) != (parts.scheme, parts.hostname, parts.port):
+                    # credentials (x-api-key, X-Subscription-Token) stay with the host they belong to
+                    extra = {k: v for k, v in extra.items() if k.lower() in _SAFE_ON_REDIRECT}
                 continue
             body = _decode(raw, headers.get("content-encoding", ""))
             with self._lock:
@@ -370,7 +410,7 @@ class HttpClient:
             self.stats.requests += 1
             self.stats.connections_opened += 1
         try:
-            with urllib.request.urlopen(request, timeout=self._settings.timeout_s) as response:
+            with _NO_REDIRECT_OPENER.open(request, timeout=self._settings.timeout_s) as response:
                 return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
         except urllib.error.HTTPError as exc:
             return exc.code, {k.lower(): v for k, v in (exc.headers or {}).items()}, exc.read()
@@ -382,6 +422,18 @@ class HttpClient:
         if interval is not None:
             with self._lock:
                 self._intervals[host.lower()] = min(interval, self._settings.max_retry_after_s)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Hand 3xx answers back to :meth:`HttpClient._get`, which applies the
+    redirect limit and the credential rule itself (urllib would follow them
+    with every header, to any host)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 # ******************************************************************************

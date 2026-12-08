@@ -112,9 +112,10 @@ class CycleMetrics:
 class MetaLogWriter:
     """Append-only, thread-safe writer of ``<run_tag>_lappato_mcb_meta.csv``.
 
-    The header is written once. A file created with a different header (other
-    sources, older version) keeps its own header; unknown keys are dropped
-    and missing ones are left empty.
+    The header is written once. When a file created earlier (other sources,
+    older version) lacks some of the current columns, it is rewritten once
+    with those columns added at the end, empty in its old rows; columns it
+    has and the current version does not are kept, 0 in new rows.
 
     Args:
         csv_path: Target file.
@@ -131,12 +132,28 @@ class MetaLogWriter:
         with self._lock:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             columns = self._existing_header() or self._columns
+            missing = [c for c in self._columns if c not in columns]
+            if missing:
+                columns = self._widen(columns, missing)
             new_file = not self._path.exists() or self._path.stat().st_size == 0
             with self._path.open("a", newline="", encoding="utf-8") as fh:
                 writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore", restval=0)
                 if new_file:
                     writer.writeheader()
                 writer.writerow(row)
+
+    def _widen(self, columns: list[str], missing: list[str]) -> list[str]:
+        """Rewrite the file with ``missing`` columns appended (atomic replace)."""
+        widened = [*columns, *missing]
+        with self._path.open(newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        with tmp.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.DictWriter(fh, fieldnames=widened, extrasaction="ignore", restval="")
+            writer.writeheader()
+            writer.writerows(rows)
+        tmp.replace(self._path)
+        return widened
 
     def _existing_header(self) -> list[str] | None:
         if not self._path.exists() or self._path.stat().st_size == 0:

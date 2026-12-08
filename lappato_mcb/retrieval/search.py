@@ -19,11 +19,11 @@ from ..foundation.errors import InvalidArgumentError
 from ..foundation.settings import Settings, get_settings
 from ..foundation.tracing import span
 from ..sources import FetchRequest, OnlineGateway, fetch_in_order, validate_source_names
-from ..sources.base import RETRACTION_MARKERS, is_retraction_related
 from ..sources.identity import canonical_id
-from .corpus import CorpusCache, Ranking
+from .corpus import Ranking, shared_corpus
 from .fingerprint import TitleDeduper
 from .scoring import ScoreWeights, score_hit
+from .screening import screen_retracted
 
 RANK_MODES = ("score", "source")
 # Fields a merged hit borrows from a duplicate when its own copy is empty.
@@ -31,7 +31,7 @@ _FILLABLE = ("doi", "abstract", "venue", "year", "url")
 
 
 # ******************************************************************************
-# ** MERGE AND SCREEN
+# ** MERGE
 # ******************************************************************************
 def merge_hits(hits: list[dict], tau: float) -> tuple[list[dict], int]:
     """Collapse the same work returned by several sources.
@@ -94,25 +94,6 @@ def merge_hits(hits: list[dict], tau: float) -> tuple[list[dict], int]:
     return kept, folded
 
 
-def screen_retracted(hits: list[dict], policy: str) -> tuple[list[dict], int]:
-    """Apply ``[screening] retracted`` (``drop``, ``flag`` or ``keep``) to hits.
-
-    ``drop`` removes retracted works and retraction notices; ``flag`` keeps
-    them with their markers; ``keep`` removes the markers.
-
-    Returns:
-        The hits to keep and the number removed (non-zero for ``drop`` only).
-    """
-    if policy == "drop":
-        kept = [h for h in hits if not is_retraction_related(h)]
-        return kept, len(hits) - len(kept)
-    if policy == "keep":
-        for hit in hits:
-            for marker in RETRACTION_MARKERS:
-                hit.pop(marker, None)
-    return hits, 0
-
-
 # ******************************************************************************
 # ** ASYNC SEARCH
 # ******************************************************************************
@@ -172,7 +153,7 @@ async def asearch_literature(
     errors: dict[str, str] = {}
     with span("literature.search", offline=bool(offline), n_sources=len(chosen)) as trace:
         if offline:
-            cache = CorpusCache(Path(corpus_path), Ranking.from_settings(s.corpus))
+            cache = shared_corpus(Path(corpus_path), Ranking.from_settings(s.corpus))
             for source in chosen:
                 hits.extend(dict(r) for r in cache.search(text, k=max_results, source=source))
         else:
@@ -184,7 +165,7 @@ async def asearch_literature(
                     errors[request.source] = outcome.error
                 hits.extend({**h, "source": request.source} for h in outcome.hits[:max_results])
         n_raw = len(hits)
-        hits, n_retracted = screen_retracted(hits, s.screening.retracted)
+        hits, n_retracted = screen_retracted(hits, s.screening.retracted, s.dedup.jaccard_tau)
         hits, n_merged = merge_hits(hits, s.dedup.jaccard_tau) if merge else (hits, 0)
         weights = ScoreWeights.from_settings(s)
         for hit in hits:
