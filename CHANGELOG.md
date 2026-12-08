@@ -74,6 +74,12 @@ Detectors, manifests, thresholds, queries and the score formula are unchanged.
   papers file; only audit cycles write the corpus; the recall figures come
   from the frozen complete cycles; the retried status codes; the screenshots
   were retaken with this version.
+- New README table "What is deterministic, and what is not", with the
+  conditions of each part and a check of offline determinism on two copies
+  of the same folder. The repository description on GitHub no longer calls
+  the whole tool deterministic.
+- Git tags and GitHub releases added for 1.7.0, 2.0.0, 2.1.0 and 2.1.1; the
+  last release before them was 1.6.1.
 - The figures take their numbers from the code and from the frozen run
   (sources of the demo card, 8 MCP resources).
 - `evaluate_corpus_ranking.py` now times the 2.0 linear-scan deduplication

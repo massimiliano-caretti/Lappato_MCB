@@ -23,8 +23,10 @@ PRs that break one of these will be asked to rework.
    belong in `lappato_mcb/foundation/defaults.toml` (overridable by a
    user file or `LAPPATO_MCB__SECTION__KEY` variables), not in code.
 4. **Determinism.** Same inputs and same source responses give the same
-   outputs. Concurrent retrieval yields results in the canonical request
-   order; avoid randomised tie-breaks and hash-order iteration.
+   outputs, apart from timestamps and durations (README, "What is
+   deterministic, and what is not"). Concurrent retrieval yields results
+   in the canonical request order; avoid randomised tie-breaks and
+   hash-order iteration.
 5. **No paid services** in the core path: no API key required, no LLM,
    no embedding service.
 6. **Auditable activation.** Every weakness states in code when it fires

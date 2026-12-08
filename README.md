@@ -67,7 +67,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
 | Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and the shipped manifests do not query them. |
 | Write a human-readable log, a machine-readable **weakness card** per active weakness, a list of papers and per-cycle metrics. | Apply the suggested changes for you. |
-| Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change). |
+| Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change; see [what is deterministic](#what-is-deterministic)). |
 
 **Shipped coverage** (counted from the code, v2.1.1):
 
@@ -479,8 +479,9 @@ lappato-mcb corpus-stats
 ```
 
 With the same corpus, the same evidence and the same `<run_tag>_lappato_mcb_papers.jsonl`,
-offline runs give the same output, because the code path contains no randomness. The papers
-file matters because papers kept by earlier cycles are not kept again. The MCP server and the
+offline runs give the same output, apart from timestamps and durations, because the code
+path contains no randomness. The papers file matters because papers kept by earlier cycles
+are not kept again ([what is deterministic](#what-is-deterministic)). The MCP server and the
 GUI are offline by default; pass `--online` to change that. `search_web` is the exception: the
 web has no offline copy, so it always uses the network.
 
@@ -927,13 +928,36 @@ list of tools with their read-only and network flags.
   interfaces cannot drift apart.
 - **Auditable knowledge.** Detectors, thresholds and queries are versioned Python and JSON,
   reviewable in a diff. They are not learned weights or prompts.
-- **Determinism where it is possible.** Query rendering, deduplication, scoring and offline
-  search are deterministic. Online results depend on the state of the remote indices on the
-  day of the run.
+- **Determinism where it is possible.** Detection, scoring and offline replay are
+  deterministic; online results are not. The table below gives the conditions.
 - **Measured before adopted.** BM25 (on BEIR SciFact), the indexed deduplication (against the
   2.0 linear scan) and the 2.1 transport (on live requests) were adopted after the
   measurements in [section 9](#9-what-has-been-measured); the scripts that reproduce them are
   in `examples/benchmarks/`.
+
+<a id="what-is-deterministic"></a>
+#### What is deterministic, and what is not
+
+No code path of the library uses random numbers, and recency is counted from a fixed year
+(`[scoring] recency_base_year`, 2022), not from today's date. Whether two runs give the
+same result therefore depends only on their inputs:
+
+| Part | Same result twice? | Under which conditions |
+| --- | --- | --- |
+| Detection: evidence gate, severity, evidence summary | Yes | Same evidence CSVs and thresholds |
+| Query rendering | Yes | Same manifest and context files |
+| Scoring, deduplication, merging, retraction screening, order of the results | Yes | Same hits as input. Lanes run concurrently, but their results are consumed in plan order |
+| Reranking | Yes with the shipped trigram reranker | A custom reranker must be deterministic (the `Reranker` contract); the library cannot check it |
+| Offline search (`search_literature --offline`) | Yes | Same corpus file and settings |
+| Offline audit | Yes | Same corpus, evidence, context, settings and run history: the papers file (papers kept by earlier cycles are not kept again), the previous cards (`previous_severity`, `n_seen_before`, `n_new_vs_previous_runs`) and the cycle number |
+| Online audit or search | **No** | The remote indices add and re-rank records; a source can time out or answer HTTP 429 (the error is reported and its hits are missing); arXiv widens a query after an empty answer, so the requests depend on the answers; within one process an identical request is answered from a 15-minute cache |
+| Daemon (`start()` / `stop()`) | **No** | Which content a cycle reads depends on when the pipeline writes its CSVs; `stop()` can interrupt a harvest |
+| Timestamps and durations | **No** | `ts`, `ts_started_iso`, `updated_at`, `wall_seconds`, `first_paper_seconds`, the date in the log and in the PDF report |
+
+Checked on 2026-12-08 with the time-series files: two offline audits on two copies of the same
+folder gave identical results apart from timestamps and durations (47 papers kept each); a
+second audit on one of the folders kept 0 papers, because all of them had been kept before;
+two offline dry runs, and two offline searches, gave identical results.
 
 ---
 
@@ -1069,7 +1093,7 @@ is not a performance benchmark. ✓ by design · ~ partial or deployment-depende
 | --- | :-: | :-: | :-: | :-: |
 | Runs alongside training | – | ✓ | – | ✓ |
 | Activation gated on measured evidence | – | – | – | ✓ |
-| Deterministic for the same inputs and source state | ~ | ✓ | – | ✓ |
+| Deterministic for the same inputs and source state ([details](#what-is-deterministic)) | ~ | ✓ | – | ✓ |
 | Core without third-party packages | – | – | – | ✓ |
 | Three or more scholarly sources in one run | ~ | – | ~ | ✓ |
 | Deduplication across sources | – | – | – | ✓ |
