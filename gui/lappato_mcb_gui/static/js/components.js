@@ -150,6 +150,25 @@ export function severity(level) {
   return h("span", { class: `sev sev-${value}` }, level || "inactive");
 }
 
+const RELATIONS = { forward: "cites", backward: "cited by", related: "related to" };
+
+/** How a paper was found: semantic search or a citation link to a seed paper. */
+function foundBy(p) {
+  const how = p.lappato_found_by || p.found_by;
+  if (how === "semantic") return h("span", { class: "badge", title: "Returned by OpenAlex semantic search (ranked by meaning)" }, "semantic");
+  if (how === "citation" || p.relation) {
+    return h("span", { class: "badge", title: "Found by citation chasing in the OpenAlex graph" },
+      `${RELATIONS[p.relation] || "linked to"} ${p.seed || "seed"}`);
+  }
+  return null;
+}
+
+function similarity(p) {
+  const value = p.lappato_semantic_similarity ?? p.semantic_similarity;
+  return value === undefined || value === null ? null
+    : h("span", { class: "badge", title: "Cosine similarity with the installed embedding model" }, `sim ${fmt.num(value)}`);
+}
+
 export function paperList(papers) {
   if (!papers?.length) return h("div", { class: "muted small" }, "No papers kept.");
   return h("div", { class: "papers" }, papers.map((p) => {
@@ -160,6 +179,8 @@ export function paperList(papers) {
       p.retraction_notice_for ? h("span", { class: "badge bad", title: `retracts ${p.retraction_notice_for}` }, "retraction notice") : null,
       p.kind === "web" ? h("span", { class: "badge net" }, "web") : null,
       p.also_in?.length ? h("span", { class: "badge", title: "Also returned by these sources" }, `+ ${p.also_in.join(", ")}`) : null,
+      foundBy(p),
+      similarity(p),
     ].filter(Boolean);
     const year = p.year && p.year !== "?" ? p.year : null;
     return h("div", { class: "paper" },
@@ -234,8 +255,20 @@ export function weaknessCard(card, { showPapers = true } = {}) {
   if (card.searched === false && card.literature_from_cycle !== undefined) {
     node.append(h("div", { class: "small muted" }, `Not searched again this cycle (reminder_search = "once"); papers below are from cycle ${card.literature_from_cycle}.`));
   }
+  if (card.expansion) {
+    const e = card.expansion;
+    const kept = e.papers_kept || {};
+    node.append(h("div", { class: "small muted" },
+      `Expansion: ${e.requests} request(s) this cycle${e.skipped_as_done ? `, ${e.skipped_as_done} already done` : ""}${e.failed ? `, ${e.failed} failed` : ""}; papers kept by keyword ${kept.keyword || 0}, semantic ${kept.semantic || 0}, citation ${kept.citation || 0}.`));
+  }
   if (showPapers && card.top_papers?.length) {
     node.append(h("div", {}, h("div", { class: "section-title" }, "Top papers (harvested)"), paperList(card.top_papers.slice(0, 5))));
+  }
+  // Papers found by meaning rank low on the local score, which counts shared words: list them apart.
+  const byMeaning = [...(card.top_papers || []).slice(5).filter((p) => p.found_by === "semantic"),
+    ...(card.expansion?.semantic_papers || [])];
+  if (showPapers && byMeaning.length) {
+    node.append(h("div", {}, h("div", { class: "section-title", title: "OpenAlex semantic search; below the top papers because the local score counts shared words" }, "Found by meaning"), paperList(byMeaning)));
   }
   return node;
 }

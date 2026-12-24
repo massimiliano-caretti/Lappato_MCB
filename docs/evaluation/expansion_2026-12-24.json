@@ -1,0 +1,1832 @@
+{
+ "date": "2026-12-24",
+ "judge": "the author of the measurement script (one person, not blind to the method that found each paper)",
+ "labels": {
+  "R": "addresses the methodological problem of the weakness",
+  "P": "adjacent: same field or a related problem",
+  "N": "off-topic"
+ },
+ "run_1": {
+  "description": "6 weaknesses forced active; semantic query = title + why_it_matters; seeds = curated references and the 2 best keyword papers",
+  "kept": {
+   "keyword": 154,
+   "semantic": 28,
+   "citation": 315
+  },
+  "credits": 233,
+  "sample": [
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2938409964",
+    "title": "Validating Genomewide Predictions of Genetic Variance in a Contemporary Breeding Program",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3028070243",
+    "title": "Modeling (co)variance structures for genetic and non-genetic effects in the selection of common bean progenies",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4402596986",
+    "title": "Validation of cross-progeny variance genomic prediction using simulations and experimental data in winter elite bread wheat",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3020389570",
+    "title": "Cross‐validation of stagewise mixed‐model analysis of Swedish variety trials with winter wheat and spring barley",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3091800549",
+    "title": "Modeling spatial trends and enhancing genetic selection: An approach to soybean seed composition breeding",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "10.22541/essoar.15014635/v1",
+    "title": "Do Neural Networks Dream of Electric Hydrographs? Reproducibility, Robustness, and Falsifiability of Deep Learning Hydrologic Models",
+    "query": "deep learning random seed variance reproducibility",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2406.07581v1",
+    "title": "A novel method for identifying rice seed purity based on hybrid machine learning algorithms",
+    "query": "machine learning model evaluation seed stability statistical test",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2604.23114v1",
+    "title": "A Tale of Two Variances: When Single-Seed Benchmarks Fail in Bayesian Deep Learning",
+    "query": "deep learning random seed variance reproducibility",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7171650579",
+    "title": "A Variance-Aware Benchmarking Workflow for Reproducible Deep Learning in Cervical Cytology: A Pilot Study on SIPaKMeD",
+    "query": "deep learning random seed variance reproducibility",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2002.08568v2",
+    "title": "MEUZZ: Smart Seed Scheduling for Hybrid Fuzzing",
+    "query": "machine learning model evaluation seed stability statistical test",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/1912.04606v1",
+    "title": "Search-based Crash Reproduction using Behavioral Model Seeding",
+    "query": "machine learning model evaluation seed stability statistical test",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "10.1007/978-981-96-5178-8_4",
+    "title": "Application of Machine Learning on Estimation of Seed Quality",
+    "query": "machine learning model evaluation seed stability statistical test",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "keyword",
+    "id": "10.2139/ssrn.7331360",
+    "title": "Quantifying leakage, contamination and seed variance in the evaluation of deep learning for dermoscopic skin lesion classification on HAM10000 and ISIC 2019",
+    "query": "deep learning random seed variance reproducibility",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7171921796",
+    "title": "Comparative Analysis Of Explainable AI Techniques For Interpreting Machine Learning Models",
+    "query": "related W7250276436",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2892035503",
+    "title": "Deep learning for time series classification: a review",
+    "query": "backward W7250276436",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4396927611",
+    "title": "A Comprehensive Review of Methods for Hydrological Forecasting Based on Deep Learning",
+    "query": "backward doi:10.1007/s11269-025-04411-3",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2980282514",
+    "title": "HuggingFace's Transformers: State-of-the-art Natural Language Processing",
+    "query": "backward doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7250397183",
+    "title": "Hybrid modeling of reference evapotranspiration in New Brunswick, Canada: a jaya algorithm and XGBoost approach with SHAP analysis",
+    "query": "forward doi:10.1007/s11269-025-04411-3",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2626778328",
+    "title": "Attention Is All You Need",
+    "query": "backward doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3081580854",
+    "title": "MementoML: Performance of selected machine learning algorithm configurations on OpenML100 datasets",
+    "query": "related doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4406916068",
+    "title": "Evapotranspiration Forecasting in the North Etna Aquifer: A Comparative Analysis of Statistical, Deep Learning, and Machine Learning Models",
+    "query": "related doi:10.1007/s11269-025-04411-3",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2991486856",
+    "title": "A Meta-Analysis of Overfitting in Machine Learning",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results.",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3151592636",
+    "title": "Radiomics machine learning study with a small sample size: Single random training-test set split may lead to unreliable results",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results.",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3214916413",
+    "title": "Fair train-test split in machine learning: Mitigating spatial autocorrelation for improved prediction accuracy",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2946947608",
+    "title": "Model Similarity Mitigates Test Set Overuse",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results.",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3092407976",
+    "title": "How Important is the Train-Validation Split in Meta-Learning?",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2009.05369v3",
+    "title": "Critical analysis on the reproducibility of visual quality assessment using deep features",
+    "query": "data leakage train test split duplicate detection",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4394760407",
+    "title": "Unmet supportive care needs among cancer patients: exploring cancer entity-specific needs and associated factors",
+    "query": "patient level entity grouped cross validation",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7253185863",
+    "title": "Soft-Boundary Object Detection with YOLO11: A Leakage-Controlled Data-Centric Benchmark and a Controlled Test of Explicit Edge Priors",
+    "query": "data leakage train test split duplicate detection",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4401486500",
+    "title": "Cross-cultural adaptation and validation of the CFAbd-Score for gastrointestinal symptoms in patients with cystic fibrosis",
+    "query": "patient level entity grouped cross validation",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "10.21203/rs.3.rs-11145072/v1",
+    "title": "Grouped cross-validation and inter-sensor agreement analysis of expert labels in an open milling anomaly dataset",
+    "query": "patient level entity grouped cross validation",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2302.12258v1",
+    "title": "Data leakage in cross-modal retrieval training: A case study",
+    "query": "data leakage train test split duplicate detection",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7240058478",
+    "title": "Type-Specific Weld Defect Detection on an Audited Public Dataset: A Leakage-Aware Feasibility Study Using YOLO",
+    "query": "data leakage train test split duplicate detection",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "keyword",
+    "id": "10.3390/biomimetics11090662",
+    "title": "Electrode-Level Low-Dimensionality Does Not Guarantee Sensor Redundancy: Dual-Dataset, Participant-Grouped Validation of Parsimonious Myoelectric Gesture Decoding",
+    "query": "patient level entity grouped cross validation",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7148736133",
+    "title": "Which Leakage Types Matter? A Quantitative Landscape Across 2,047 Benchmark Datasets",
+    "query": "related doi:10.1145/2382577.2382579",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4401455507",
+    "title": "Guiding questions to avoid data leakage in biological machine learning applications",
+    "query": "forward doi:10.1016/j.patter.2023.100804",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7212835356",
+    "title": "Leakage-safe train/test splits. happyhellpt/safesplit: safesplit v0.3.0",
+    "query": "related W7212533999",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7214992469",
+    "title": "sensorLeak: Leakage Detection for Environmental Sensor Data",
+    "query": "related W7212533999",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2032389920",
+    "title": "Data Leakage Detection",
+    "query": "related doi:10.1145/2382577.2382579",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4415381558",
+    "title": "Learning from Irreproducibility: Introducing Data Leakage Case Studies for Machine Learning Education",
+    "query": "related doi:10.1016/j.patter.2023.100804",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3165722314",
+    "title": "Assuring the Machine Learning Lifecycle: Desiderata, Methods, and Challenges",
+    "query": "forward doi:10.1145/2382577.2382579",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4285006516",
+    "title": "Cybersecurity Threats and Their Mitigation Approaches Using Machine Learning—A Review",
+    "query": "forward doi:10.1145/2382577.2382579",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4405728396",
+    "title": "Area under the ROC Curve has the most consistent evaluation for binary classification",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3028751448",
+    "title": "Prevalence threshold (ϕe) and the geometry of screening curves",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2948462278",
+    "title": "Confidence Intervals for Class Prevalences under Prior Probability Shift",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7225864225",
+    "title": "Exact prevalence regions: finite-sample uncertainty quantification, threshold decisions, and monitoring for class-prevalence analytics under prior probability shift",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4387211692",
+    "title": "Deployment of Image Analysis Algorithms Under Prevalence Shifts",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2601.15036v4",
+    "title": "Factorizable joint shift revisited",
+    "query": "label shift prior shift estimation machine learning",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "10.1007/s10994-025-06878-y",
+    "title": "LEAP: Linear equations for classifier accuracy prediction under prior probability shift",
+    "query": "label shift prior shift estimation machine learning",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "10.1016/b978-0-443-28951-4.00010-1",
+    "title": "Paradigm shift from machine learning to federated learning",
+    "query": "label shift prior shift estimation machine learning",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "10.2139/ssrn.7662638",
+    "title": "Disentangling Label-Space Shift from Domain Shift in Federated Continual Learning for Mental Health Text Classification",
+    "query": "label shift prior shift estimation machine learning",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7223710431",
+    "title": "Probability Calibration Under Class-Prevalence Shift: A Reproducible Multi-Dataset Stress Test",
+    "query": "prevalence correction classification calibration",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4404649623",
+    "title": "Fact-Level Confidence Calibration and Self-Correction",
+    "query": "prevalence correction classification calibration",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4409983080",
+    "title": "Label Shift Estimation With Incremental Prior Update",
+    "query": "label shift prior shift estimation machine learning",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2401.16991v1",
+    "title": "Category-wise Fine-Tuning: Resisting Incorrect Pseudo-Labels in Multi-Label Image Classification with Partial Labels",
+    "query": "prevalence correction classification calibration",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W1972047492",
+    "title": "Quantifying counts and costs via classification",
+    "query": "backward W4409983080",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7223568864",
+    "title": "Stabilizing EM-based quantification under label shift",
+    "query": "forward W4409983080",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7133192807",
+    "title": "Generalized Logit Adjustment: Calibrating Fine-tuned Models by Removing Label Bias in Foundation Models",
+    "query": "backward W4409983080",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2539968902",
+    "title": "Introduction to Dataset Shift",
+    "query": "related doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3130794141",
+    "title": "Domain Adaptation for Medical Image Analysis: A Survey",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2898017895",
+    "title": "Learning under Concept Drift: A Review",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2884019276",
+    "title": "TESSERACT: Eliminating Experimental Bias in Malware Classification across Space and Time",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4415937890",
+    "title": "Listwise Preference Diffusion Optimization for User Behavior Trajectories Prediction",
+    "query": "forward W4409983080",
+    "judgement": "N"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2970283086",
+    "title": "Show Your Work: Improved Reporting of Experimental Results",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4294983363",
+    "title": "High Per Parameter: A Large-Scale Study of Hyperparameter Tuning for Machine Learning Algorithms",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance.",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4313531492",
+    "title": "Data Valuation Without Training of a Model",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7253833726",
+    "title": "EVALUASI MODEL PEMBELAJARAN MESIN UNTUK KLASIFIKASI PENYAKIT LIVER DENGAN NESTED CROSS-VALIDATION PADA ILPD",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "10.13189/ms.2025.130605",
+    "title": "Adaptive Keep-Ratio Selection in Partial-Sample Regression via Nested Cross-Validation",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "10.70428/c4rf5x46",
+    "title": "Bias Kebocoran Data akibat SMOTE pada Prediksi Stroke: Re-evaluasi dengan Nested Cross-Validation dan Kalibrasi",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7128371305",
+    "title": "Systematic XGBoost Pipeline for Phishing Website Detection: Hyperparameter Tuning Approach with Nested Cross-Validation",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4416608782",
+    "title": "Improving Lung Cancer Prediction Using Advanced Hyperparameter Optimization and Nested Cross‐Validation",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2504.17160v1",
+    "title": "OUI Need to Talk About Weight Decay: A New Perspective on Overfitting Detection",
+    "query": "hyperparameter overfitting validation winner curse",
+    "judgement": "N"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2408.03138v2",
+    "title": "Predictive Performance Test based on the Exhaustive Nested Cross-Validation for High-dimensional data",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/1809.09446v1",
+    "title": "Nested cross-validation when selecting classifiers is overzealous for most practical applications",
+    "query": "nested cross validation hyperparameter selection bias",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2554446914",
+    "title": "Speeding up feature selection: A deep-inspired network pruning algorithm",
+    "query": "related doi:10.48550/arxiv.2202.00598",
+    "judgement": "N"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W1983457904",
+    "title": "Near-optimal feature selection for large databases",
+    "query": "related doi:10.48550/arxiv.2202.00598",
+    "judgement": "N"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2043235003",
+    "title": "Pitfalls in the Use of DNA Microarray Data for Diagnostic and Prognostic Classification",
+    "query": "backward doi:10.1186/1471-2105-7-91",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2127314075",
+    "title": "Improvements on Cross-Validation: The .632+ Bootstrap Method",
+    "query": "backward doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W1792568252",
+    "title": "Performance-Estimation Properties of Cross-Validation-Based Protocols with Simultaneous Hyper-Parameter Optimization",
+    "query": "related doi:10.48550/arxiv.2202.00598",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W1680392829",
+    "title": "A Study of Cross-Validation and Bootstrap for Accuracy Estimation and Model Selection",
+    "query": "backward doi:10.21203/rs.3.rs-10433360/v1",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2792308698",
+    "title": "A comparison of AUC estimators in small-sample studies",
+    "query": "backward doi:10.48550/arxiv.2202.00598",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2154290668",
+    "title": "Cross-validation pitfalls when selecting and assessing regression and classification models",
+    "query": "forward doi:10.1186/1471-2105-7-91",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2917792182",
+    "title": "Evaluating model calibration in classification",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3211887526",
+    "title": "Reliable Decisions with Threshold Calibration",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4281250079",
+    "title": "Metrics of calibration for probabilistic predictions",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7160823158",
+    "title": "Credit Card Default Risk Tiering with Probability Calibration and Uncertainty-Driven Rejection: A Reproducible Study on the UCI Credit Card Clients Dataset",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7220242551",
+    "title": "Selecting Probability Calibrators for Tabular Classification",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7214406019",
+    "title": "LWCal: Loss-Weighted Calibration for Tabular Classifiers with Noisy Calibration Labels",
+    "query": "tabular machine learning calibration Brier ECE",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7225789835",
+    "title": "Tabular Foundation Models vs Tuned Gradient Boosting for Telecom Churn: A Profit- and Calibration-Aware Evaluation",
+    "query": "isotonic Platt calibration gradient boosting tabular",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4413857121",
+    "title": "Cross-Dataset Evaluation of Support Vector Machines: A Reproducible, Calibration-Aware Baseline for Tabular Classification",
+    "query": "tabular machine learning calibration Brier ECE",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "10.1109/icad65464.2025.11114069",
+    "title": "Gradient Boosting Decision Trees on Medical Diagnosis Over Tabular Data",
+    "query": "isotonic Platt calibration gradient boosting tabular",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7131070827",
+    "title": "Temporal Deployment Reliability in Tabular Machine Learning: A Multi-Dimensional Empirical Study",
+    "query": "tabular machine learning calibration Brier ECE",
+    "judgement": "P"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7237811287",
+    "title": "Code, results and fold-level predictions for \"The Hidden Cost of Fixing Imbalance: How Resampling Distorts Probability Calibration and Decisions in Tabular Classification\"",
+    "query": "isotonic Platt calibration gradient boosting tabular",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2606.29720v1",
+    "title": "The Hidden Cost of Resampling: How Imbalance Correction Degrades Probability Calibration in Tree Ensembles",
+    "query": "isotonic Platt calibration gradient boosting tabular",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2612.02472v1",
+    "title": "Predicting Sepsis in Low-Resource Environments: A Deployable, Light Mixture of Experts Model",
+    "query": "tabular machine learning calibration Brier ECE",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3087049386",
+    "title": "Clinical features of COVID-19 mortality: development and validation of a clinical prediction model",
+    "query": "forward doi:10.1186/s12916-019-1466-7",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4402446139",
+    "title": "Cardiovascular disease diagnosis: a holistic approach using the integration of machine learning and deep learning models",
+    "query": "backward W7225128131",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4384264125",
+    "title": "Hybrid Multi-Model Fuzzy Ensemble Approach for Cardiovascular Diseases Detection",
+    "query": "related W7225128131",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7147475407",
+    "title": "Heart disease prediction using light GBM and real-time patient data analysis",
+    "query": "backward W7225128131",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4391026828",
+    "title": "The Challenges of Machine Learning: A Critical Review",
+    "query": "forward doi:10.1186/s12916-019-1466-7",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4409653695",
+    "title": "Ensemble learning with explainable AI for improved heart disease prediction based on multiple datasets",
+    "query": "backward W7225128131",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4297163900",
+    "title": "Neural Clamping: Joint Input Perturbation and Temperature Scaling for Neural Network Calibration",
+    "query": "related doi:10.48550/arxiv.1706.04599",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4387012889",
+    "title": "Machine learning in precision diabetes care and cardiovascular risk prediction",
+    "query": "forward doi:10.1186/s12916-019-1466-7",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7221460306",
+    "title": "THEORY PRACTICE GAP (TPG): A CHALLENGE FOR QUALITY CARE",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7234894898",
+    "title": "When Precision Does Not Travel: Continuous Precision–Recall Capacity under Prevalence and Sampling Shift",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7154690653",
+    "title": "FairTCR: Equity-Aware TCR–pMHC Binding Prediction Across HLA Alleles and Cohort Strata",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly.",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4385321328",
+    "title": "The impact of test positivity on surveillance with asymptomatic carriers",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7140237728",
+    "title": "Mind the gap: A call to integrate equity measures in the Trauma Quality Improvement Program",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly.",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4391631297",
+    "title": "Bayes-Optimal Fair Classification with Linear Disparity Constraints via Pre-, In-, and Post-processing",
+    "query": "fair classification equal opportunity constraints",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/2312.10396v4",
+    "title": "How Far Can Fairness Constraints Help Recover From Biased Data?",
+    "query": "fair classification equal opportunity constraints",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "10.1093/oed/9505363304",
+    "title": "equal opportunity, n.",
+    "query": "fair classification equal opportunity constraints",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W7151513782",
+    "title": "FairLogue: A Toolkit for Intersectional Fairness Analysis in Clinical Machine Learning Models",
+    "query": "equal opportunity fairness machine learning true positive rate gap",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "10.5040/9798216426394.ch-003",
+    "title": "Approximating Fair Equality of Opportunity in the United States",
+    "query": "fair classification equal opportunity constraints",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "https://openalex.org/W4414452496",
+    "title": "What Is the Point of Equality in Machine Learning Fairness? Beyond Equality of Opportunity",
+    "query": "equal opportunity fairness machine learning true positive rate gap",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/1905.10546v3",
+    "title": "Protecting the Protected Group: Circumventing Harmful Fairness",
+    "query": "fair classification equal opportunity constraints",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "keyword",
+    "id": "http://arxiv.org/abs/1901.04562v1",
+    "title": "Putting Fairness Principles into Practice: Challenges, Metrics, and Improvements",
+    "query": "equal opportunity fairness machine learning true positive rate gap",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4229079094",
+    "title": "Rethinking Fairness: An Interdisciplinary Survey of Critiques of Hegemonic ML Fairness Approaches",
+    "query": "related W4414452496",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4298184284",
+    "title": "Fair admission risk prediction with proportional multicalibration",
+    "query": "backward W7151513782",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4402480238",
+    "title": "FAIM: Fairness-aware interpretable modeling for trustworthy machine learning in healthcare",
+    "query": "backward W7151513782",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3122871745",
+    "title": "The Gender Earnings Gap in the Gig Economy: Evidence from over a Million Rideshare Drivers",
+    "query": "backward W4414452496",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7155083814",
+    "title": "Evaluating Intersectional Fairness across Clinical Machine Learning Use Cases using Fairlogue and the All of Us Research Program",
+    "query": "forward W7151513782",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3032340379",
+    "title": "An Intersectional Definition of Fairness",
+    "query": "backward W7151513782",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2997277234",
+    "title": "Learning Fair Naive Bayes Classifiers by Discovering and Eliminating Discrimination Patterns",
+    "query": "related doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4288096826",
+    "title": "Estimating and Controlling for Equalized Odds via Sensitive Attribute Predictors",
+    "query": "related doi:10.48550/arxiv.1610.02413",
+    "judgement": "R"
+   }
+  ],
+  "tally": {
+   "keyword": {
+    "N": 14,
+    "P": 5,
+    "R": 29
+   },
+   "semantic": {
+    "N": 11,
+    "P": 5,
+    "R": 12
+   },
+   "citation": {
+    "N": 22,
+    "P": 12,
+    "R": 14
+   }
+  },
+  "sampling": "every semantic paper; 8 keyword and 8 citation papers per weakness, random.Random(0)"
+ },
+ "semantic_query_variants": {
+  "description": "OpenAlex semantic search, top 5, A = title + why_it_matters, B = A + 'Topics:' + keyword queries",
+  "same_weaknesses_B": [
+   {
+    "weakness": "high_cross_seed_variance",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large. Topics: deep learning random seed variance reproducibility; machine learning model evaluation seed stability statistical test.",
+    "hits": [
+     "Torch.manual_seed(3407) is all you need: On the influence of random seeds in deep learning architectures for computer vision",
+     "Problems and opportunities in training deep learning software systems: an analysis of variance",
+     "Challenges for the Repeatability of Deep Learning Models",
+     "On Model Stability as a Function of Random Seed",
+     "We need to talk about random seeds"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results. Topics: data leakage train test split duplicate detection; patient level entity grouped cross validation.",
+    "hits": [
+     "Duplicate-Row Leakage in OpenML-CC18: A Per-Dataset Audit of Exact and Near-Duplicate Train/Test Overlap and Its Algorithm-Dependent Effect on Accuracy",
+     "Data-leakage detection for ML train/test splits. happyhellpt/leakhound: LeakHound v0.5.0",
+     "Duplicate leakage and evaluation integrity on a public synthetic sleep-health tabular dataset: A methodological case study",
+     "tdc-tox-split-audit: an audit of train-test leakage in Therapeutics Data Commons' published hERG/AMES/DILI splits",
+     "Splitlint: static detection of train/test data leakage in ML code"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged. Topics: label shift prior shift estimation machine learning; prevalence correction classification calibration.",
+    "hits": [
+     "Maximum Likelihood with Bias-Corrected Calibration is Hard-To-Beat at Label Shift Adaptation",
+     "A Unified View of Label Shift Estimation",
+     "Confidence Intervals for Class Prevalences under Prior Probability Shift",
+     "Deployment of Image Analysis Algorithms Under Prevalence Shifts",
+     "Binary quantification and dataset shift: an experimental investigation"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance. Topics: hyperparameter overfitting validation winner curse; nested cross validation hyperparameter selection bias.",
+    "hits": [
+     "Nested cross-validation when selecting classifiers is overzealous for most practical applications",
+     "Machine learning algorithm validation with a limited sample size",
+     "Show Your Work: Improved Reporting of Experimental Results",
+     "The importance of choosing a proper validation strategy in predictive models. Part 2: Recipes for (avoiding) overfitting-A tutorial",
+     "A comparison of hyperparameter tuning procedures for clinical prediction models: A simulation study"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness": "probability_calibration",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle. Topics: tabular machine learning calibration Brier ECE; isotonic Platt calibration gradient boosting tabular.",
+    "hits": [
+     "Verified Uncertainty Calibration",
+     "Estimating Expected Calibration Errors",
+     "On the appropriateness of Platt scaling in classifier calibration",
+     "Credit Card Default Risk Tiering with Probability Calibration and Uncertainty-Driven Rejection: A Reproducible Study on the UCI Credit Card Clients Dataset",
+     "Reliable Decisions with Threshold Calibration"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly. Topics: equal opportunity fairness machine learning true positive rate gap; fair classification equal opportunity constraints.",
+    "hits": [
+     "CheXclusion: Fairness gaps in deep chest X-ray classifiers",
+     "Fairness Under Unawareness: Assessing Disparity When Protected Class Is Unobserved",
+     "Fairness Constraints: A Flexible Approach for Fair Classification",
+     "Inherent Tradeoffs in Learning Fair Representations",
+     "Equalized odds postprocessing under imperfect group information"
+    ],
+    "judgements": "RRRPR"
+   }
+  ],
+  "held_out": [
+   {
+    "weakness_variant": "small_minority_classA",
+    "query": "Minority-class support is below the safe-evaluation floor. Minority-class scores are noisy and unstable when support is too small to estimate them reliably.",
+    "hits": [
+     "Multidimensional Scale of Perceived Social Support: Questionnaire, Instruction and Scoring",
+     "A meta‐analysis of support variables and well‐being in ethnic minority populations",
+     "Les processus discriminatoires au cœur des pratiques d’évaluation de la minorité et de l’isolement des mineurs non accompagnés",
+     "The Politics of Minority Group Control: Assessing the Empirical Validity of the Minority Threat Perspective",
+     "Measuring Minority Integration: Conceptualization and Operationalization Issues"
+    ],
+    "judgements": "NNNNN"
+   },
+   {
+    "weakness_variant": "small_minority_classB",
+    "query": "Minority-class support is below the safe-evaluation floor. Minority-class scores are noisy and unstable when support is too small to estimate them reliably. Topics: imbalanced classification minimum sample size statistical power; rare class evaluation metric stability machine learning.",
+    "hits": [
+     "Stop Oversampling for Class Imbalance Learning: A Review",
+     "On Model Evaluation Under Non-constant Class Imbalance",
+     "Sample Size Requirements for Popular Classification Algorithms in Tabular Clinical Data: Empirical Study",
+     "Investigating class rarity in big data",
+     "Sharp error bounds for imbalanced classification: how many examples in the minority class?"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness_variant": "calibration_bin_gapA",
+    "query": "Reliability-diagram bin shows a confidence-vs-accuracy gap. A monotone temperature is the simplest fix but cannot correct bin-specific gaps.  Identifying the worst-bin tells you whether temperature scaling will work or whether you need a non-parametric calibrator.",
+    "hits": [
+     "Verified Uncertainty Calibration",
+     "Stable reliability diagrams for probabilistic classifiers",
+     "Mitigating Bias in Calibration Error Estimation",
+     "Metrics of calibration for probabilistic predictions",
+     "Regression diagnostics meets forecast evaluation: conditional calibration, reliability diagrams, and coefficient of determination"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness_variant": "calibration_bin_gapB",
+    "query": "Reliability-diagram bin shows a confidence-vs-accuracy gap. A monotone temperature is the simplest fix but cannot correct bin-specific gaps.  Identifying the worst-bin tells you whether temperature scaling will work or whether you need a non-parametric calibrator. Topics: reliability diagram calibration neural network; isotonic regression Platt scaling probability calibration.",
+    "hits": [
+     "Verified Uncertainty Calibration",
+     "Stable reliability diagrams for probabilistic classifiers",
+     "Adaptive temperature scaling for Robust calibration of deep neural networks",
+     "Sample-Dependent Adaptive Temperature Scaling for Improved Calibration",
+     "Regression diagnostics meets forecast evaluation: conditional calibration, reliability diagrams, and coefficient of determination"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness_variant": "feature_driftA",
+    "query": "Feature drift is visible between train and evaluation data. Tabular models often fail silently when input distributions move.",
+    "hits": [
+     "Benchmarking Distribution Shift in Tabular Data with TableShift",
+     "TabReD: Analyzing Pitfalls and Filling the Gaps in Tabular Deep Learning Benchmarks",
+     "Drift-Resilient TabPFN: In-Context Learning Temporal Distribution Shifts on Tabular Data",
+     "A Data-Centric Perspective on Evaluating Machine Learning Models for Tabular Data",
+     "TabFSBench: Tabular Benchmark for Feature Shifts in Open Environments"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness_variant": "feature_driftB",
+    "query": "Feature drift is visible between train and evaluation data. Tabular models often fail silently when input distributions move. Topics: dataset shift tabular machine learning population stability index; covariate shift monitoring tabular model drift.",
+    "hits": [
+     "Benchmarking Distribution Shift in Tabular Data with TableShift",
+     "Evaluating Model Robustness and Stability to Dataset Shift",
+     "Drift-Resilient TabPFN: In-Context Learning Temporal Distribution Shifts on Tabular Data",
+     "On the Need for a Language Describing Distribution Shifts: Illustrations on Tabular Datasets",
+     "TabReD: Analyzing Pitfalls and Filling the Gaps in Tabular Deep Learning Benchmarks"
+    ],
+    "judgements": "RRRRR"
+   },
+   {
+    "weakness_variant": "subgroup_calibration_gapA",
+    "query": "Calibration differs across subgroups. Equal scores should mean comparable risk across groups.",
+    "hits": [
+     "Does calibration mean what they say it means; or, the reference class problem rises again",
+     "On (assessing) the fairness of risk score models",
+     "Evaluating algorithmic fairness in the presence of clinical guidelines: the case of atherosclerotic cardiovascular disease risk estimation",
+     "On the Richness of Calibration",
+     "A Possibility in Algorithmic Fairness: Can Calibration and Equal Error Rates Be Reconciled?"
+    ],
+    "judgements": "PRPRR"
+   },
+   {
+    "weakness_variant": "subgroup_calibration_gapB",
+    "query": "Calibration differs across subgroups. Equal scores should mean comparable risk across groups. Topics: subgroup calibration fairness machine learning; multi calibration algorithm fairness risk prediction.",
+    "hits": [
+     "An Empirical Study of Rich Subgroup Fairness for Machine Learning",
+     "An empirical characterization of fair machine learning for clinical risk prediction",
+     "Addressing bias in prediction models by improving subpopulation calibration",
+     "Individual Calibration with Randomized Forecasting",
+     "Moment Multicalibration for Uncertainty Estimation"
+    ],
+    "judgements": "RRRPR"
+   }
+  ]
+ },
+ "run_2": {
+  "description": "same 6 weaknesses; semantic query B; seeds = curated references only (papers_as_seeds = without_references)",
+  "kept": {
+   "keyword": 154,
+   "semantic": 27,
+   "citation": 150
+  },
+  "credits": 204,
+  "note": "the keyword pass returned the same 154 papers as run 1; its judgements are those of run 1",
+  "sample": [
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3122184684",
+    "title": "Problems and opportunities in training deep learning software systems: an analysis of variance",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large. Topics: deep learning random seed variance reproducibility; machine learning model evaluation seed stability statistical test.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3107770003",
+    "title": "Challenges for the Repeatability of Deep Learning Models",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large. Topics: deep learning random seed variance reproducibility; machine learning model evaluation seed stability statistical test.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2973834065",
+    "title": "On Model Stability as a Function of Random Seed",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large. Topics: deep learning random seed variance reproducibility; machine learning model evaluation seed stability statistical test.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4307323331",
+    "title": "We need to talk about random seeds",
+    "query": "Cross-seed metric variance is high. A single-seed score can over- or under-state model quality when seed-to-seed variance is large. Topics: deep learning random seed variance reproducibility; machine learning model evaluation seed stability statistical test.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3198183881",
+    "title": "Relating the Partial Dependence Plot and Permutation Feature Importance to the Data Generating Process",
+    "query": "forward doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3081580854",
+    "title": "MementoML: Performance of selected machine learning algorithm configurations on OpenML100 datasets",
+    "query": "related doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4286829109",
+    "title": "Evaluating Machine Learning Models and Their Diagnostic Value",
+    "query": "forward doi:10.48550/arxiv.2103.03098",
+    "judgement": "P"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2963341956",
+    "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+    "query": "backward doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3170111948",
+    "title": "The Benchmark Lottery",
+    "query": "forward doi:10.48550/arxiv.2103.03098",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2754517384",
+    "title": "Deep Reinforcement Learning That Matters",
+    "query": "backward doi:10.48550/arxiv.2103.03098",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2167277498",
+    "title": "Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms",
+    "query": "backward doi:10.48550/arxiv.2103.03098",
+    "judgement": "R"
+   },
+   {
+    "weakness": "high_cross_seed_variance",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2548228487",
+    "title": "The Concrete Distribution: A Continuous Relaxation of Discrete Random Variables",
+    "query": "backward doi:10.48550/arxiv.2103.03098",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7242641945",
+    "title": "Duplicate-Row Leakage in OpenML-CC18: A Per-Dataset Audit of Exact and Near-Duplicate Train/Test Overlap and Its Algorithm-Dependent Effect on Accuracy",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results. Topics: data leakage train test split duplicate detection; patient level entity grouped cross validation.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7214484919",
+    "title": "Duplicate leakage and evaluation integrity on a public synthetic sleep-health tabular dataset: A methodological case study",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results. Topics: data leakage train test split duplicate detection; patient level entity grouped cross validation.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7252181717",
+    "title": "tdc-tox-split-audit: an audit of train-test leakage in Therapeutics Data Commons' published hERG/AMES/DILI splits",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results. Topics: data leakage train test split duplicate detection; patient level entity grouped cross validation.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7249759729",
+    "title": "Splitlint: static detection of train/test data leakage in ML code",
+    "query": "Same units appear in both training and evaluation splits. Train/test overlap silently inflates every reported metric and is the single most common cause of irreproducible ML results. Topics: data leakage train test split duplicate detection; patient level entity grouped cross validation.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2014289389",
+    "title": "Making generative classifiers robust to selection bias",
+    "query": "backward doi:10.1145/2382577.2382579",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W7165555699",
+    "title": "Abstract: Reusable Code for Reproducible Research",
+    "query": "related doi:10.1016/j.patter.2023.100804",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2560136348",
+    "title": "Cross‐validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure",
+    "query": "backward doi:10.1016/j.patter.2023.100804",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4413358888",
+    "title": "Don’t push the button! Exploring data leakage risks in machine learning and transfer learning",
+    "query": "forward doi:10.1016/j.patter.2023.100804",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3165722314",
+    "title": "Assuring the Machine Learning Lifecycle: Desiderata, Methods, and Challenges",
+    "query": "forward doi:10.1145/2382577.2382579",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4415913530",
+    "title": "A multimodal whole-slide foundation model for pathology",
+    "query": "forward doi:10.1016/j.patter.2023.100804",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2148068698",
+    "title": "Identifying and Preventing Data Leakage in Multi-relational Classification",
+    "query": "related doi:10.1145/2382577.2382579",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_test_overlap_detected",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4385576721",
+    "title": "Leakage and the reproducibility crisis in machine-learning-based science",
+    "query": "forward doi:10.1145/2382577.2382579",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3117521168",
+    "title": "Maximum Likelihood with Bias-Corrected Calibration is Hard-To-Beat at Label Shift Adaptation",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged. Topics: label shift prior shift estimation machine learning; prevalence correction classification calibration.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3012476458",
+    "title": "A Unified View of Label Shift Estimation",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged. Topics: label shift prior shift estimation machine learning; prevalence correction classification calibration.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2948462278",
+    "title": "Confidence Intervals for Class Prevalences under Prior Probability Shift",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged. Topics: label shift prior shift estimation machine learning; prevalence correction classification calibration.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4387211692",
+    "title": "Deployment of Image Analysis Algorithms Under Prevalence Shifts",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged. Topics: label shift prior shift estimation machine learning; prevalence correction classification calibration.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4392925809",
+    "title": "Binary quantification and dataset shift: an experimental investigation",
+    "query": "Class prevalence differs between training and evaluation splits. Prevalence shift silently biases threshold-dependent metrics even when the conditional p(y|x) is unchanged. Topics: label shift prior shift estimation machine learning; prevalence correction classification calibration.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2995022099",
+    "title": "Advances and Open Problems in Federated Learning",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2133088989",
+    "title": "Learning drifting concepts: Example selection vs. example weighting",
+    "query": "backward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2979509742",
+    "title": "A Review of Domain Adaptation without Target Labels",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2125908420",
+    "title": "The security of machine learning",
+    "query": "backward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "N"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2032536435",
+    "title": "Learning and evaluating classifiers under sample selection bias",
+    "query": "backward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3130794141",
+    "title": "Domain Adaptation for Medical Image Analysis: A Survey",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2096942889",
+    "title": "Robust Classification for Imprecise Environments",
+    "query": "backward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "R"
+   },
+   {
+    "weakness": "train_eval_prevalence_shift",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4289639938",
+    "title": "Domain Generalization: A Survey",
+    "query": "forward doi:10.1016/j.patcog.2011.06.019",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2981679558",
+    "title": "Machine learning algorithm validation with a limited sample size",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance. Topics: hyperparameter overfitting validation winner curse; nested cross validation hyperparameter selection bias.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2971677963",
+    "title": "Show Your Work: Improved Reporting of Experimental Results",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance. Topics: hyperparameter overfitting validation winner curse; nested cross validation hyperparameter selection bias.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4415756823",
+    "title": "The importance of choosing a proper validation strategy in predictive models. Part 2: Recipes for (avoiding) overfitting-A tutorial",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance. Topics: hyperparameter overfitting validation winner curse; nested cross validation hyperparameter selection bias.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4390669289",
+    "title": "A comparison of hyperparameter tuning procedures for clinical prediction models: A simulation study",
+    "query": "Selected hyper-parameters score much lower on data the search did not see. Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance. Topics: hyperparameter overfitting validation winner curse; nested cross validation hyperparameter selection bias.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2135699773",
+    "title": "Estimating misclassification error with small samples via bootstrap cross-validation",
+    "query": "backward doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2902240649",
+    "title": "Model Evaluation, Model Selection, and Algorithm Selection in Machine Learning",
+    "query": "forward doi:10.1186/1471-2105-7-91",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2314127360",
+    "title": "Estimating Prediction Errors in Binary Classification Problem: Cross-Validation versus Bootstrap",
+    "query": "related doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2067577784",
+    "title": "Estimating misclassification error: a closer look at cross-validation based methods",
+    "query": "related doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W1834085549",
+    "title": "Correcting the optimally selected resampling-based error rate: A smooth analytical alternative to nested cross-validation",
+    "query": "related doi:10.1186/1471-2105-7-91",
+    "judgement": "R"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2105981176",
+    "title": "Prediction error estimation: a comparison of resampling methods",
+    "query": "backward doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W3092198787",
+    "title": "Small sample statistics for classification error rates I: error rate measurements",
+    "query": "related doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "hyperparameter_overfit_to_validation",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2127314075",
+    "title": "Improvements on Cross-Validation: The .632+ Bootstrap Method",
+    "query": "backward doi:10.1186/1471-2105-7-91",
+    "judgement": "P"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2990037398",
+    "title": "Verified Uncertainty Calibration",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle. Topics: tabular machine learning calibration Brier ECE; isotonic Platt calibration gradient boosting tabular.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3198616712",
+    "title": "Estimating Expected Calibration Errors",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle. Topics: tabular machine learning calibration Brier ECE; isotonic Platt calibration gradient boosting tabular.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3084965078",
+    "title": "On the appropriateness of Platt scaling in classifier calibration",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle. Topics: tabular machine learning calibration Brier ECE; isotonic Platt calibration gradient boosting tabular.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W7160823158",
+    "title": "Credit Card Default Risk Tiering with Probability Calibration and Uncertainty-Driven Rejection: A Reproducible Study on the UCI Credit Card Clients Dataset",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle. Topics: tabular machine learning calibration Brier ECE; isotonic Platt calibration gradient boosting tabular.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3211887526",
+    "title": "Reliable Decisions with Threshold Calibration",
+    "query": "Tabular probabilities are poorly calibrated. Poor probability calibration makes threshold-based tabular decisions brittle. Topics: tabular machine learning calibration Brier ECE; isotonic Platt calibration gradient boosting tabular.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4297163900",
+    "title": "Neural Clamping: Joint Input Perturbation and Temperature Scaling for Neural Network Calibration",
+    "query": "related doi:10.48550/arxiv.1706.04599",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4391026828",
+    "title": "The Challenges of Machine Learning: A Critical Review",
+    "query": "forward doi:10.1186/s12916-019-1466-7",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2951934944",
+    "title": "Opportunities and obstacles for deep learning in biology and medicine",
+    "query": "forward doi:10.48550/arxiv.1706.04599",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4408806526",
+    "title": "PROBAST+AI: an updated quality, risk of bias, and applicability assessment tool for prediction models using regression or artificial intelligence methods",
+    "query": "forward doi:10.1186/s12916-019-1466-7",
+    "judgement": "P"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2904981516",
+    "title": "Deep Anomaly Detection with Outlier Exposure",
+    "query": "forward doi:10.48550/arxiv.1706.04599",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4387012889",
+    "title": "Machine learning in precision diabetes care and cardiovascular risk prediction",
+    "query": "forward doi:10.1186/s12916-019-1466-7",
+    "judgement": "N"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2970206392",
+    "title": "When Does Label Smoothing Help?",
+    "query": "forward doi:10.48550/arxiv.1706.04599",
+    "judgement": "R"
+   },
+   {
+    "weakness": "probability_calibration",
+    "found_by": "citation",
+    "id": "https://openalex.org/W1821462560",
+    "title": "Distilling the Knowledge in a Neural Network",
+    "query": "backward doi:10.48550/arxiv.1706.04599",
+    "judgement": "N"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W3007679811",
+    "title": "CheXclusion: Fairness gaps in deep chest X-ray classifiers",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly. Topics: equal opportunity fairness machine learning true positive rate gap; fair classification equal opportunity constraints.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W4288617781",
+    "title": "Fairness Under Unawareness: Assessing Disparity When Protected Class Is Unobserved",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly. Topics: equal opportunity fairness machine learning true positive rate gap; fair classification equal opportunity constraints.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2943927551",
+    "title": "Fairness Constraints: A Flexible Approach for Fair Classification",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly. Topics: equal opportunity fairness machine learning true positive rate gap; fair classification equal opportunity constraints.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2951476734",
+    "title": "Inherent Tradeoffs in Learning Fair Representations",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly. Topics: equal opportunity fairness machine learning true positive rate gap; fair classification equal opportunity constraints.",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "semantic",
+    "id": "https://openalex.org/W2979677835",
+    "title": "Equalized odds postprocessing under imperfect group information",
+    "query": "Recall/TPR differs across protected groups. TPR gaps mean qualified positives are missed unevenly. Topics: equal opportunity fairness machine learning true positive rate gap; fair classification equal opportunity constraints.",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2162670686",
+    "title": "Learning Fair Representations",
+    "query": "backward doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2784397426",
+    "title": "Mitigating Unwanted Biases with Adversarial Learning",
+    "query": "forward doi:10.48550/arxiv.1610.02413",
+    "judgement": "R"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W4288359825",
+    "title": "Improving Fairness in Machine Learning Systems: What Do Industry Practitioners Need?",
+    "query": "forward doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2997277234",
+    "title": "Learning Fair Naive Bayes Classifiers by Discovering and Eliminating Discrimination Patterns",
+    "query": "related doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2116666691",
+    "title": "Building Classifiers with Independency Constraints",
+    "query": "backward doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2100960835",
+    "title": "Fairness through awareness",
+    "query": "backward doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2974817986",
+    "title": "AI Fairness 360: An extensible toolkit for detecting and mitigating algorithmic bias",
+    "query": "forward doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   },
+   {
+    "weakness": "equal_opportunity_gap",
+    "found_by": "citation",
+    "id": "https://openalex.org/W2969896603",
+    "title": "A Survey on Bias and Fairness in Machine Learning",
+    "query": "forward doi:10.48550/arxiv.1610.02413",
+    "judgement": "P"
+   }
+  ],
+  "tally": {
+   "keyword": {},
+   "semantic": {
+    "P": 1,
+    "R": 26
+   },
+   "citation": {
+    "N": 13,
+    "P": 22,
+    "R": 13
+   }
+  },
+  "sampling": "every semantic paper; 8 citation papers per weakness, random.Random(1)"
+ },
+ "network_note": "OpenAlex was reached over IPv6: the IPv4 address of the author's network, shared behind the provider's NAT, had 0 keyless credits left that day",
+ "script": "examples/benchmarks/expansion/measure_expansion.py"
+}

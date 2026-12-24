@@ -274,7 +274,8 @@ def test_search_ranks_by_score_and_reports_stats(stubs):
     out = search_literature("probability calibration", sources=["arXiv", "OpenAlex"], settings=SETTINGS)
     assert [h["id"] for h in out["hits"]] == ["o2"]  # "Unrelated topic" covers none of the query
     assert out["stats"] == {"n_raw": 3, "n_merged": 0, "n_retracted_removed": 1,
-                            "n_off_query_removed": 1, "n_hits": 1}
+                            "n_off_query_removed": 1, "n_hits": 1, "credits_used": 0,
+                            "gate": "lexical"}
     every = search_literature("probability calibration", sources=["arXiv", "OpenAlex"],
                               settings=SETTINGS, min_query_coverage=0)
     assert [h["id"] for h in every["hits"]] == ["o2", "a1"]

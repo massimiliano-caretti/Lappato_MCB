@@ -74,7 +74,7 @@ always queries the enabled web sources, and fails while none is enabled.
 
 ## Tools
 
-The 18 tools are generated from the operation catalogue: name, title,
+The 26 tools are generated from the operation catalogue: name, title,
 description (the operation's docstring with its `Returns:` section and an
 example call), one typed argument per parameter with the `Args:` text as its
 description, domain ids as an `enum`, and the annotations below. Results are
@@ -86,6 +86,7 @@ JSON objects (`structuredContent`).
 | `describe_manifest` | yes | no | Weaknesses of a domain: evidence file, sources, query templates, transplant, next checks, success criteria, evidence schema |
 | `get_thresholds` | yes | no | Detector thresholds of a domain (defaults and effective values) |
 | `evidence_templates` | yes | no | Python code that writes each evidence CSV of a domain |
+| `capture_evidence_files` | no | no | Computes the evidence files of pipeline_health, tabular_generic and fairness from a predictions CSV (and a features CSV) and writes them under `checkpoints/` |
 | `validate_evidence` | yes | no | Checks `checkpoints/*.csv` against the schema; `ok` is false only when a present file lacks required columns; missing files come with a `csv.DictWriter` snippet |
 | `detect_weaknesses` | yes | no | Which weaknesses fire, with severity and evidence summary; no retrieval, no writes |
 | `run_audit` | no | yes, when online | One full cycle; `search=false` skips retrieval, `write_outputs=false` writes nothing |
@@ -93,10 +94,17 @@ JSON objects (`structuredContent`).
 | `summarise_run` | yes | no | Paper counts, cycle metrics, severity counts and most-cited papers of past cycles |
 | `build_report` | no | no | Writes `checkpoints/<run_tag>_report.pdf` (needs the `reports` extra) |
 | `search_literature` | yes | yes, when online | Free-text search without a manifest; retracted works screened, the same work from several sources merged (`also_in`), hits ranked by score; a failing source is reported in `errors` |
+| `find_related_literature` | yes | yes, when online | Citation chasing from one seed (DOI, arXiv id, OpenAlex id): works citing it, cited by it, related to it; offline, the works earlier audits recorded for that seed |
 | `search_web` | yes | yes, always | Web search through the configured web sources (SearXNG, Brave); refused with a hint while none is enabled |
 | `list_sources` | yes | no | Configured sources (`kind` scholarly or web), lanes (hosts) and rate limits |
 | `corpus_stats` | yes | no | Rows of the offline corpus, by source |
-| `score_papers` | yes | no | Local relevance score of given papers for a query, optional trigram reranker |
+| `source_usage` | yes | no | Credits used by this process, remaining and the daily limit per host, as the services report them |
+| `list_models` | yes | no | Optional embedding models: registry, installed, in use |
+| `download_model` | no | yes (huggingface.co) | Downloads one model at its pinned revision and checks every file's SHA-256; writes to `[semantic] models_dir`, outside the sandbox root |
+| `verify_model` | yes | no | Recomputes the SHA-256 of an installed model's files |
+| `remove_model` | no | no | Deletes an installed model |
+| `semantic_similarity` | yes | no | Cosine similarity between a query and texts, with an installed model |
+| `score_papers` | yes | no | Local relevance score of given papers for a query, optional trigram or embedding reranker |
 | `deduplicate_titles` | yes | no | Near-duplicate titles (trigram Jaccard) |
 | `get_configuration` | yes | no | Effective configuration, sandbox root, offline default (API keys masked) |
 | `list_operations` | yes | no | The catalogue with arguments and side effects |
@@ -160,13 +168,21 @@ unless the user asks; report what could not be verified.
   path is resolved (symlinks and `..` included) and rejected unless it stays
   inside the root.
 - Files are written only by `run_audit` (run artefacts under
-  `<project_root>/checkpoints/`, unless `write_outputs=false`) and
-  `build_report` (one PDF in the same folder).
+  `<project_root>/checkpoints/`, unless `write_outputs=false`),
+  `capture_evidence_files` (evidence CSVs in the same folder), `build_report`
+  (one PDF in the same folder), and `download_model` and `remove_model`,
+  which add or delete a model folder under `[semantic] models_dir` (by
+  default `~/.cache/lappato_mcb/models`). That folder is outside the root; it
+  comes from the configuration, never from a tool argument, and the model
+  name must be one of the registry's.
 - Network access happens in online mode, towards the enabled sources a call
   names or a weakness lists: arXiv, OpenAlex, Crossref and JOSS for the
   shipped manifests, and Europe PMC and Semantic Scholar (enabled by default)
-  when `search_literature` names them. `search_web` always goes online, to
-  the web sources you enabled. API keys are sent only to the service they
+  when `search_literature` names them; `OpenAlexSemantic` and
+  `OpenAlexCitations` (the same API) during the expansion pass of an online
+  audit and in `find_related_literature`. `search_web` always goes online, to
+  the web sources you enabled, and `download_model` always fetches from
+  huggingface.co (only the model files; nothing about the project is sent). API keys are sent only to the service they
   belong to; the `[http] mailto` address, empty by default, only to OpenAlex
   and Crossref.
 - Concurrent `run_audit` calls on the same project and domain are
@@ -179,7 +195,7 @@ lappato_mcb/operations/            catalogue shared by every adapter
   registry.py    @operation, Operation, invoke(): argument checks, path
                  resolution, tracing span per call
   context.py     OperationContext: settings, sandbox root, offline default
-  catalog/*.py   the 18 operations (async, Google-style docstrings)
+  catalog/*.py   the 26 operations (async, Google-style docstrings)
 lappato_mcb/mcp_server/
   tools.py       one MCP tool per operation; errors -> {"error": ...}
   resources.py   lappato:// resources, each backed by an operation
@@ -197,7 +213,7 @@ module must be listed in `catalog/__init__.py`. The MCP tool, the CLI
 sub-command and the GUI form are generated from it.
 `tests/unit/operations/test_catalogue.py` checks the docstring covers every
 argument and runs every example (an operation without examples is run with
-no arguments when it has no required parameter, and not run otherwise). It also asserts that there are 18 operations: update
+no arguments when it has no required parameter, and not run otherwise). It also asserts that there are 26 operations: update
 that number.
 
 ## Testing

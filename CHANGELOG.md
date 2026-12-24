@@ -6,6 +6,117 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-24
+
+Finding papers that share no words with the queries. After the keyword
+search, every online cycle expands each weakness detected from evidence
+with one OpenAlex semantic query and with citation chasing from seed papers
+(curated method references, else the best keyword hits). Credits charged by
+the services are counted and reported. Small static embedding models can be
+downloaded on request and read with the standard library, to gate, rerank
+or search the corpus by meaning; nothing uses them by default. The
+expansion was measured online and judged by the author before its defaults
+were set (README, section 9). Behaviour changes to know before upgrading are
+listed under "Upgrading".
+
+### Added
+
+- **Expansion pass** (`engine/expansion.py`, `[expansion]`). For each
+  detected or composite weakness (`weaknesses = "all"` adds the reminders):
+  one request to the new source `OpenAlexSemantic` (OpenAlex
+  `search.semantic`) with the weakness title, its `why_it_matters` and, as
+  "Topics:", its keyword queries; and requests to the new source
+  `OpenAlexCitations` for the works that cite each seed (`forward`), that it
+  cites (`backward`) and that OpenAlex lists as related. Seeds: the curated
+  method references with a DOI or arXiv id, up to `max_seeds` = 3; a
+  weakness without one uses the `seeds_from_papers` = 2 best keyword papers
+  (`papers_as_seeds = "without_references"`, or `"always"`). The seeds are
+  stored in the card and reused, and under `repeat = "once"` a request
+  answered without error is not sent again under the run tag. Expansion hits
+  are compared with every query of the weakness and go through the same
+  retraction screening, deduplication, gate and score as keyword hits.
+- **Provenance of every paper**: `found_by` (`keyword`, `semantic`,
+  `citation`) on paper rows and top papers; citation papers add `relation`
+  and `seed`, semantic ones `source_score`. Cards gain an `expansion` block
+  (requests, answered, failed, skipped, seeds, completed requests, papers
+  kept per `found_by`, `semantic_papers`) and a `relevance_gate` block. The
+  log and the GUI list semantic papers below the top papers under "Found by
+  meaning", because the local score counts shared words.
+- **Operation `find_related_literature`** (CLI, MCP tool, GUI tab "Related
+  papers"): citation chasing from one seed given as DOI, arXiv id or
+  OpenAlex id, optionally ranked and gated by a query; offline it returns the
+  works earlier audits recorded for the same seed and direction.
+- **Credits.** The HTTP client reads `x-ratelimit-*` headers and counts the
+  credits charged per host (cached answers cost nothing). Operation
+  `source_usage`; meta-log columns `n_expansion_requests`,
+  `n_expansion_kept`, `n_credits_used`, `credits_remaining`;
+  `stats.credits_used` in `search_literature`; a warning in the log when less
+  than a tenth of a day's credits is left; a GUI panel. One OpenAlex API key
+  serves the three OpenAlex sources.
+- **Optional embedding models** (`lappato_mcb/semantic/`, `[semantic]`):
+  potion-base-8M, potion-retrieval-32M and potion-base-2M (MinishLab, MIT),
+  1.9 to 32.3 million parameters. Operations `list_models`,
+  `download_model`, `verify_model`, `remove_model` and
+  `semantic_similarity`, also in the GUI. Downloads come from huggingface.co
+  at a pinned revision, only when asked; every file is checked against its
+  SHA-256 and size before any is moved into place, so a failed download
+  changes nothing. The WordPiece tokenizer and the mean pooling are
+  re-implemented with the standard library: on 145 texts the token ids equal
+  Model2Vec 0.13.0's and the embeddings differ by at most 6.1e-7
+  (`examples/benchmarks/semantic/compare_model2vec.py`).
+- **Uses of a model**, each only where configured: `[screening] gate =
+  "semantic"` or `"both"` (cosine similarity with the weakness's queries at
+  least `[semantic] min_similarity` = 0.35); `[semantic] rerank = true`
+  (embedding reranker, reciprocal rank fusion with the local score);
+  `[corpus] ranking = "hybrid"` (BM25 and similarity fused by reciprocal rank
+  fusion); `rank="semantic"` or `"hybrid"` and `gate=...` in
+  `search_literature`; `reranker="semantic"` in `score_papers`. Cards record
+  the model name, revision and SHA-256.
+- **Per-source settings** `min_query_coverage` (lexical floor; -1 uses
+  `[screening]`; `OpenAlexSemantic` has 0) and `replay` (`search` ranks the
+  corpus rows of the source offline; `exact`, used by the two expansion
+  sources, returns the rows that source returned for the same request).
+- `examples/benchmarks/expansion/measure_expansion.py` and every judgement
+  of the measurement in `docs/evaluation/expansion_2026-12-24.json`.
+- The catalogue has 26 operations.
+
+### Changed
+
+- The semantic query includes the keyword queries as topics: without them,
+  26 of 48 top-5 hits were on topic on 10 weaknesses; with them, 48 of 50
+  (on 4 held-out weaknesses 14 of 20 vs 19 of 20).
+- Ties in reciprocal rank fusion share the best rank instead of being
+  broken by input order.
+- GUI: integers are formatted with English digit grouping, as the decimals
+  already were (with an Italian browser, 33155 was shown as "33.155" next to
+  decimals such as "0.25"); a long corpus path wraps inside its panel; the
+  overview describes the expansion step.
+
+### Found and fixed before release
+
+- Citation seeds taken from keyword papers were lost from the second cycle
+  on, because those papers were no longer kept (already seen); they are now
+  stored in the card.
+- A forced download that failed deleted the model already installed.
+
+### Upgrading
+
+- Online cycles send more requests: on six weaknesses, 30 more, costing 84
+  of the cycle's 204 OpenAlex credits. `[expansion] enabled = false`
+  restores the requests of 2.3.0.
+- The new sources `OpenAlexSemantic` and `OpenAlexCitations` are enabled
+  (not general), so the meta-log gains their `n_<source>_hits_raw` and
+  `n_<source>_errors` columns besides the four new ones; an existing meta-log
+  is widened on the next append.
+- `search_literature` stats gain `credits_used` and `gate` (and `model` when
+  a model is used). It refuses `OpenAlexCitations` as a source, whose
+  queries are seeds: use `find_related_literature`.
+- New configuration keys (`[expansion]`, `[semantic]`, `[screening] gate`,
+  `[sources.<name>] min_query_coverage` and `replay`). Configurations of
+  2.3.0 stay valid. `gate = "semantic"` or `"both"`, and `ranking =
+  "hybrid"` with no model installed, behave as documented: the gate raises
+  `configuration_error`, the hybrid ranking falls back to BM25.
+
 ## [2.3.0] — 2026-12-24
 
 Depth over breadth: three manifests (pipeline_health, tabular_generic,

@@ -111,6 +111,9 @@ venue = ""                 # venue reported for hits that carry none (not used b
 api_key = ""               # adapter-specific credential (query parameter or header)
 initial_keywords = 0       # arXiv only: AND-ed keywords on the first attempt
 min_keywords = 0           # arXiv only: widest query tried
+min_query_coverage = -1.0  # lexical relevance gate of this source's hits; -1 = [screening] min_query_coverage
+replay = "search"          # offline: "search" ranks the corpus rows of this source for the query;
+                           # "exact" returns the rows this source returned for the same request
 
 [sources.arXiv]
 adapter = "arxiv"
@@ -128,7 +131,33 @@ endpoint = "https://api.openalex.org/works"
 lane = "api.openalex.org"
 delay_s = 0.25
 filter = "publication_year:>2023"
-api_key = ""               # sent as api_key=; without one, requests share a daily per-IP budget
+api_key = ""               # sent as api_key=; without one, requests share a daily per-IP budget.
+                           # A key set on any OpenAlex source is used by the three of them.
+                           # Cost per request (OpenAlex, 2026-12): keyword or semantic search 10
+                           # credits, a filtered list 1, one work by id 0; a day is 1,000 credits
+                           # without a key (shared per IP address) and 10,000 with a free key.
+
+[sources.OpenAlexSemantic]
+adapter = "openalex_semantic"  # OpenAlex search.semantic: works nearest to the query by meaning, ranked
+                               # on OpenAlex's servers (title, abstract and venue embedded with
+                               # Qwen3-Embedding-0.6B); used by the expansion pass of a cycle
+endpoint = "https://api.openalex.org/works"
+lane = "api.openalex.org"
+delay_s = 1.0                  # OpenAlex allows one semantic search per second
+max_results = 5                # at most 50 per request
+filter = "publication_year:>2018"
+min_query_coverage = 0.0       # no lexical gate: the source ranks by meaning (the semantic gate still applies)
+replay = "exact"
+
+[sources.OpenAlexCitations]
+adapter = "openalex_citations" # citation graph of OpenAlex: works citing a seed (forward), cited by it
+                               # (backward) and related to it; used by the expansion pass of a cycle
+endpoint = "https://api.openalex.org/works"
+lane = "api.openalex.org"
+delay_s = 0.25
+max_results = 25               # candidates per seed and direction, most cited first
+filter = ""                    # extra OpenAlex filter on the returned works, e.g. "publication_year:>2015"
+replay = "exact"
 
 [sources.Crossref]
 adapter = "crossref"
@@ -183,6 +212,53 @@ filter = ""                # extra parameters, e.g. "freshness=py&search_lang=en
 api_key = ""               # X-Subscription-Token header
 
 # ******************************************************************************
+# ** EXPANSION — second pass of an online cycle, after the keyword search: it
+# ** finds papers that do not share the query's words. Requests go to
+# ** OpenAlexSemantic and OpenAlexCitations (each must be enabled), are rate
+# ** limited and cost credits like any other request (see [sources.OpenAlex]).
+# ******************************************************************************
+[expansion]
+enabled = true
+semantic = true                  # one semantic query per weakness: its title, why_it_matters and, as
+                                 # "Topics:", its keyword queries. Without the topics, 26 of 48 hits were
+                                 # on topic on 10 weaknesses (ambiguous words: "seed", "minority",
+                                 # "TPR"); with them, 48 of 50 (2026-12-24, judged by the author)
+citations = true                 # citation chasing from seed papers
+directions = ["forward", "backward", "related"]
+seeds_from_references = true     # curated method references (DOI or arXiv id) of reviewed manifests
+seeds_from_papers = 2            # best papers of the keyword search (by local score) used as seeds ...
+papers_as_seeds = "without_references"  # ... only for weaknesses without a curated reference, or
+                                 # "always". Citations of a reference seed: 8 of 22 sampled on topic;
+                                 # of a keyword-paper seed: 6 of 26 (2026-12-24, judged by the author;
+                                 # weak evidence, the intervals overlap). It also halves the requests.
+max_seeds = 3                    # seeds per weakness and cycle, references first
+weaknesses = "detected"          # "detected" (measured and composite) or "all" (structural reminders too)
+repeat = "once"                  # "once": a request answered without error is not sent again under the
+                                 # run tag (its papers are already kept); "always": every cycle
+
+# ******************************************************************************
+# ** SEMANTIC — optional local embedding model. Nothing is downloaded unless
+# ** asked (`lappato-mcb download-model`, or the download_model operation);
+# ** the models are read with the standard library (no extra package).
+# ******************************************************************************
+[semantic]
+model = "auto"                   # installed model to use: a name from list-models, "auto" (the first
+                                 # installed one in list-models order) or "" (none). It is loaded only
+                                 # when a feature below asks for it; nothing uses it by default.
+models_dir = ""                  # "" = $XDG_CACHE_HOME/lappato_mcb/models, else ~/.cache/lappato_mcb/models
+# Semantic gate ([screening] gate = "semantic" or "both"): cosine between a paper's title and
+# abstract and the weakness's queries (or the search query). With potion-base-8M on the 132 papers
+# of the three stored demo harvests (2026-12-24), 0.35 removed 7, six of them off-topic on
+# inspection, and no gold topic of examples/benchmarks/recall. Static embeddings ignore context:
+# papers on camera or crop-model "calibration" scored 0.56-0.66 against classifier calibration,
+# so this gate is weaker than the lexical one on that set. A judgement, not a validated cut-off.
+min_similarity = 0.35
+rerank = false                   # rerank kept papers by similarity (reciprocal rank fusion with the
+                                 # local score) unless a reranker is passed to LAPPATO_MCB; off by
+                                 # default: its effect on ranking quality has not been measured
+max_tokens = 512                 # tokens embedded per text, as in the reference implementation
+
+# ******************************************************************************
 # ** LITERATURE — ad-hoc search outside an audit.
 # ******************************************************************************
 [literature]
@@ -224,6 +300,10 @@ retracted = "drop"
 # them off-topic on inspection, and no gold topic of examples/benchmarks/recall;
 # it is a judgement on 132 papers, not a validated cut-off.
 min_query_coverage = 0.25
+# Relevance gate: "lexical" (min_query_coverage above, per source),
+# "semantic" (min_similarity of [semantic]; needs an installed model) or
+# "both" (a paper must pass the two). See the measurement under [semantic].
+gate = "lexical"
 
 # ******************************************************************************
 # ** RERANKER — how an optional reranker is blended into the lexical score.
@@ -239,7 +319,9 @@ rrf_k = 60                # Cormack, Clarke & Buettcher (SIGIR 2009)
 # ******************************************************************************
 [corpus]
 search_k = 5              # corpus rows returned per (query, source) in an offline audit
-ranking = "bm25"          # "bm25" (Okapi BM25) or "overlap" (distinct query tokens matched)
+ranking = "bm25"          # "bm25" (Okapi BM25), "overlap" (distinct query tokens matched) or
+                          # "hybrid" (BM25 and embedding similarity, reciprocal rank fusion; needs a
+                          # model in [semantic], else BM25)
 bm25_k1 = 1.2             # term-frequency saturation (Lucene default)
 bm25_b = 0.75             # document-length normalisation (Lucene default)
 

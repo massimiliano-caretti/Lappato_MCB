@@ -43,7 +43,7 @@ def run(name, ctx, **arguments):
 
 
 def test_catalogue_size_and_unique_names():
-    assert len(NAMES) == len(set(NAMES)) == 19
+    assert len(NAMES) == len(set(NAMES)) == 26
 
 
 @pytest.mark.parametrize("op", OPERATIONS, ids=NAMES)
@@ -83,9 +83,18 @@ EXAMPLES = [(op.name, ex) for op in OPERATIONS for ex in (op.examples or ({},))
 
 
 @pytest.mark.parametrize("name, arguments", EXAMPLES, ids=[f"{n}-{i}" for i, (n, _) in enumerate(EXAMPLES)])
-def test_documented_examples_execute(sandbox, name, arguments):
+def test_documented_examples_execute(sandbox, name, arguments, monkeypatch):
     if name == "build_report":
         pytest.importorskip("matplotlib")
+    if name == "download_model":  # no network in tests: the download itself is tested elsewhere
+        import lappato_mcb.semantic as semantic
+
+        monkeypatch.setattr(semantic, "download_model", lambda model, settings, force=False: {
+            "name": model, "path": "", "downloaded": False, "bytes": 0, "files": []})
+    if name == "semantic_similarity":  # no model is installed in tests: documented refusal
+        with pytest.raises(InvalidArgumentError, match="no embedding model"):
+            run(name, sandbox, **arguments)
+        return
     if name == "search_web":  # web sources are disabled by default: documented refusal
         with pytest.raises(InvalidArgumentError, match="no web search source"):
             run(name, sandbox, **arguments)

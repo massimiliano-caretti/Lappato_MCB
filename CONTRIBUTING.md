@@ -28,7 +28,8 @@ PRs that break one of these will be asked to rework.
    in the canonical request order; avoid randomised tie-breaks and
    hash-order iteration.
 5. **No paid services** in the core path: no API key required, no LLM,
-   no embedding service.
+   no paid embedding service. Embedding models are optional downloads read
+   with the standard library, and never decide whether a weakness fires.
 6. **Auditable activation.** Every weakness states in code when it fires
    (`evidence_check`) and what it suggests (`transplant`). Thresholds
    live in the manifest's `DEFAULT_THRESHOLDS`; a new or changed value gets
@@ -64,7 +65,7 @@ PRs that break one of these will be asked to rework.
   `lappato_mcb/operations/catalog/` with a complete docstring and at least
   one example (not enforced, but untested otherwise);
   `tests/unit/operations/test_catalogue.py` runs every example and asserts
-  the number of operations (18), which must be updated.
+  the number of operations (26), which must be updated.
 - **Threshold and score-weight reviews** with a citation or measurement
   (`examples/benchmarks/scoring/validate_score.py` for weights).
 - **Gold-set extensions** with a short `rationale` per topic.

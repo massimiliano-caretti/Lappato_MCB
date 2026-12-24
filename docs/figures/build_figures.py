@@ -33,7 +33,9 @@ ROOT = HERE.parents[1]
 _S = get_settings()
 SOURCES = _S.enabled_sources()
 GENERAL_SOURCES = _S.general_sources()
-N_SCHOLARLY = sum(1 for s in _S.sources.values() if s.kind == "scholarly" and s.enabled)
+_EXPANSION_ADAPTERS = ("openalex_semantic", "openalex_citations")  # further OpenAlex endpoints, not services
+N_SCHOLARLY = sum(1 for s in _S.sources.values()
+                  if s.kind == "scholarly" and s.enabled and s.adapter not in _EXPANSION_ADAPTERS)
 N_WEB = sum(1 for s in _S.sources.values() if s.kind == "web")
 DEFAULT_JACCARD_TAU = get_settings().dedup.jaccard_tau
 
@@ -336,7 +338,7 @@ def fig_interfaces(t: Theme):
     # library
     b += rect(28, 410, 1144, 76, t.card, stroke=t.hair, rx=12)
     b += text(52, 444, "lappato_mcb layers", size=17, fill=t.ink, weight=650)
-    b += text(52, 468, "engine · detection · manifests · validation · retrieval · sources · reporting · foundation",
+    b += text(52, 468, "engine · detection · manifests · validation · retrieval · semantic · sources · reporting · foundation",
               size=14, fill=t.ink2)
     b += text(1148, 444, "never imports the MCP server or the GUI", size=13.5, fill=t.ink2, anchor="end")
     b += text(1148, 468, "(tests/architecture/test_layout.py)", size=13.5, fill=t.muted, anchor="end", mono=True)
@@ -370,8 +372,9 @@ def fig_anatomy(t: Theme):
             ("detection/", "evidence gate · severity", False),
             ("validation/", f"CSV contracts · {n_schemas} JSON Schemas", False)]),
         ("Retrieval", "network or local corpus", [
-            ("sources/", f"{N_SCHOLARLY} scholarly + {N_WEB} web · per-host lanes", False),
+            ("sources/", f"{N_SCHOLARLY} scholarly + {N_WEB} web · credits", False),
             ("retrieval/", f"score · dedup τ {DEFAULT_JACCARD_TAU:.2f} · corpus", False),
+            ("semantic/", "embedding models, on request", True),
             ("rerankers/", "optional trigram reranker", False)]),
         ("Foundation", "shared by every layer", [
             ("settings", "TOML + environment", False),
@@ -418,10 +421,10 @@ def fig_physiology(t: Theme):
         ("Read context", "load_context()", "{run_tag}_lappato_context.json fills query placeholders; a bad file is logged", "per cycle"),
         ("Detect", "detect(manifest, folder)", "evidence gate, then severity and summary; runs in a worker thread", "per weakness"),
         ("Plan", "render_query()", "queries of each active weakness × its sources → fetch requests", "per active weakness"),
-        ("Fetch", "fetch_in_order()", "one lane per host, lanes concurrent, delay_s (widened to the host's advertised rate) inside a lane · offline: BM25 on the local corpus", "per request"),
-        ("Admit & score", "HarvestState.admit()", f"retraction screen → DOI / arXiv-id dedup → title-trigram dedup (τ {DEFAULT_JACCARD_TAU:.2f}) → score_hit()", "per hit"),
-        ("Rerank", "apply_reranker()", "optional; additive or reciprocal-rank-fusion blend, then sort", "per active weakness"),
-        ("Card", "build_card()", "severity change vs last card, top papers, new vs already-seen counts", "per active weakness"),
+        ("Fetch", "fetch_in_order()", "keyword pass: one lane per host, lanes concurrent, delay_s inside a lane · offline: BM25 on the local corpus", "per request"),
+        ("Gate, admit, score", "_absorb()", f"relevance gate → retraction screen → id/title dedup (τ {DEFAULT_JACCARD_TAU:.2f}) → score_hit()", "per hit"),
+        ("Expand", "_plan_expansion()", "OpenAlex semantic query and citation chasing from seed papers; hits go through step 5", "per detected weakness"),
+        ("Rerank & card", "build_card()", "optional rerank; severity change, top papers with how each was found", "per active weakness"),
         ("Persist", "_store() · _persist_cycle()", "papers, corpus, cards, log.md, meta.csv; each file switchable in [stages]", "per weakness / cycle"),
     ]
     W, H = 1200, 600
@@ -449,8 +452,9 @@ def fig_physiology(t: Theme):
               t.blue, sw=2, dash="6 6", arrow="a-blue")
     b += text(xs[2], ys[0] - 36, "next cycle (daemon only) · stop() ends the loop", size=13, fill=t.blue)
     return W, H, b, "Physiology: one audit cycle", (
-        "Eight steps in code order: read context, detect, plan queries, fetch through per-host lanes, "
-        "admit and score hits, optional rerank, build cards, persist outputs; the daemon repeats the cycle.")
+        "Eight steps in code order: read context, detect, plan queries, fetch the keyword queries through "
+        "per-host lanes, gate, admit and score hits, expand with OpenAlex semantic search and citation chasing, "
+        "rerank and build cards, persist outputs; the daemon repeats the cycle.")
 
 
 # ******************************************************************************

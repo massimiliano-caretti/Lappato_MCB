@@ -2,8 +2,9 @@
 # ║ SCRIPT    lappato_mcb/retrieval/corpus.py
 # ║ FUNCTION  Append-only local corpus of harvested papers (one JSON object per
 # ║           line) with an in-memory inverted index ranked by Okapi BM25 (or
-# ║           by distinct-token overlap), and a gateway that lets an audit
-# ║           replay the corpus instead of the network.
+# ║           by distinct-token overlap, or hybrid with an embedding model), and
+# ║           a gateway that lets an audit replay the corpus instead of the
+# ║           network (ranked search, or the exact rows a request returned).
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -15,12 +16,15 @@ from collections import Counter, OrderedDict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..foundation.files import append_text
 from ..foundation.tracing import span
 from ..sources.gateway import FetchOutcome
 from .fingerprint import normalise_title
+
+if TYPE_CHECKING:  # pragma: no cover
+    from ..semantic import SemanticScorer
 
 _TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]{2,}")
 
@@ -48,19 +52,22 @@ class Ranking:
     """How corpus rows are ranked for a query.
 
     Attributes:
-        method: ``"bm25"`` or ``"overlap"``.
+        method: ``"bm25"``, ``"overlap"`` or ``"hybrid"`` (BM25 fused with
+            embedding similarity when a scorer is given, else BM25).
         k1: BM25 term-frequency saturation.
         b: BM25 document-length normalisation (0 = none, 1 = full).
+        rrf_k: Constant of the reciprocal rank fusion of the hybrid ranking.
     """
 
     method: str = "bm25"
     k1: float = 1.2
     b: float = 0.75
+    rrf_k: int = 60
 
     @classmethod
-    def from_settings(cls, settings: Any) -> Ranking:
+    def from_settings(cls, settings: Any, rrf_k: int = 60) -> Ranking:
         """Build from a ``[corpus]`` section."""
-        return cls(settings.ranking, settings.bm25_k1, settings.bm25_b)
+        return cls(settings.ranking, settings.bm25_k1, settings.bm25_b, rrf_k)
 
 
 # ******************************************************************************
@@ -91,6 +98,7 @@ class CorpusCache:
         self._total_length = 0
         self._inode: int | None = None
         self._offset = 0  # bytes of the file already indexed
+        self._vectors: dict[str, list] = {}  # model sha -> embedding per row (hybrid ranking)
 
     @property
     def path(self) -> Path:
@@ -122,29 +130,67 @@ class CorpusCache:
     def __len__(self) -> int:
         return len(self._load())
 
-    def search(self, query: str, k: int = 5, *, source: str | None = None) -> list[dict]:
+    def search(self, query: str, k: int = 5, *, source: str | None = None,
+               scorer: SemanticScorer | None = None) -> list[dict]:
         """Return up to ``k`` rows ranked for ``query``.
 
         Args:
             query: Free text.
             k: Maximum number of rows.
             source: Keep only rows whose ``source`` equals this name.
+            scorer: With the ``hybrid`` ranking, the embedding model: the BM25
+                ranking and the similarity ranking of the rows are fused by
+                reciprocal rank fusion, so rows without a shared word can rank.
 
         Returns:
             Matching rows, best first (the stored dicts; do not mutate them).
         """
         wanted = corpus_tokens(query)
-        if not wanted or k <= 0:
+        hybrid = scorer is not None and self._ranking.method == "hybrid"
+        if (not wanted and not hybrid) or k <= 0:
             return []
-        with span("corpus.search") as trace:
+        with span("corpus.search", hybrid=hybrid) as trace:
             with self._lock:
                 rows = self._load()
-                scores = self._score(wanted, len(rows))
-            if source is not None:
-                scores = {i: v for i, v in scores.items() if rows[i].get("source") == source}
-            ranked = sorted(scores, key=lambda i: (-scores[i], -_year(rows[i]), i))
-            trace.update(n_rows=len(rows), n_candidates=len(scores))
+                scores = self._score(wanted, len(rows)) if wanted else {}
+                if source is not None:
+                    scores = {i: v for i, v in scores.items() if rows[i].get("source") == source}
+                ranked = sorted(scores, key=lambda i: (-scores[i], -_year(rows[i]), i))
+                if hybrid:
+                    ranked = self._fuse(query, ranked, rows, source, scorer)
+            trace.update(n_rows=len(rows), n_candidates=len(ranked))
             return [rows[i] for i in ranked[:k]]
+
+    def replay(self, query: str, k: int = 5, *, source: str) -> list[dict]:
+        """Rows recorded for exactly this ``(source, query)`` request, in file order."""
+        with self._lock:
+            rows = self._load()
+            found = [r for r in rows if r.get("source") == source and r.get("query") == query]
+        return found[:k] if k > 0 else []
+
+    def _fuse(self, query: str, lexical: list[int], rows: list[dict], source: str | None,
+              scorer: SemanticScorer) -> list[int]:
+        """Reciprocal rank fusion of the lexical ranking and the similarity ranking."""
+        from ..semantic import paper_text
+
+        vectors = self._vectors.setdefault(scorer.embedder.model_sha, [])
+        while len(vectors) < len(rows):
+            vectors.append(None)
+        target = scorer.vector(query)
+        similarity: dict[int, float] = {}
+        for i, row in enumerate(rows):
+            if source is not None and row.get("source") != source:
+                continue
+            if vectors[i] is None:
+                vectors[i] = scorer.embedder.embed_one(paper_text(row))
+            similarity[i] = sum(a * b for a, b in zip(target, vectors[i]))
+        semantic = sorted(similarity, key=lambda i: (-similarity[i], -_year(rows[i]), i))
+        k = self._ranking.rrf_k
+        fused: dict[int, float] = {}
+        for ranking in (lexical, semantic):
+            for rank, i in enumerate(ranking, start=1):
+                fused[i] = fused.get(i, 0.0) + 1.0 / (k + rank)
+        return sorted(fused, key=lambda i: (-fused[i], -_year(rows[i]), i))
 
     def _score(self, wanted: set[str], n_rows: int) -> dict[int, float]:
         index = self._index
@@ -187,6 +233,7 @@ class CorpusCache:
                 return self._rows
             self._rows, self._index, self._lengths, self._total_length = [], {}, [], 0
             self._inode, self._offset = inode, 0
+            self._vectors = {}
             self._read_from(0)
             return self._rows
 
@@ -309,13 +356,19 @@ class CorpusGateway:
     Args:
         cache: The corpus.
         search_k: Corpus rows returned per (source, query) request, at most.
+        exact_sources: Sources replayed exactly (``replay = "exact"``): a
+            request gets the rows recorded for the same source and text.
+        scorer: Embedding model for the ``hybrid`` corpus ranking.
     """
 
     offline = True
 
-    def __init__(self, cache: CorpusCache, search_k: int):
+    def __init__(self, cache: CorpusCache, search_k: int, *, exact_sources: Iterable[str] = (),
+                 scorer: SemanticScorer | None = None):
         self._cache = cache
         self._k = search_k
+        self._exact = frozenset(exact_sources)
+        self._scorer = scorer
 
     def lane(self, source: str) -> str:
         return "corpus"
@@ -324,7 +377,11 @@ class CorpusGateway:
         return 0.0
 
     async def fetch(self, source: str, query: str, max_results: int) -> FetchOutcome:
-        rows = self._cache.search(query, k=min(self._k, max_results), source=source)
+        if source in self._exact:
+            rows = self._cache.replay(query, k=max_results, source=source)
+        else:
+            rows = self._cache.search(query, k=min(self._k, max_results), source=source,
+                                      scorer=self._scorer)
         return FetchOutcome(source, query, [dict(r) for r in rows])
 
 

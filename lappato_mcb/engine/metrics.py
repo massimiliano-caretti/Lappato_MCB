@@ -40,6 +40,7 @@ def meta_log_columns(sources: Sequence[str]) -> list[str]:
         *(errors_column(s) for s in sources),
         "n_id_dedup_blocked", "n_fp_dedup_blocked", "n_retracted_blocked",
         "n_off_query_blocked", "n_papers_kept", "first_paper_seconds",
+        "n_expansion_requests", "n_expansion_kept", "n_credits_used", "credits_remaining",
     ]
 
 
@@ -71,6 +72,10 @@ class CycleMetrics:
     n_off_query_blocked: int = 0
     n_papers_kept: int = 0
     first_paper_seconds: float | None = None
+    n_expansion_requests: int = 0
+    n_expansion_kept: int = 0
+    n_credits_used: int = 0
+    credits_remaining: int | None = None
     _t0: float = field(default_factory=time.monotonic, repr=False)
 
     def add_source_hits(self, source: str, n: int) -> None:
@@ -80,6 +85,13 @@ class CycleMetrics:
     def add_source_error(self, source: str, n: int = 1) -> None:
         """Count a request of ``source`` that failed after all retries."""
         self.errors[source] = self.errors.get(source, 0) + int(n)
+
+    def add_credits(self, credits: int, remaining: int | None) -> None:
+        """Add the credits one request was charged; keep the smallest budget left reported."""
+        self.n_credits_used += int(credits or 0)
+        if remaining is not None:
+            self.credits_remaining = (remaining if self.credits_remaining is None
+                                      else min(self.credits_remaining, remaining))
 
     def mark_first_paper(self) -> None:
         """Record the latency to the first kept paper (first call only)."""
@@ -100,6 +112,10 @@ class CycleMetrics:
             "n_off_query_blocked": self.n_off_query_blocked,
             "n_papers_kept": self.n_papers_kept,
             "first_paper_seconds": "" if self.first_paper_seconds is None else self.first_paper_seconds,
+            "n_expansion_requests": self.n_expansion_requests,
+            "n_expansion_kept": self.n_expansion_kept,
+            "n_credits_used": self.n_credits_used,
+            "credits_remaining": "" if self.credits_remaining is None else self.credits_remaining,
         }
         row.update({hits_column(s): n for s, n in self.hits_raw.items()})
         row.update({errors_column(s): n for s, n in self.errors.items()})

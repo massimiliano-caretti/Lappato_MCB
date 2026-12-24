@@ -14,7 +14,7 @@ import { getCatalogue, getManifests, getSources } from "../store.js";
 // *****************************************************************************
 const STEPS = [
   ["Detect", "Detectors read the evidence CSVs your pipeline writes to checkpoints/ and grade each weakness."],
-  ["Retrieve", "Queries go to the configured sources (or to the local corpus offline): weaknesses detected from evidence first, every cycle; structural reminders once per run tag by default."],
+  ["Retrieve", "Queries go to the configured sources (or to the local corpus offline): weaknesses detected from evidence first, every cycle; structural reminders once per run tag by default. Online, detected weaknesses are then expanded: an OpenAlex semantic query and citation chasing from seed papers (curated method references, else the best keyword hits)."],
   ["Screen and rank", "Works that Crossref or OpenAlex mark as retracted, retraction notices and their copies from other sources are dropped by default; duplicates are removed by identifier (arXiv id, DOI, URL) and by title-trigram similarity; hits containing less than a quarter of the query's words are dropped; the rest is scored."],
   ["Record", "Papers, card history, a Markdown log and a metrics row are appended under checkpoints/, the latest cards are rewritten, and online cycles add their papers to the corpus."],
 ];

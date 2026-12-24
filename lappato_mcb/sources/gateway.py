@@ -40,6 +40,9 @@ class FetchOutcome:
         error: ``"<ExceptionType>: <message>"`` after the last failed attempt.
         attempts: Requests issued, retries included.
         duration_ms: Wall time spent, retries and back-off included.
+        credits: Credits the service reported charging (retries included;
+            0 for services that report none and for cached answers).
+        credits_remaining: Budget left today as last reported, or None.
     """
 
     source: str
@@ -48,6 +51,8 @@ class FetchOutcome:
     error: str = ""
     attempts: int = 1
     duration_ms: float = 0.0
+    credits: int = 0
+    credits_remaining: int | None = None
 
     @property
     def ok(self) -> bool:
@@ -137,21 +142,40 @@ class OnlineGateway:
         http = self._settings.http
         started = time.perf_counter()
         attempts = http.max_retries + 1
+        credits, remaining = 0, None
         with span("sources.fetch", source=source) as trace:
             for attempt in range(1, attempts + 1):
-                try:
-                    hits = await offload(adapter.search, query, max_results)
-                except Exception as exc:  # transport and parsing failures alike
+                hits, exc, used, left = await offload(self._metered, adapter, query, max_results)
+                credits += used
+                remaining = left if left is not None else remaining
+                if exc is not None:  # transport and parsing failures alike
                     error = f"{type(exc).__name__}: {exc}"
                     wait = self._retry_policy(exc, attempt, http)
                     if attempt < attempts and wait is not None:
                         await self._sleep(wait)
                         continue
-                    trace.update(attempts=attempt, n_hits=0, failed=True)
-                    return FetchOutcome(source, query, [], error, attempt, _ms(started))
-                trace.update(attempts=attempt, n_hits=len(hits or []))
-                return FetchOutcome(source, query, list(hits or []), "", attempt, _ms(started))
+                    trace.update(attempts=attempt, n_hits=0, failed=True, credits=credits)
+                    return FetchOutcome(source, query, [], error, attempt, _ms(started), credits, remaining)
+                trace.update(attempts=attempt, n_hits=len(hits or []), credits=credits)
+                return FetchOutcome(source, query, list(hits or []), "", attempt, _ms(started),
+                                    credits, remaining)
         raise AssertionError("unreachable")  # pragma: no cover
+
+    def _metered(self, adapter: SourceAdapter, query: str, max_results: int):
+        """Run one adapter call in this worker thread and meter its credits."""
+        metering = getattr(self.http, "metering", None)  # absent on custom clients
+        if metering is None:
+            try:
+                return adapter.search(query, max_results), None, 0, None
+            except Exception as exc:
+                return None, exc, 0, None
+        with metering() as meter:
+            try:
+                hits, exc = adapter.search(query, max_results), None
+            except Exception as error:
+                hits, exc = None, error
+        left = min(meter.remaining.values()) if meter.remaining else None
+        return hits, exc, meter.credits, left
 
 
 def retry_delay(exc: BaseException, attempt: int, http: HttpSettings) -> float | None:

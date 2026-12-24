@@ -81,17 +81,7 @@ def build_card(
         "n_seen_before": len(paper_keys & prior_keys),
         "searched": searched,
         "harvest_complete": harvest_complete,
-        "top_papers": [
-            {
-                "source": source,
-                "id": p.get("id", ""),
-                "title": p.get("title", ""),
-                "year": p.get("year", ""),
-                "url": p.get("url", ""),
-                "score": p.get("lappato_score", 0.0),
-            }
-            for source, p in papers[:top_n]
-        ],
+        "top_papers": [top_paper(source, p) for source, p in papers[:top_n]],
         "why_it_matters": weakness.get("why_it_matters", ""),
         "next_checks": list(weakness.get("next_checks") or []),
         "success_criteria": list(weakness.get("success_criteria") or []),
@@ -104,9 +94,29 @@ def build_card(
     return card
 
 
+def top_paper(source: str, paper: dict[str, Any]) -> dict[str, Any]:
+    """Card entry of one kept paper."""
+    return {
+        "source": source,
+        "id": paper.get("id", ""),
+        "title": paper.get("title", ""),
+        "year": paper.get("year", ""),
+        "url": paper.get("url", ""),
+        "score": paper.get("lappato_score", 0.0),
+        "found_by": paper.get("lappato_found_by", "keyword"),
+        **{k: paper[v] for k, v in (("relation", "relation"), ("seed", "seed"),
+                                    ("semantic_similarity", "lappato_semantic_similarity"),
+                                    ("source_score", "source_score"))
+           if paper.get(v) not in (None, "")},
+    }
+
+
 # ******************************************************************************
 # ** MARKDOWN LOG
 # ******************************************************************************
+
+
+_RELATIONS = {"forward": "cites", "backward": "cited by", "related": "related to"}
 
 
 def paper_markdown(source: str, paper: dict, abstract_chars: int) -> list[str]:
@@ -116,6 +126,13 @@ def paper_markdown(source: str, paper: dict, abstract_chars: int) -> list[str]:
         meta += f", {paper['venue']}"
     if paper.get("cited_by_count"):
         meta += f", cited {paper['cited_by_count']}×"
+    how = paper.get("lappato_found_by")
+    if how == "citation":
+        meta += f", {_RELATIONS.get(paper.get('relation'), 'linked to')} {paper.get('seed', 'a seed')}"
+    elif how == "semantic":
+        meta += ", found by semantic search"
+    if isinstance(paper.get("lappato_semantic_similarity"), (int, float)):
+        meta += f", similarity {float(paper['lappato_semantic_similarity']):.2f}"
     lines = [f"- **{' '.join((paper.get('title') or '').split())}**  _({meta})_"]
     if paper.get("url"):
         lines.append(f"  <{paper['url']}>")
@@ -159,6 +176,13 @@ def weakness_markdown(
         for source, paper in papers[:top_n]:
             lines.extend(paper_markdown(source, paper, abstract_chars))
         lines.append("")
+        by_meaning = [(s, p) for s, p in papers[top_n:] if p.get("lappato_found_by") == "semantic"]
+        if by_meaning:
+            lines.append(f"**Found by meaning** (OpenAlex semantic search), below the top {top_n} because "
+                         "the local score counts shared words:")
+            for source, paper in by_meaning:
+                lines.extend(paper_markdown(source, paper, abstract_chars))
+            lines.append("")
     elif search_note:
         lines.append(f"_{search_note}_\n")
     else:
@@ -269,5 +293,6 @@ __all__ = [
     "reference_markdown",
     "skipped_search_note",
     "start_banner",
+    "top_paper",
     "weakness_markdown",
 ]

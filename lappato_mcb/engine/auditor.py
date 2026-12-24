@@ -1,7 +1,8 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/engine/auditor.py
 # ║ FUNCTION  The audit cycle orchestrator (class LAPPATO_MCB): detection ->
-# ║           query rendering -> concurrent, rate-limited retrieval ->
+# ║           query rendering -> concurrent, rate-limited keyword retrieval ->
+# ║           expansion (semantic search, citation chasing) -> relevance gate,
 # ║           deduplication and scoring -> optional reranking -> cards, log
 # ║           and metrics. Runs once (sync or async) or as a daemon thread.
 # ╚═════════════════════════════════════════════════════════════════════════════
@@ -20,16 +21,26 @@ from typing import Any
 from ..detection import STATUSES, Detection, detect
 from ..foundation.concurrency import offload, run_sync
 from ..foundation.errors import InvalidArgumentError
-from ..foundation.settings import Settings, get_settings
+from ..foundation.settings import RerankerSettings, Settings, get_settings
 from ..foundation.structured_logging import get_logger
 from ..foundation.tracing import span
 from ..retrieval.corpus import CorpusCache, CorpusGateway, Ranking
 from ..retrieval.reranking import Reranker, apply_reranker, audit_metadata
 from ..retrieval.scoring import ScoreWeights, query_coverage, score_hit
 from ..retrieval.screening import is_retraction_related, mark_copy
+from ..semantic import (
+    EmbeddingReranker,
+    SemanticScorer,
+    active_scorer,
+    gate_mode,
+    needs_model,
+    passes_gate,
+)
 from ..sources import FetchOutcome, FetchRequest, Gateway, OnlineGateway, fetch_in_order
 from ..sources.base import RETRACTION_MARKERS
+from ..sources.http import shared_client
 from . import cards as render
+from . import expansion as expand
 from .artefacts import ArtefactWriter, RunArtefacts, iter_jsonl, last_recorded_cycle
 from .harvest import HarvestState, paper_key
 from .metrics import CycleMetrics, MetaLogWriter
@@ -37,7 +48,7 @@ from .queries import load_context, render_query
 
 _LOG = get_logger("engine")
 # Hit keys copied into a paper row only when the source set them.
-_OPTIONAL_ROW_KEYS = (*RETRACTION_MARKERS, "kind", "engine")
+_OPTIONAL_ROW_KEYS = (*RETRACTION_MARKERS, "kind", "engine", "relation", "seed", "source_score")
 
 # ******************************************************************************
 # ** CYCLE RESULT
@@ -113,6 +124,18 @@ class _WeaknessPlan:
     order: int = 0
     previous_card: dict | None = None
     skipped: bool = False
+    semantic_text: str = ""
+    expansion: list[FetchRequest] = field(default_factory=list)
+    expansion_answered: int = 0
+    expansion_skipped: int = 0
+    expansion_failed: int = 0
+    expansion_done: list[str] = field(default_factory=list)
+    expansion_seeds: list[str] = field(default_factory=list)
+
+    @property
+    def relevance_texts(self) -> list[str]:
+        """Texts a paper is compared with: the weakness's queries and its semantic query."""
+        return [*self.queries, self.semantic_text] if self.semantic_text else list(self.queries)
 
     @property
     def origin(self) -> str:
@@ -141,7 +164,9 @@ class LAPPATO_MCB:
         fp_tau: Title-similarity threshold for deduplication.
         score_weights: Weights of the local relevance score.
         http_max_retries: Retries per failed request.
-        reranker: Optional object satisfying :class:`Reranker`.
+        reranker: Optional object satisfying :class:`Reranker`; without one,
+            the installed embedding model reranks when ``[semantic] rerank``
+            is true.
         reranker_weight: Blend weight of the reranker.
         reranker_floor: Additive mode: reranker scores below are ignored.
         blend_mode: ``"additive"`` or ``"rrf"``.
@@ -194,10 +219,20 @@ class LAPPATO_MCB:
         self._offline = bool(offline)
         self._cache = CorpusCache(
             Path(corpus_path) if corpus_path else self._checkpoints / s.paths.corpus_filename,
-            Ranking.from_settings(s.corpus),
+            Ranking.from_settings(s.corpus, s.reranker.rrf_k),
         )
         self._gateway = gateway
         self._weights = ScoreWeights.from_settings(s)
+        wants_model = (needs_model(s, offline=bool(offline))
+                       or (reranker is None and s.semantic.rerank and s.stages.rerank))
+        self._scorer: SemanticScorer | None = active_scorer(s) if wants_model else None
+        self._gate = gate_mode(s, self._scorer)
+        self._rerank_settings = s.reranker
+        if reranker is None and self._scorer is not None and s.semantic.rerank:
+            reranker = EmbeddingReranker(self._scorer)
+            # rank fusion: the benchmark of docs/reranker_benchmark_phase05.md found the
+            # additive blend discards a reranker on another scale
+            self._rerank_settings = RerankerSettings("rrf", 1.0, 0.0, s.reranker.rrf_k)
         self._reranker = reranker
         self._reranker_audit = audit_metadata(reranker) if reranker is not None else {}
 
@@ -323,16 +358,25 @@ class LAPPATO_MCB:
             sections: dict[str, list[str]] = {"detected": [], "reminder": []}
             cards: list = []
             stopped = False
-            async with aclosing(self._fetch_all(plans)) as answers:
+            async with aclosing(self._fetch_all([r for p in plans for r in p.requests])) as answers:
                 for plan in plans:
                     async for request, outcome in _take(answers, len(plan.requests)):
                         self._absorb(plan, request, outcome, metrics, cycle)
-                    self._screen_late_copies(plan, metrics)
                     stopped = stopped or plan.answered < len(plan.requests)
-                    card, lines = await self._finalise(plan, cycle)
-                    cards.append((plan.order, card))
-                    sections[plan.detection.status].extend(lines)
+            if not stopped:
+                self._plan_expansion(plans, metrics)
+                async with aclosing(self._fetch_all([r for p in plans for r in p.expansion])) as answers:
+                    for plan in plans:
+                        async for request, outcome in _take(answers, len(plan.expansion)):
+                            self._absorb(plan, request, outcome, metrics, cycle, expansion=True)
+                        stopped = stopped or plan.expansion_answered < len(plan.expansion)
+            for plan in plans:
+                self._screen_late_copies(plan, metrics)
+                card, lines = await self._finalise(plan, cycle)
+                cards.append((plan.order, card))
+                sections[plan.detection.status].extend(lines)
             cards = [card for _, card in sorted(cards, key=lambda oc: oc[0])]
+            self._note_budget(metrics)
 
             row = metrics.finalise()
             await offload(self._persist_cycle, cycle, started, detections, sections, row)
@@ -366,12 +410,28 @@ class LAPPATO_MCB:
             ] if s.stages.search and not skipped else []
             plans.append(_WeaknessPlan(weakness, detection, queries, requests,
                                        raw_hits={src: 0 for src in s.enabled_sources()},
-                                       order=order, previous_card=previous, skipped=skipped))
+                                       order=order, previous_card=previous, skipped=skipped,
+                                       semantic_text=expand.semantic_query(weakness, queries)))
         plans.sort(key=lambda p: p.detection.status == "reminder")  # stable: manifest order kept
         return plans
 
-    async def _fetch_all(self, plans: list[_WeaknessPlan]) -> AsyncIterator[tuple[FetchRequest, FetchOutcome]]:
-        requests = [r for plan in plans for r in plan.requests]
+    def _plan_expansion(self, plans: list[_WeaknessPlan], metrics: CycleMetrics) -> None:
+        """Expansion requests of every weakness searched this cycle (``[expansion]``)."""
+        e = self._settings.expansion
+        if not (e.enabled and self._settings.stages.search):
+            return
+        for plan in plans:
+            if not plan.requests or plan.skipped:
+                continue
+            if e.weaknesses == "detected" and plan.detection.status == "reminder":
+                continue
+            previous = (plan.previous_card or {}).get("expansion") or {}
+            plan.expansion, plan.expansion_skipped, plan.expansion_seeds = expand.requests_for(
+                plan.weakness, [p for _, p in plan.papers], self._settings,
+                set(previous.get("completed") or []), previous.get("seeds") or [], plan.queries)
+            metrics.n_expansion_requests += len(plan.expansion)
+
+    async def _fetch_all(self, requests: list[FetchRequest]) -> AsyncIterator[tuple[FetchRequest, FetchOutcome]]:
         if not requests:
             return
         async for item in fetch_in_order(
@@ -385,33 +445,61 @@ class LAPPATO_MCB:
         if self._gateway is not None:
             return self._gateway
         if self._offline:
-            return CorpusGateway(self._cache, self._settings.corpus.search_k)
+            exact = {n for n, src in self._settings.sources.items() if src.replay == "exact"}
+            return CorpusGateway(self._cache, self._settings.corpus.search_k, exact_sources=exact,
+                                 scorer=self._scorer if self._settings.corpus.ranking == "hybrid" else None)
         return OnlineGateway(self._settings)
 
     def _absorb(self, plan: _WeaknessPlan, request: FetchRequest, outcome: FetchOutcome,
-                metrics: CycleMetrics, cycle: int) -> None:
-        """Count, deduplicate and score the hits of one answered request."""
-        plan.answered += 1
+                metrics: CycleMetrics, cycle: int, *, expansion: bool = False) -> None:
+        """Count, gate, deduplicate and score the hits of one answered request.
+
+        Keyword hits are compared with the query that found them; expansion
+        hits (semantic search, citations) with every query of the weakness.
+        The gate is lexical (share of query words in title and abstract, per
+        source) or semantic (similarity with the active model).
+        """
+        s = self._settings
+        if expansion:
+            plan.expansion_answered += 1
+            if outcome.error:
+                plan.expansion_failed += 1
+            else:
+                plan.expansion_done.append(expand.request_key(request))
+        else:
+            plan.answered += 1
         plan.raw_hits[request.source] = plan.raw_hits.get(request.source, 0) + len(outcome.hits)
         metrics.add_source_hits(request.source, len(outcome.hits))
+        metrics.add_credits(outcome.credits, outcome.credits_remaining)
         if outcome.error:
             metrics.add_source_error(request.source)
-        floor = self._settings.screening.min_query_coverage
+        texts = plan.queries if expansion and plan.queries else [request.query]
+        floor = s.sources[request.source].coverage_floor(s.screening.min_query_coverage) \
+            if request.source in s.sources else s.screening.min_query_coverage
+        how = expand.found_by(s, request.source)
         for hit in outcome.hits:
-            coverage = query_coverage(request.query, hit, settings=self._settings)
-            # Retraction notices reach admit() even off-query, so their twins are still screened.
-            if coverage < floor and not is_retraction_related(hit):
+            coverage, best = max(((query_coverage(t, hit, settings=s), t) for t in texts), key=lambda ct: ct[0])
+            similarity = (self._scorer.similarity(plan.relevance_texts, hit)
+                          if self._scorer is not None else None)
+            relevant = passes_gate(self._gate, coverage, floor, similarity, s.semantic.min_similarity)
+            # Retraction notices reach admit() even off-topic, so their twins are still screened.
+            if not relevant and not is_retraction_related(hit):
                 metrics.n_off_query_blocked += 1
                 continue
             if not self._state.admit(request.source, hit, metrics):
                 continue
-            if coverage < floor:
+            if not relevant:
                 metrics.n_off_query_blocked += 1
                 continue
-            hit["lappato_score"] = score_hit(request.query, hit, self._weights, settings=self._settings)
+            hit["lappato_score"] = max(score_hit(t, hit, self._weights, settings=s) for t in texts)
             hit["lappato_query_coverage"] = coverage
-            hit["lappato_matched_query"] = request.query
+            hit["lappato_matched_query"] = best
+            hit["lappato_found_by"] = how
+            if similarity is not None:
+                hit["lappato_semantic_similarity"] = similarity
             metrics.n_papers_kept += 1
+            if expansion:
+                metrics.n_expansion_kept += 1
             metrics.mark_first_paper()
             plan.papers.append((request.source, hit))
             plan.rows.append(self._paper_row(cycle, plan, request, hit))
@@ -440,7 +528,7 @@ class LAPPATO_MCB:
         s = self._settings
         contributed = False
         if self._reranker is not None and s.stages.rerank and plan.papers:
-            contributed = apply_reranker([p for _, p in plan.papers], self._reranker, s.reranker)
+            contributed = apply_reranker([p for _, p in plan.papers], self._reranker, self._rerank_settings)
         plan.papers.sort(key=lambda sp: float(sp[1].get("lappato_score", 0.0)), reverse=True)
         weakness_id = plan.weakness["id"]
         card = render.build_card(
@@ -454,6 +542,23 @@ class LAPPATO_MCB:
             reranker=self._reranker_block(contributed),
             searched=bool(plan.requests),
         )
+        card["relevance_gate"] = self._gate_block()
+        if plan.expansion or plan.expansion_skipped or (plan.previous_card or {}).get("expansion"):
+            previous = (plan.previous_card or {}).get("expansion", {}).get("completed") or []
+            card["expansion"] = {
+                "requests": len(plan.expansion),
+                "answered": plan.expansion_answered,
+                "failed": plan.expansion_failed,
+                "skipped_as_done": plan.expansion_skipped,
+                "seeds": plan.expansion_seeds or list((plan.previous_card or {}).get("expansion", {})
+                                                      .get("seeds") or []),
+                "completed": list(dict.fromkeys([*previous, *plan.expansion_done])),
+                "papers_kept": {how: sum(p.get("lappato_found_by") == how for _, p in plan.papers)
+                                for how in ("keyword", "semantic", "citation")},
+                # found by meaning but below top_papers: the local score counts shared words
+                "semantic_papers": [render.top_paper(src, p) for src, p in plan.papers[s.engine.card_top_papers:]
+                                    if p.get("lappato_found_by") == "semantic"],
+            }
         note = ""
         if plan.skipped and s.stages.search:
             note = render.skipped_search_note(s.engine.reminder_search, plan.previous_card)
@@ -483,7 +588,10 @@ class LAPPATO_MCB:
             "origin": plan.origin,
             "source": request.source,
             "query": request.query,
+            "found_by": hit.get("lappato_found_by", "keyword"),
             "query_coverage": hit.get("lappato_query_coverage", 1.0),
+            **({"semantic_similarity": hit["lappato_semantic_similarity"]}
+               if "lappato_semantic_similarity" in hit else {}),
             **{k: hit.get(k, d) for k, d in (("id", ""), ("doi", ""), ("title", ""), ("abstract", ""),
                                               ("year", ""), ("url", ""), ("venue", ""),
                                               ("cited_by_count", 0))},
@@ -509,10 +617,35 @@ class LAPPATO_MCB:
         if stages.write_meta_log:
             self._meta.append(row)
 
+    def _gate_block(self) -> dict[str, Any]:
+        s = self._settings
+        block: dict[str, Any] = {"mode": self._gate}
+        if self._gate != "semantic":
+            block["min_query_coverage"] = s.screening.min_query_coverage
+        if self._gate != "lexical":
+            block["min_similarity"] = s.semantic.min_similarity
+        if self._scorer is not None:
+            block["model"] = self._scorer.model
+        return block
+
+    def _note_budget(self, metrics: CycleMetrics) -> None:
+        """Warn once per cycle when a service reports less than a tenth of its daily credits left."""
+        if self._offline or self._gateway is not None or metrics.credits_remaining is None:
+            return
+        for host, u in shared_client(self._settings.http).usage().items():
+            if u.get("remaining") is not None and u.get("limit") and u["remaining"] < 0.1 * u["limit"]:
+                hours = f"; it refills in {u['reset_s'] / 3600:.1f} h" if u.get("reset_s") else ""
+                self._note(
+                    "⚠️  Credit budget nearly used up",
+                    f"`{host}` reports {u['remaining']} of {u['limit']} credits left today{hours}. "
+                    "Requests it refuses (HTTP 429) return no papers. Without an API key the budget "
+                    "is shared by every client behind the same IP address; a free OpenAlex key has "
+                    "its own: set `[sources.OpenAlex] api_key` (or LAPPATO_MCB__SOURCES__OPENALEX__API_KEY).")
+
     def _reranker_block(self, contributed: bool) -> dict[str, Any] | None:
         if self._reranker is None:
             return None
-        r = self._settings.reranker
+        r = self._rerank_settings
         return {
             "configured": True,
             "contributed": bool(contributed),

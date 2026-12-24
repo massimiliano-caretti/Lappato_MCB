@@ -63,10 +63,19 @@ def test_cycle_report_and_files(project):
     json.dumps(report.to_dict())
 
 
+EXPANSION_SOURCES = {"OpenAlexSemantic", "OpenAlexCitations"}
+
+
+def _keyword_calls(gw):
+    """Requests of the keyword pass (the expansion pass follows it)."""
+    return [(src, q) for src, q in gw.calls if src not in EXPANSION_SOURCES]
+
+
 def test_general_sources_are_queried_in_configuration_order(project):
     gw = FakeGateway()
     _auditor(project, gw).run_once()
-    assert [src for src, _ in gw.calls] == ["arXiv", "OpenAlex", "Crossref"]
+    assert [src for src, _ in _keyword_calls(gw)] == ["arXiv", "OpenAlex", "Crossref"]
+    assert [src for src, _ in gw.calls][:3] == ["arXiv", "OpenAlex", "Crossref"]
 
 
 def test_weakness_can_restrict_its_sources(project):
@@ -74,7 +83,7 @@ def test_weakness_can_restrict_its_sources(project):
     manifest[0]["sources"] = ["JOSS"]
     gw = FakeGateway()
     LAPPATO_MCB(project, manifest=manifest, run_tag="t", gateway=gw).run_once()
-    assert gw.calls == [("JOSS", QUERY)]
+    assert _keyword_calls(gw) == [("JOSS", QUERY)]
 
 
 def test_inactive_weakness_produces_no_requests(tmp_path):

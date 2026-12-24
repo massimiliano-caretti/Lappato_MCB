@@ -96,7 +96,7 @@ export const fmt = {
     const under = homePrefix && (text === homePrefix || text.startsWith(`${homePrefix}/`) || text.startsWith(`${homePrefix}\\`));
     return under ? `~${text.slice(homePrefix.length)}` : text;
   },
-  int: (n) => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString()),
+  int: (n) => (n === null || n === undefined || n === "" ? "—" : Number(n).toLocaleString("en-US")),
   num: (n, d = 2) => (n === null || n === undefined || n === "" || Number.isNaN(Number(n)) ? "—" : Number(n).toFixed(d)),
   pct: (n) => (n === null || n === undefined ? "—" : `${(Number(n) * 100).toFixed(1)}%`),
   ms: (n) => (n === null || n === undefined ? "—" : n < 10 ? `${Number(n).toFixed(1)} ms` : n < 1000 ? `${Math.round(n)} ms` : `${(n / 1000).toFixed(2)} s`),

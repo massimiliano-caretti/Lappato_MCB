@@ -142,8 +142,19 @@ caso osservato e un controllo di segno opposto.
     Recall@20, nDCG@10 e Precision@5 del BM25 attuale.
 31. **Reranker semantico opzionale**, adottato solo se migliora la voce 30 in un
     test appaiato.
-32. **Espansione tramite grafo delle citazioni** (riferimenti e citanti
+    *Stato (2.4.0):* implementato con modelli statici scaricabili a richiesta
+    (`[semantic] rerank`, gate semantico, ranking ibrido del corpus), spento
+    di default: la voce 30 non è stata fatta, quindi l'effetto sul ranking
+    non è misurato.
+32. [x] **Espansione tramite grafo delle citazioni** (riferimenti e citanti
     OpenAlex), con deduplicazione.
+    *Fatto (2.4.0):* passata di espansione dopo la ricerca per parole chiave,
+    con ricerca semantica OpenAlex e citation chasing (forward, backward,
+    related) dai riferimenti curati; operazione `find_related_literature`;
+    conteggio dei crediti. Misurata online su sei debolezze e giudicata
+    dall'autore (README, sezione 9): pertinenti 26 su 27 articoli semantici,
+    13 su 48 articoli da citazioni campionati. Manca un giudizio
+    indipendente (voce 38).
 33. **Fonti per l'apprendimento automatico**: DBLP e OpenReview.
 34. **Manifest esterni come plugin** (entry point), con test di conformità allo
     schema.

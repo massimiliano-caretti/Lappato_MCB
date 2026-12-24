@@ -19,7 +19,8 @@ def test_defaults_load_without_user_file():
     s = load_settings(environ={})
     assert s.engine.default_domain == "wdbc"
     assert s.enabled_sources() == (
-        "arXiv", "OpenAlex", "Crossref", "JOSS", "EuropePMC", "SemanticScholar")
+        "arXiv", "OpenAlex", "OpenAlexSemantic", "OpenAlexCitations", "Crossref", "JOSS",
+        "EuropePMC", "SemanticScholar")
     assert s.general_sources() == ("arXiv", "OpenAlex", "Crossref")
     assert s.dedup.jaccard_tau == pytest.approx(0.80)
     assert s.reranker.blend_mode == "additive"
@@ -209,3 +210,38 @@ def test_numeric_variables_stay_numbers():
     s = load_settings(environ={"LAPPATO_MCB__ENGINE__POLL_INTERVAL_S": "1",
                                "LAPPATO_MCB__HTTP__MAX_RETRIES": "0"})
     assert s.engine.poll_interval_s == 1.0 and s.http.max_retries == 0
+
+
+# ******************************************************************************
+# ** EXPANSION AND SEMANTIC SECTIONS
+# ******************************************************************************
+@pytest.mark.parametrize(("toml", "message"), [
+    ('[screening]\ngate = "auto"\n', "screening.gate"),
+    ("[semantic]\nmin_similarity = 1.5\n", "semantic.min_similarity"),
+    ("[semantic]\nmax_tokens = 0\n", "semantic.max_tokens"),
+    ('[expansion]\ndirections = ["sideways"]\n', "expansion.directions"),
+    ("[expansion]\nmax_seeds = -1\n", "expansion.max_seeds"),
+    ('[expansion]\nweaknesses = "some"\n', "expansion.weaknesses"),
+    ('[expansion]\nrepeat = "daily"\n', "expansion.repeat"),
+    ("[sources.OpenAlexSemantic]\nmin_query_coverage = 0.5\n[sources.OpenAlex]\nmin_query_coverage = 2.0\n",
+     "sources.OpenAlex.min_query_coverage"),
+    ('[sources.OpenAlexCitations]\nreplay = "fuzzy"\n', "sources.OpenAlexCitations.replay"),
+    ('[corpus]\nranking = "neural"\n', "corpus.ranking"),
+])
+def test_new_keys_are_validated(tmp_path, toml, message):
+    cfg = tmp_path / "bad.toml"
+    cfg.write_text(toml)
+    with pytest.raises(ConfigurationError, match=message.replace(".", r"\.")):
+        load_settings(cfg, environ={})
+
+
+def test_expansion_defaults_and_per_source_coverage():
+    s = load_settings(environ={})
+    assert s.expansion.enabled and s.expansion.repeat == "once" and s.expansion.weaknesses == "detected"
+    assert s.screening.gate == "lexical" and s.semantic.model == "auto" and not s.semantic.rerank
+    assert s.sources["OpenAlexSemantic"].coverage_floor(0.25) == 0.0
+    assert s.sources["OpenAlexCitations"].coverage_floor(0.25) == 0.25
+    assert s.sources["OpenAlexCitations"].replay == "exact" and s.sources["arXiv"].replay == "search"
+    assert s.source_with_adapter("openalex_citations") == "OpenAlexCitations"
+    assert s.source_with_adapter("nothing") is None
+    assert "OpenAlexSemantic" not in s.general_sources()

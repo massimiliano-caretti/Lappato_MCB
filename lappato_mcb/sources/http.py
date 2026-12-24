@@ -3,9 +3,9 @@
 # ║ FUNCTION  Blocking HTTP client shared by the source adapters (standard
 # ║           library only): persistent keep-alive connections per host,
 # ║           gzip/deflate bodies, typed status errors carrying Retry-After,
-# ║           server-advertised request intervals, and a bounded in-memory
-# ║           response cache. Identity, timeout and every limit come from the
-# ║           [http] settings.
+# ║           server-advertised request intervals, usage (credits) reported
+# ║           in response headers, and a bounded in-memory response cache.
+# ║           Identity, timeout and every limit come from the [http] settings.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -20,8 +20,9 @@ import urllib.parse
 import urllib.request
 import zlib
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..foundation.settings import HttpSettings
@@ -113,6 +114,59 @@ def advertised_interval(headers: Mapping[str, str]) -> float | None:
     except ValueError:
         return None
     return span_s / count if count > 0 and span_s > 0 else None
+
+
+def _int_header(headers: Mapping[str, str], name: str) -> int | None:
+    try:
+        return int(float(headers[name]))
+    except (KeyError, ValueError):
+        return None
+
+
+# ******************************************************************************
+# ** USAGE (CREDITS)
+# ** Services that bill requests in credits report them in response headers;
+# ** OpenAlex sends X-RateLimit-Credits-Used (this request), -Remaining and
+# ** -Limit (today's budget) and -Reset (seconds until it refills).
+# ******************************************************************************
+@dataclass
+class HostUsage:
+    """Usage of one host as reported by its last answers.
+
+    Attributes:
+        credits_used: Credits charged to the requests of this client.
+        requests_charged: Requests whose answer reported a charge (0 included).
+        remaining: Credits left today, from the last answer that said so.
+        limit: Daily budget, from the last answer that said so.
+        reset_s: Seconds until the budget refills, at ``observed_at``.
+        observed_at: UNIX time of the last answer with usage headers.
+    """
+
+    credits_used: int = 0
+    requests_charged: int = 0
+    remaining: int | None = None
+    limit: int | None = None
+    reset_s: int | None = None
+    observed_at: float | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return dict(self.__dict__)
+
+
+@dataclass
+class UsageMeter:
+    """Credits charged to the requests made inside one :meth:`HttpClient.metering` block."""
+
+    credits: int = 0
+    remaining: dict[str, int] = field(default_factory=dict)
+
+
+def usage_from_headers(headers: Mapping[str, str]) -> tuple[int | None, int | None, int | None, int | None]:
+    """``(credits_used, remaining, limit, reset_s)`` from lower-case response headers."""
+    return (_int_header(headers, "x-ratelimit-credits-used"),
+            _int_header(headers, "x-ratelimit-remaining"),
+            _int_header(headers, "x-ratelimit-limit"),
+            _int_header(headers, "x-ratelimit-reset"))
 
 
 # ******************************************************************************
@@ -229,6 +283,8 @@ class HttpClient:
         self._clock = clock
         self._sleep = sleep
         self._lock = threading.Lock()
+        self._usage: dict[str, HostUsage] = {}
+        self._local = threading.local()
 
     @property
     def mailto(self) -> str:
@@ -238,6 +294,25 @@ class HttpClient:
     def min_interval(self, host: str) -> float:
         """Seconds per request last advertised by ``host`` (0 when unknown)."""
         return self._intervals.get(host.lower(), 0.0)
+
+    def usage(self) -> dict[str, dict[str, Any]]:
+        """Host -> usage reported by its answers to this client (credits, budget left)."""
+        with self._lock:
+            return {host: u.as_dict() for host, u in self._usage.items()}
+
+    @contextmanager
+    def metering(self) -> Iterator[UsageMeter]:
+        """Count the credits charged to the requests this thread sends inside the block.
+
+        Cached answers cost nothing and are not counted.
+        """
+        meter = UsageMeter()
+        previous = getattr(self._local, "meter", None)
+        self._local.meter = meter
+        try:
+            yield meter
+        finally:
+            self._local.meter = previous
 
     def space_requests(self, host: str, seconds: float) -> None:
         """Start requests to ``host`` at least ``seconds`` apart (the largest value registered wins)."""
@@ -416,12 +491,36 @@ class HttpClient:
             return exc.code, {k.lower(): v for k, v in (exc.headers or {}).items()}, exc.read()
 
     def _observe(self, host: str, headers: Mapping[str, str]) -> None:
+        self._record_usage(host, headers)
         if not self._settings.respect_rate_limit_headers or not host:
             return
         interval = advertised_interval(headers)
         if interval is not None:
             with self._lock:
                 self._intervals[host.lower()] = min(interval, self._settings.max_retry_after_s)
+
+    def _record_usage(self, host: str, headers: Mapping[str, str]) -> None:
+        used, remaining, limit, reset = usage_from_headers(headers)
+        if used is None and remaining is None:
+            return
+        key = host.lower()
+        with self._lock:
+            usage = self._usage.setdefault(key, HostUsage())
+            if used is not None:
+                usage.credits_used += used
+                usage.requests_charged += 1
+            if remaining is not None:
+                usage.remaining = remaining
+            if limit is not None:
+                usage.limit = limit
+            if reset is not None:
+                usage.reset_s = reset
+            usage.observed_at = time.time()
+        meter = getattr(self._local, "meter", None)
+        if meter is not None:
+            meter.credits += used or 0
+            if remaining is not None:
+                meter.remaining[key] = remaining
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -489,6 +588,7 @@ def _redact(url: str) -> str:
 
 __all__ = [
     "RETRYABLE_STATUSES",
+    "HostUsage",
     "HttpClient",
     "HttpStats",
     "HttpStatusError",
@@ -497,4 +597,6 @@ __all__ = [
     "parse_retry_after",
     "reset_shared_clients",
     "shared_client",
+    "usage_from_headers",
+    "UsageMeter",
 ]

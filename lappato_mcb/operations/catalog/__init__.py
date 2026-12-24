@@ -5,8 +5,8 @@
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
-from . import audit, detection, evidence, literature, manifests, ranking, reports, system
+from . import audit, detection, evidence, literature, manifests, models, ranking, reports, system
 
-AREAS = (manifests, detection, evidence, audit, literature, ranking, reports, system)
+AREAS = (manifests, detection, evidence, audit, literature, ranking, models, reports, system)
 
 __all__ = ["AREAS"]

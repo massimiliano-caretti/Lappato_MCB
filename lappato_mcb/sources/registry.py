@@ -15,7 +15,7 @@ from .base import SourceAdapter
 from .crossref import CrossrefAdapter
 from .europepmc import EuropePmcAdapter
 from .http import HttpClient, shared_client
-from .openalex import OpenAlexAdapter
+from .openalex import OpenAlexAdapter, OpenAlexCitationsAdapter, OpenAlexSemanticAdapter
 from .semanticscholar import SemanticScholarAdapter
 from .web import BraveAdapter, SearxngAdapter
 
@@ -27,13 +27,21 @@ AdapterFactory = Callable[[SourceSettings, Settings, HttpClient, Callable[[float
 # ******************************************************************************
 ADAPTER_FACTORIES: dict[str, AdapterFactory] = {
     "arxiv": lambda src, s, http, sleep: ArxivAdapter(src, s.query, http, sleep),
-    "openalex": lambda src, s, http, sleep: OpenAlexAdapter(src, http),
+    "openalex": lambda src, s, http, sleep: OpenAlexAdapter(src, http, openalex_key(s)),
+    "openalex_semantic": lambda src, s, http, sleep: OpenAlexSemanticAdapter(src, http, openalex_key(s)),
+    "openalex_citations": lambda src, s, http, sleep: OpenAlexCitationsAdapter(src, http, openalex_key(s)),
     "crossref": lambda src, s, http, sleep: CrossrefAdapter(src, http),
     "europepmc": lambda src, s, http, sleep: EuropePmcAdapter(src, http),
     "semanticscholar": lambda src, s, http, sleep: SemanticScholarAdapter(src, http),
     "searxng": lambda src, s, http, sleep: SearxngAdapter(src, http),
     "brave": lambda src, s, http, sleep: BraveAdapter(src, http),
 }
+
+
+def openalex_key(settings: Settings) -> str:
+    """API key of the first OpenAlex source that has one: one key serves all of them."""
+    return next((s.api_key for s in settings.sources.values()
+                 if s.adapter.startswith("openalex") and s.api_key), "")
 
 
 def build_adapters(
@@ -103,6 +111,7 @@ def validate_source_names(names: Iterable[str], settings: Settings | None = None
 __all__ = [
     "ADAPTER_FACTORIES",
     "build_adapters",
+    "openalex_key",
     "general_source_names",
     "source_names",
     "validate_source_names",

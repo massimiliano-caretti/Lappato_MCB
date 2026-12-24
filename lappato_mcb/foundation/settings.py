@@ -115,6 +115,35 @@ class SourceSettings:
     api_key: str
     initial_keywords: int
     min_keywords: int
+    min_query_coverage: float
+    replay: str
+
+    def coverage_floor(self, default: float) -> float:
+        """Lexical gate of this source: its own value, or ``default`` when it is -1."""
+        return default if self.min_query_coverage < 0 else self.min_query_coverage
+
+
+@dataclass(frozen=True)
+class ExpansionSettings:
+    enabled: bool
+    semantic: bool
+    citations: bool
+    directions: tuple[str, ...]
+    seeds_from_references: bool
+    seeds_from_papers: int
+    papers_as_seeds: str
+    max_seeds: int
+    weaknesses: str
+    repeat: str
+
+
+@dataclass(frozen=True)
+class SemanticSettings:
+    model: str
+    models_dir: str
+    min_similarity: float
+    rerank: bool
+    max_tokens: int
 
 
 @dataclass(frozen=True)
@@ -141,6 +170,7 @@ class DedupSettings:
 class ScreeningSettings:
     retracted: str
     min_query_coverage: float
+    gate: str
 
 
 @dataclass(frozen=True)
@@ -187,7 +217,8 @@ class Settings:
 
     Attributes:
         paths, engine, stages, severity, http, query, literature, scoring,
-        dedup, screening, reranker, corpus, logging, mcp: One typed section each.
+        dedup, screening, reranker, corpus, expansion, semantic, logging, mcp:
+        One typed section each.
         sources: Source name -> settings, in the order of the TOML file.
         thresholds: Domain -> {threshold name: value} overrides.
         origin: Files and variables the values were read from.
@@ -206,6 +237,8 @@ class Settings:
     screening: ScreeningSettings
     reranker: RerankerSettings
     corpus: CorpusSettings
+    expansion: ExpansionSettings
+    semantic: SemanticSettings
     logging: LoggingSettings
     mcp: McpSettings
     thresholds: Mapping[str, Mapping[str, float]]
@@ -219,6 +252,10 @@ class Settings:
     def general_sources(self) -> tuple[str, ...]:
         """Enabled sources queried when a weakness names none."""
         return tuple(name for name, s in self.sources.items() if s.enabled and s.general)
+
+    def source_with_adapter(self, adapter: str) -> str | None:
+        """First enabled source served by ``adapter``, or None."""
+        return next((n for n, s in self.sources.items() if s.enabled and s.adapter == adapter), None)
 
     def with_overrides(self, overrides: Mapping[str, Any]) -> Settings:
         """Return a copy with ``overrides`` (nested like the TOML file) applied.
@@ -447,6 +484,7 @@ def _build_settings(raw: Mapping[str, Any], origin: tuple[str, ...]) -> Settings
         "severity": SeveritySettings, "http": HttpSettings, "query": QuerySettings,
         "literature": LiteratureSettings, "scoring": ScoringSettings,
         "dedup": DedupSettings, "screening": ScreeningSettings, "reranker": RerankerSettings, "corpus": CorpusSettings,
+        "expansion": ExpansionSettings, "semantic": SemanticSettings,
         "logging": LoggingSettings, "mcp": McpSettings,
     }
     known = set(sections) | {"sources", "source_defaults", "thresholds"}
@@ -534,13 +572,27 @@ def _check_consistency(s: Settings) -> None:
         (s.engine.poll_interval_s > 0, "engine.poll_interval_s must be > 0"),
         (s.literature.max_results_per_source >= 1,
          "literature.max_results_per_source must be >= 1"),
-        (s.corpus.ranking in ("bm25", "overlap"), "corpus.ranking must be 'bm25' or 'overlap'"),
+        (s.corpus.ranking in ("bm25", "overlap", "hybrid"),
+         "corpus.ranking must be 'bm25', 'overlap' or 'hybrid'"),
         (s.corpus.bm25_k1 >= 0 and 0.0 <= s.corpus.bm25_b <= 1.0,
          "corpus.bm25_k1 must be >= 0 and corpus.bm25_b in [0, 1]"),
         (s.screening.retracted in ("drop", "flag", "keep"),
          "screening.retracted must be 'drop', 'flag' or 'keep'"),
         (0.0 <= s.screening.min_query_coverage <= 1.0,
          "screening.min_query_coverage must be in [0, 1]"),
+        (s.screening.gate in ("lexical", "semantic", "both"),
+         "screening.gate must be 'lexical', 'semantic' or 'both'"),
+        (0.0 <= s.semantic.min_similarity <= 1.0, "semantic.min_similarity must be in [0, 1]"),
+        (s.semantic.max_tokens >= 1, "semantic.max_tokens must be >= 1"),
+        (set(s.expansion.directions) <= {"forward", "backward", "related"},
+         "expansion.directions must be a subset of ['forward', 'backward', 'related']"),
+        (s.expansion.seeds_from_papers >= 0 and s.expansion.max_seeds >= 0,
+         "expansion.seeds_from_papers and expansion.max_seeds must be >= 0"),
+        (s.expansion.papers_as_seeds in ("without_references", "always"),
+         "expansion.papers_as_seeds must be 'without_references' or 'always'"),
+        (s.expansion.weaknesses in ("detected", "all"),
+         "expansion.weaknesses must be 'detected' or 'all'"),
+        (s.expansion.repeat in ("once", "always"), "expansion.repeat must be 'once' or 'always'"),
         (s.engine.reminder_search in ("once", "always", "never"),
          "engine.reminder_search must be 'once', 'always' or 'never'"),
         (s.http.cache_ttl_s >= 0 and s.http.cache_max_entries >= 0 and s.http.max_redirects >= 0,
@@ -553,6 +605,10 @@ def _check_consistency(s: Settings) -> None:
                       f"sources.{source.name}: delay_s >= 0 and max_results >= 1"))
         rules.append((not source.enabled or bool(source.endpoint),
                       f"sources.{source.name} is enabled but has no endpoint"))
+        rules.append((source.min_query_coverage == -1.0 or 0.0 <= source.min_query_coverage <= 1.0,
+                      f"sources.{source.name}.min_query_coverage must be -1 or in [0, 1]"))
+        rules.append((source.replay in ("search", "exact"),
+                      f"sources.{source.name}.replay must be 'search' or 'exact'"))
         rules.append((source.kind in ("scholarly", "web"),
                       f"sources.{source.name}.kind must be 'scholarly' or 'web'"))
         rules.append((not (source.enabled and source.adapter == "brave" and not source.api_key),
@@ -576,6 +632,8 @@ __all__ = [
     "ENV_PREFIX",
     "USER_FILE_ENV",
     "USER_FILE_NAME",
+    "ExpansionSettings",
+    "SemanticSettings",
     "Settings",
     "SourceSettings",
     "get_settings",

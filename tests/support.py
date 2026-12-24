@@ -97,3 +97,84 @@ def simple_manifest(queries=("calibration probabilistic classifier",), evidence=
         "queries": list(queries),
         "transplant": "Add isotonic calibration.",
     }]
+
+
+# ******************************************************************************
+# ** TINY EMBEDDING MODEL
+# ** A WordPiece vocabulary of a few words and 3-dimensional vectors: axis 0 is
+# ** "classifier calibration", axis 1 "soil science", axis 2 filler. Written to
+# ** disk in the Model2Vec layout and registered under a test-only name, so
+# ** semantic features run without any download.
+# ******************************************************************************
+TINY_VECTORS = {
+    "[PAD]": (0.0, 0.0, 0.0), "[UNK]": (0.0, 0.0, 1.0), "[CLS]": (0.0, 0.0, 1.0), "[SEP]": (0.0, 0.0, 1.0),
+    ".": (0.0, 0.0, 0.1), ",": (0.0, 0.0, 0.1), "-": (0.0, 0.0, 0.1),
+    "calibration": (1.0, 0.0, 0.05), "probability": (0.9, 0.1, 0.0), "classifier": (0.8, 0.1, 0.1),
+    "##s": (0.0, 0.0, 0.05), "reliability": (0.9, 0.0, 0.1), "diagram": (0.7, 0.0, 0.3),
+    "neural": (0.6, 0.1, 0.3), "soil": (0.0, 1.0, 0.0), "erosion": (0.0, 0.9, 0.1),
+    "alpine": (0.1, 0.8, 0.1), "meadow": (0.0, 0.9, 0.0), "caf": (0.0, 0.0, 0.5), "##e": (0.0, 0.0, 0.5),
+    "the": (0.0, 0.0, 0.2), "of": (0.0, 0.0, 0.2),
+}
+
+
+def write_tiny_model(folder: Path, *, dtype: str = "F32") -> dict[str, bytes]:
+    """Write ``config.json``, ``tokenizer.json`` and ``model.safetensors`` into ``folder``."""
+    import json
+    import struct
+
+    vocab = {token: i for i, token in enumerate(TINY_VECTORS)}
+    tokenizer = {
+        "model": {"type": "WordPiece", "unk_token": "[UNK]", "continuing_subword_prefix": "##",
+                  "max_input_chars_per_word": 100, "vocab": vocab},
+        "normalizer": {"type": "BertNormalizer", "clean_text": True, "handle_chinese_chars": True,
+                       "strip_accents": None, "lowercase": True},
+        "pre_tokenizer": {"type": "BertPreTokenizer"},
+    }
+    values = [v for token in TINY_VECTORS for v in TINY_VECTORS[token]]
+    code, size = ("f", 4) if dtype == "F32" else ("e", 2)
+    raw = struct.pack(f"<{len(values)}{code}", *values)
+    header = json.dumps({"embeddings": {"dtype": dtype, "shape": [len(vocab), 3],
+                                        "data_offsets": [0, len(raw)]}}).encode()
+    files = {
+        "config.json": json.dumps({"model_type": "model2vec", "normalize": True}).encode(),
+        "tokenizer.json": json.dumps(tokenizer).encode(),
+        "model.safetensors": struct.pack("<Q", len(header)) + header + raw,
+    }
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, data in files.items():
+        (folder / name).write_bytes(data)
+    return files
+
+
+def tiny_spec(files: dict[str, bytes], name: str = "tiny-test"):
+    """Registry entry whose checksums match ``files``."""
+    import hashlib
+
+    from lappato_mcb.semantic.models import ModelFile, ModelSpec
+
+    return ModelSpec(name, "tests/tiny", "0" * 40, 3, len(TINY_VECTORS) * 3, "MIT", "test model",
+                     tuple(ModelFile(n, hashlib.sha256(d).hexdigest(), len(d)) for n, d in files.items()))
+
+
+def install_tiny_model(tmp_path: Path, monkeypatch, **overrides):
+    """Install the tiny model under ``tmp_path`` and return settings that use it.
+
+    Args:
+        tmp_path: Folder for ``[semantic] models_dir``.
+        monkeypatch: pytest fixture (the registry entry is removed after the test).
+        **overrides: Extra settings sections, e.g. ``screening={"gate": "semantic"}``.
+    """
+    import json
+
+    from lappato_mcb.foundation.settings import get_settings
+    from lappato_mcb.semantic import models as registry
+
+    models_dir = tmp_path / "models"
+    files = write_tiny_model(models_dir / "tiny-test")
+    spec = tiny_spec(files)
+    monkeypatch.setitem(registry.MODELS, spec.name, spec)
+    (models_dir / "tiny-test" / registry.MANIFEST_NAME).write_text(json.dumps({"name": spec.name}))
+    sections = {"semantic": {"models_dir": str(models_dir), "model": "tiny-test"}}
+    for key, value in overrides.items():
+        sections.setdefault(key, {}).update(value)
+    return get_settings().with_overrides(sections)

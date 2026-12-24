@@ -40,6 +40,8 @@ interrupt a harvest (see README, section 11, "Short runs").
 | `benchmarks/performance/measure_overheads.py` | no | Wall time of the per-host lane scheduler against a single lane (simulated latency), cost of a tracing span, offline corpus search on a synthetic corpus. |
 | `benchmarks/performance/measure_online_cycle.py` | **yes** (arXiv, OpenAlex, Crossref, JOSS) | Wall time, requests, connections and transferred bytes of one online audit cycle on the evidence written by `demos/demo_timeseries.py` (run it first), current transport vs the 2.0 transport re-implemented in the script, alternated. |
 | `benchmarks/retrieval/evaluate_corpus_ranking.py` | downloads BEIR SciFact once (2.8 MB) | nDCG@10, Recall@100 and latency of the offline corpus ranking (BM25 vs token overlap) on 300 judged queries; title-deduplication time on 5,183 real titles, indexed vs the 2.0 linear scan, with a check that both give the same answers. |
+| `benchmarks/expansion/measure_expansion.py` | **yes** (about 200 OpenAlex credits) | One online cycle on six weaknesses of the reviewed manifests, forced active; samples the kept papers per method (keyword, semantic, citation) for judgement by hand; `summarise` gives the share on topic with a Wilson interval. The judgements of 2026-12-24 are in `docs/evaluation/`. |
+| `benchmarks/semantic/compare_model2vec.py` | no (needs `pip install model2vec numpy` and a model from `lappato-mcb download-model`) | Token ids, largest embedding difference and time per text of the standard-library reader against Model2Vec on the corpus abstracts and 13 edge cases; exits 1 on a mismatch. |
 
 The synthetic benchmarks measure the matching and ranking code on fixtures built
 from the gold sets themselves. They are regression checks, not estimates of
