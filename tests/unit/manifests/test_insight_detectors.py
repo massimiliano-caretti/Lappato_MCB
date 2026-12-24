@@ -267,12 +267,12 @@ def test_cross_cycle_drift_stable(tmp_path):
 # d22 — underpowered_cohort ─────────────────────────────────────────
 def test_underpowered_cohort_fires_on_small(tmp_path):
     p = tmp_path / "pipeline_class_counts.csv"
-    _write_csv(p, ["class", "count"], [["N", 21], ["T", 42]])
+    _write_csv(p, ["split", "class", "count"], [["test", "N", 21], ["test", "T", 42]])
     # Default threshold = 1000 → both classes below.
     assert ph._underpowered_cohort_present(p)
-    s = ph._underpowered_cohort_summary(p)
+    s = ph._underpowered_cohort_summary(p)["per_split"]["test"]
     assert s["minority_count"] == 21
-    assert s["additional_needed"] >= 900
+    assert s["shortfall"] == 979
 
 
 # d23 — syndrome_composition ────────────────────────────────────────

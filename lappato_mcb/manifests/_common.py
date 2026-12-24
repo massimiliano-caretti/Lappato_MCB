@@ -50,6 +50,15 @@ def f(row: dict, *names: str, default: float | None = None) -> float | None:
     return default
 
 
+def text(row: dict, *names: str) -> str:
+    """First non-empty value among ``names`` in ``row``, stripped; else ``""``."""
+    for name in names:
+        raw = row.get(name)
+        if raw is not None and str(raw).strip():
+            return str(raw).strip()
+    return ""
+
+
 def column_used(path: Path, *names: str) -> str | None:
     """First of ``names`` that has a finite value in some row of the file.
 
@@ -130,5 +139,6 @@ __all__ = [
     "rows",
     "spread",
     "summary",
+    "text",
     "values",
 ]

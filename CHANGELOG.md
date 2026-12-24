@@ -112,6 +112,39 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   it is slightly smaller, so slightly anti-conservative: 0.508 against 0.549
   for D = 0.16 with 50 and 50 rows, 0.0104 against 0.0118 with 200 and 200,
   0.0295 against 0.0310 with 100 and 400.
+- **Subgroup disparity (pipeline_health).** The rows of every subgroup key
+  were summed into one total, so two keys over the same 200 items (sex, site)
+  counted 400, and each subgroup was tested at α = 0.05 without correction.
+  Each subgroup is now compared with the rest of its own key (Fisher's exact
+  test, two-sided), and the p-values of all subgroups with at least
+  `subgroup_min_size` items are adjusted by Holm (1979); the rule fires on a
+  ratio ≥ `subgroup_disparity_ratio_warning` with a Holm-adjusted p below α.
+  One subgroup at p = 0.004 among 20 (Holm-adjusted 0.076) no longer fires.
+  The summary reports the items per key, whether the keys cover the same
+  number of items, the number of tests, the method, the worst subgroup with
+  its 95% Wilson interval, raw and adjusted p, and the flagged subgroups. The
+  declared aliases `key`, `stratum`, `value`, `group` and `level` are now read
+  (also `group`, `patient_id` for `group_id` in `failure_clustering`, and
+  `name` for the class in the prevalence shift).
+- **Multiple tests in one file.** `proportional_hazards_violation` (survival)
+  compared the smallest per-covariate p-value with α: with 10 covariates and
+  no violation it fired with probability up to 0.40. It now applies Holm to
+  the covariate rows and compares a row named `GLOBAL` (new optional column
+  `covariate`, aliases `term`, `variable`) with α unadjusted. The KS rule of
+  `feature_drift` (tabular_generic) applies Holm over the features that have
+  sample sizes. New helper `foundation.stats.holm_adjust` (matches
+  statsmodels' `multipletests(method="holm")` on 200 random families).
+- **`underpowered_cohort` (pipeline_health)** repeated `small_minority_class`
+  (smallest count below `min_minority_n`) and promised "the additional events
+  required for the standard 80 %-power" test, which counts alone cannot give.
+  It now judges each split of `pipeline_class_counts.csv` (status
+  `insufficient` without a `split` column), fires when a split's minority
+  class is below `min_minority_n`, and reports per split the minority count,
+  the shortfall and the widest 95% Wilson half-width of a proportion
+  estimated on that class (±0.096 with 100 items). Its text makes no power
+  statement. The syndrome text cited "Riley et al., BMJ 2019"; the papers are
+  Stat Med 2019 and BMJ 2020. `min_minority_n` (1000) still has no cited
+  source (TODO item 18).
 
 ### Changed
 

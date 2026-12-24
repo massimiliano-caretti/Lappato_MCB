@@ -108,9 +108,22 @@ def _ks_rows(path: Path) -> list[tuple[float, float | None]]:
     return out
 
 
+def _ks_holm(ks: list[tuple[float, float | None]]) -> list[float | None]:
+    """Holm-adjusted p-values over the features that have one, in row order."""
+    from ..foundation.stats import holm_adjust
+    adjusted = iter(holm_adjust([p for _, p in ks if p is not None]))
+    return [next(adjusted) if p is not None else None for _, p in ks]
+
+
 def _ks_drift(path: Path) -> bool:
+    """KS above ``ks_warning`` and, when sizes are given, Holm-adjusted p below α.
+
+    One KS test per feature: the family is every feature with a p-value.
+    """
     alpha = THRESHOLDS["ks_p_warning"]
-    return any(d > THRESHOLDS["ks_warning"] and (p is None or p < alpha) for d, p in _ks_rows(path))
+    ks = _ks_rows(path)
+    return any(d > THRESHOLDS["ks_warning"] and (p is None or p < alpha)
+               for (d, _), p in zip(ks, _ks_holm(ks)))
 
 
 def _drift_detected(path: Path) -> bool:
@@ -126,7 +139,9 @@ def _drift_summary(path: Path) -> dict:
         "max_ks": round(max_value(path, "ks", "ks_stat"), 4),
         "ks_rows_with_p_value": len(tested),
         "min_ks_p_value": round(min(tested), 6) if tested else None,
-        "ks_significance": ("tested (asymptotic two-sample KS)" if tested
+        "min_ks_p_value_holm": (round(min(p for p in _ks_holm(ks) if p is not None), 6)
+                                if tested else None),
+        "ks_significance": (f"tested (asymptotic two-sample KS, Holm over {len(tested)} features)" if tested
                             else "not assessed: add n_reference and n_current"),
     }
 

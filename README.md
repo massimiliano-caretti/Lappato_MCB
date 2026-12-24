@@ -357,7 +357,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1440 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1446 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
 and `ruff check`.

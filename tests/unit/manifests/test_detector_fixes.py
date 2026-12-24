@@ -24,10 +24,10 @@ def test_balanced_splits_are_not_imbalanced(tmp_path):
     p = _csv(tmp_path, "pipeline_class_counts.csv",
              "split,class,count\ntrain,A,900\ntrain,B,900\ntest,A,100\ntest,B,100\n")
     assert ph._severe_imbalance(p) is False
-    assert ph._underpowered_cohort_present(p) is False
+    assert ph._small_minority_class(p) is False
     assert ph._imbalance_summary(p) == {"rows": 2, "imbalance_ratio": 1.0,
                                         "imbalance_ratio_by_split": {"train": 1.0, "test": 1.0}}
-    assert ph._underpowered_cohort_summary(p)["minority_count"] == 1000
+    assert ph._small_minority_class_summary(p)["min_class_count"] == 1000
 
 
 def test_imbalance_in_every_split_still_fires(tmp_path):
@@ -247,3 +247,67 @@ def test_ks_p_value_reference():
     ne = 2000 * 2000 / 4000
     p = ks_two_sample_p(1.36 / ne ** 0.5, 2000, 2000)
     assert 0.045 < p < 0.055
+
+
+# ******************************************************************************
+# ** SUBGROUPS, MULTIPLE TESTS AND SAMPLE SIZE PER SPLIT
+# ******************************************************************************
+
+
+def test_two_subgroup_keys_are_not_summed_together(tmp_path):
+    # 200 items described twice (sex and site). 2.1 summed 400 items.
+    p = _csv(tmp_path, "pipeline_subgroup_metrics.csv",
+             "subgroup_key,subgroup_value,n,n_errors\n"
+             "sex,F,100,10\nsex,M,100,10\nsite,A,100,2\nsite,B,100,18\n")
+    out = ph._subgroup_disparity_summary(p)
+    assert out["items_per_key"] == {"sex": 200, "site": 200}
+    assert out["keys_cover_same_items"] is True
+    assert out["n_tests"] == 4
+    assert out["worst_subgroup"] == "site=B"
+    assert out["worst_key_error_rate"] == 0.1
+    assert out["worst_p_holm"] >= out["worst_p"]
+
+
+def test_subgroup_aliases_are_read(tmp_path):
+    p = _csv(tmp_path, "pipeline_subgroup_metrics.csv",
+             "stratum,level,n,n_errors\nsite,A,100,2\nsite,B,100,18\n")
+    assert ph._subgroup_disparity_summary(p)["worst_subgroup"] == "site=B"
+
+
+def test_holm_removes_a_disparity_found_among_many_tests(tmp_path):
+    # One subgroup at p = 0.004 among 20 (Holm 0.076): significant alone, not after Holm.
+    lines = ["subgroup_key,subgroup_value,n,n_errors"]
+    lines += [f"site,s{i},60,6" for i in range(19)] + ["site,s19,60,14"]
+    p = _csv(tmp_path, "pipeline_subgroup_metrics.csv", "\n".join(lines) + "\n")
+    out = ph._subgroup_disparity_summary(p)
+    assert out["worst_subgroup"] == "site=s19" and out["worst_ratio"] >= 2.0
+    assert out["worst_p"] < 0.05 <= out["worst_p_holm"]
+    assert ph._subgroup_disparity_present(p) is False
+
+
+def test_a_strong_disparity_survives_holm(tmp_path):
+    lines = ["subgroup_key,subgroup_value,n,n_errors"]
+    lines += [f"site,s{i},100,5" for i in range(9)] + ["site,s9,100,40"]
+    p = _csv(tmp_path, "pipeline_subgroup_metrics.csv", "\n".join(lines) + "\n")
+    assert ph._subgroup_disparity_present(p) is True
+    assert ph._subgroup_disparity_summary(p)["flagged"] == ["site=s9"]
+
+
+def test_minority_count_is_judged_per_split(tmp_path):
+    p = _csv(tmp_path, "pipeline_class_counts.csv",
+             "split,class,count\ntrain,A,4000\ntrain,B,3000\ntest,A,1000\ntest,B,100\n")
+    assert ph._small_minority_class(p) is False          # totals 5000 / 3100
+    assert ph._underpowered_cohort_present(p) is True    # test minority 100
+    out = ph._underpowered_cohort_summary(p)
+    assert out["smallest_split"] == "test"
+    assert out["per_split"]["test"]["minority_count"] == 100
+    assert out["per_split"]["test"]["shortfall"] == 900
+    assert out["per_split"]["test"]["max_ci95_half_width"] == 0.0962
+    entry = next(w for w in ph.MANIFEST if w["id"] == "underpowered_cohort")
+    assert "80 %" not in entry["title"] + entry["transplant"] + entry["why_it_matters"]
+
+
+def test_minority_per_split_needs_a_split_column(tmp_path):
+    p = _csv(tmp_path, "pipeline_class_counts.csv", "class,count\nA,50\nB,40\n")
+    assert ph._underpowered_cohort_present(p) is None
+    assert ph._small_minority_class(p) is True

@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ..foundation.thresholds import ThresholdTable
-from ._common import min_value, summary, values
+from ._common import column_used, f, min_value, rows, summary, text, values
 
 # ******************************************************************************
 # ** DOMAIN IDENTITY AND THRESHOLDS
@@ -55,13 +55,49 @@ def _calibration_summary(path: Path) -> dict:
     return summary(path, "max_slope_gap_from_1", gap)
 
 
+def _ph_tests(path: Path) -> tuple[list[float], float | None]:
+    """Per-covariate p-values and the global test's p-value (row ``GLOBAL``)."""
+    column = column_used(path, "p", "p_value", "schoenfeld_p")
+    per_covariate: list[float] = []
+    global_p = None
+    for row in rows(path):
+        p = f(row, column) if column else None
+        if p is None:
+            continue
+        if text(row, "covariate", "term", "variable").upper() == "GLOBAL":
+            global_p = p
+        else:
+            per_covariate.append(p)
+    return per_covariate, global_p
+
+
 def _ph_violation(path: Path) -> bool:
-    pvals = values(path, "p", "p_value", "schoenfeld_p")
-    return bool(pvals and min(pvals) < THRESHOLDS["ph_p_warning"])
+    """Global test below α, or a per-covariate test below α after Holm.
+
+    Before 2.2.0 the smallest of k per-covariate p-values was compared
+    with α, so with 10 covariates and no violation the rule fired with
+    probability up to 1 − 0.95^10 ≈ 0.40.
+    """
+    from ..foundation.stats import holm_adjust
+    per_covariate, global_p = _ph_tests(path)
+    alpha = THRESHOLDS["ph_p_warning"]
+    if global_p is not None and global_p < alpha:
+        return True
+    return any(p < alpha for p in holm_adjust(per_covariate))
 
 
 def _ph_summary(path: Path) -> dict:
-    return summary(path, "min_ph_test_p", min_value(path, "p", "p_value", "schoenfeld_p"))
+    from ..foundation.stats import holm_adjust
+    per_covariate, global_p = _ph_tests(path)
+    adjusted = holm_adjust(per_covariate)
+    return {
+        "rows": len(rows(path)),
+        "n_covariate_tests": len(per_covariate),
+        "min_ph_test_p": round(min(per_covariate), 6) if per_covariate else None,
+        "min_ph_test_p_holm": round(min(adjusted), 6) if adjusted else None,
+        "global_test_p": round(global_p, 6) if global_p is not None else None,
+        "method": f"Holm over {len(per_covariate)} covariate tests; GLOBAL row compared with alpha",
+    }
 
 
 # ******************************************************************************

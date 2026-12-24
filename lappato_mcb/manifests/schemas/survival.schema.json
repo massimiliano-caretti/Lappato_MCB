@@ -18,8 +18,9 @@
       "used_by_detectors": ["survival_calibration_slope_off"]
     },
     "survival_ph_test.csv": {
-      "description": "Per-covariate Schoenfeld PH-test p-value.",
+      "description": "Per-covariate Schoenfeld PH-test p-value; a row with covariate GLOBAL is the global test.",
       "columns": [
+        {"name": "covariate", "aliases": ["term", "variable"], "type": "string", "required": false},
         {"name": "p", "aliases": ["p_value", "schoenfeld_p"], "type": "number", "required": true}
       ],
       "used_by_detectors": ["proportional_hazards_violation"]

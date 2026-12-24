@@ -451,6 +451,24 @@ def reliability_decomposition(bins: Sequence[tuple[float, float, float]]) -> dic
     }
 
 
+def holm_adjust(p_values: Sequence[float]) -> list[float]:
+    """Holm (1979) step-down adjusted p-values, in the order given.
+
+    Controls the family-wise error rate at α when a test is declared
+    significant iff its adjusted p-value is below α, under any dependence
+    between the tests. The smallest of k p-values is multiplied by k, the
+    next by k − 1, and so on, with monotonicity enforced and a cap at 1.
+    """
+    k = len(p_values)
+    order = sorted(range(k), key=lambda i: p_values[i])
+    adjusted = [1.0] * k
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (k - rank) * p_values[i]))
+        adjusted[i] = running
+    return adjusted
+
+
 def ks_two_sample_p(d: float, n1: float, n2: float) -> float:
     """Asymptotic p-value of a two-sample Kolmogorov-Smirnov statistic ``d``.
 
@@ -474,6 +492,7 @@ def ks_two_sample_p(d: float, n1: float, n2: float) -> float:
 
 
 __all__ = [
+    "holm_adjust",
     "ks_two_sample_p",
     "reliability_decomposition",
     "wilson_interval",

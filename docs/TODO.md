@@ -58,9 +58,11 @@ caso osservato e un controllo di segno opposto.
     - Drift dei dati (`drift_detected`), drift del modello
       (`cross_cycle_drift`) e variazioni delle fonti bibliografiche (meta-log,
       mai evidenza) sono separati.
-12. **Sottogruppi e potenza.**
-    - Denominatori coerenti per chiave.
-    - Correzione di Holm sui confronti multipli.
+12. [x] **Sottogruppi e potenza.**
+    - Denominatori per chiave: ogni sottogruppo è confrontato con il resto
+      della propria chiave.
+    - Correzione di Holm in `subgroup_disparity`, nei test PH per covariata
+      (survival) e nel KS per feature (tabular_generic).
     - `underpowered_cohort` calcolato per split.
     - Nessuna affermazione sulla potenza ricavata dai soli conteggi.
 13. **Incertezza nei riepiloghi.** Intervalli di Wilson per le proporzioni,

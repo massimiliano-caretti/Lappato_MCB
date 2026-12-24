@@ -47,6 +47,7 @@ from ._common import (
     mean,
     rows,
     summary,
+    text,
     values,
 )
 
@@ -476,7 +477,7 @@ def _prevalence_by_split(path: Path) -> dict[str, dict[str, float]]:
     out: dict[str, dict[str, float]] = {}
     for row in rows(path):
         split = (row.get("split") or row.get("set") or "").strip().lower()
-        cls = (row.get("class") or row.get("label") or "").strip()
+        cls = text(row, *_CLASS_COLUMNS)
         cnt = f(row, "count", "support", "n", "size")
         if not split or cls in ("",) or cnt is None:
             continue
@@ -1057,85 +1058,93 @@ MANIFEST: list[dict] = [
 # ** D17 — SUBGROUP-STRATIFIED FAILURE DISPARITY
 # ******************************************************************************
 # Reads ``pipeline_subgroup_metrics.csv``: rows of
-# (subgroup_key, subgroup_value, n, n_errors).
-# Fires when ANY subgroup's error rate is ≥ X× the global rate AND a
-# Fisher's-exact (or chi-square fallback) p-value crosses α.
-# Use case: would have surfaced our "R-suffix biopsies fail 4× more"
-# pattern automatically.
+# (subgroup_key, subgroup_value, n, n_errors). Each key (sex, site, …)
+# partitions the evaluated items, so every subgroup is compared with the
+# rest of ITS OWN key: Fisher's exact test (two-sided) on
+# [errors, correct] × [subgroup, rest of the key]. All subgroups with at
+# least ``subgroup_min_size`` items form one family, adjusted by Holm.
+# Fires when a subgroup's error rate is ≥ ``subgroup_disparity_ratio_warning``
+# times its key's rate AND its Holm-adjusted p-value is below α.
+# Before 2.2.0 the rows of every key were summed into one total, so two
+# keys over the same items counted each item twice, and each subgroup was
+# tested at α without correction.
 
-def _subgroup_disparity_records(path: Path) -> list[dict[str, float]]:
-    out: list[dict[str, float]] = []
+def _subgroup_disparity_records(path: Path) -> list[dict]:
+    out: list[dict] = []
     for row in rows(path):
         n  = f(row, "n", "support", "size")
         ne = f(row, "n_errors", "errors", "fail_count")
         if n is None or ne is None or n <= 0:
             continue
         out.append({
-            "key":        str(row.get("subgroup_key",   "")).strip() or "?",
-            "value":      str(row.get("subgroup_value", "")).strip() or "?",
+            "key":        text(row, "subgroup_key", "key", "stratum") or "?",
+            "value":      text(row, "subgroup_value", "value", "group", "level") or "?",
             "n":          float(n),
             "n_errors":   float(ne),
-            "error_rate": float(ne) / float(n) if n > 0 else 0.0,
+            "error_rate": float(ne) / float(n),
         })
     return out
 
 
-def _subgroup_disparity_present(path: Path) -> bool:
-    recs = _subgroup_disparity_records(path)
-    if not recs:
-        return False
-    n_total       = sum(r["n"] for r in recs)
-    err_total     = sum(r["n_errors"] for r in recs)
-    if n_total <= 0 or err_total <= 0:
-        return False
-    global_rate   = err_total / n_total
-    ratio_thresh  = THRESHOLDS["subgroup_disparity_ratio_warning"]
-    p_thresh      = THRESHOLDS["subgroup_disparity_p_warning"]
-    min_size      = int(THRESHOLDS["subgroup_min_size"])
-    from ..foundation.stats import fisher_exact_2x2
+def _subgroup_tests(recs: list[dict]) -> tuple[dict[str, tuple[float, float]], list[dict]]:
+    """Per-key totals and one test per eligible subgroup (Holm-adjusted)."""
+    from ..foundation.stats import fisher_exact_2x2, holm_adjust, wilson_interval
+    totals: dict[str, tuple[float, float]] = {}
     for r in recs:
-        if r["n"] < min_size:
+        n, e = totals.get(r["key"], (0.0, 0.0))
+        totals[r["key"]] = (n + r["n"], e + r["n_errors"])
+    min_size = THRESHOLDS["subgroup_min_size"]
+    tests: list[dict] = []
+    for r in recs:
+        key_n, key_e = totals[r["key"]]
+        rest_n, rest_e = key_n - r["n"], key_e - r["n_errors"]
+        if r["n"] < min_size or rest_n <= 0 or key_e <= 0:
             continue
-        if global_rate <= 0:
-            continue
-        if (r["error_rate"] / global_rate) < ratio_thresh:
-            continue
-        # 2x2: rows = [subgroup, rest]; cols = [errors, correct]
-        sub_n, sub_e = r["n"], r["n_errors"]
-        rest_n, rest_e = n_total - sub_n, err_total - sub_e
-        table = [
-            [sub_e,            sub_n  - sub_e],
-            [rest_e,           rest_n - rest_e],
-        ]
-        try:
-            p = fisher_exact_2x2(table)
-        except Exception:
-            continue
-        if p < p_thresh:
-            return True
-    return False
+        p = fisher_exact_2x2([[r["n_errors"], r["n"] - r["n_errors"]],
+                              [rest_e, rest_n - rest_e]])
+        low, high = wilson_interval(r["n_errors"], r["n"])
+        tests.append({**r, "key_error_rate": key_e / key_n,
+                      "ratio": r["error_rate"] / (key_e / key_n),
+                      "p": p, "error_rate_ci95": (round(low, 4), round(high, 4))})
+    for t, adj in zip(tests, holm_adjust([t["p"] for t in tests])):
+        t["p_holm"] = adj
+    return totals, tests
+
+
+def _subgroup_flagged(tests: list[dict]) -> list[dict]:
+    ratio = THRESHOLDS["subgroup_disparity_ratio_warning"]
+    alpha = THRESHOLDS["subgroup_disparity_p_warning"]
+    return [t for t in tests if t["ratio"] >= ratio and t["p_holm"] < alpha]
+
+
+def _subgroup_disparity_present(path: Path) -> bool:
+    _, tests = _subgroup_tests(_subgroup_disparity_records(path))
+    return bool(_subgroup_flagged(tests))
 
 
 def _subgroup_disparity_summary(path: Path) -> dict:
     recs = _subgroup_disparity_records(path)
-    if not recs:
-        return {"rows": 0}
-    total_n = sum(r["n"] for r in recs)
-    total_e = sum(r["n_errors"] for r in recs)
-    if total_n <= 0:
-        return {"rows": len(recs)}
-    global_rate = total_e / total_n
-    worst = max(recs, key=lambda r: r["error_rate"])
-    return {
-        "rows":               len(recs),
-        "global_error_rate":  round(global_rate, 4),
-        "worst_subgroup":     f"{worst['key']}={worst['value']}",
-        "worst_error_rate":   round(worst["error_rate"], 4),
-        "worst_ratio":        round(
-            (worst["error_rate"] / global_rate) if global_rate > 0 else 0.0,
-            2,
-        ),
+    totals, tests = _subgroup_tests(recs)
+    out: dict = {
+        "rows": len(recs),
+        "items_per_key": {k: int(n) for k, (n, _) in totals.items()},
+        "keys_cover_same_items": len({n for n, _ in totals.values()}) <= 1,
+        "n_tests": len(tests),
+        "method": f"Fisher exact (two-sided), subgroup vs rest of its key; Holm over {len(tests)} tests",
     }
+    if tests:
+        worst = max(tests, key=lambda t: (t["ratio"], -t["p"]))
+        out.update({
+            "worst_subgroup": f"{worst['key']}={worst['value']}",
+            "worst_error_rate": round(worst["error_rate"], 4),
+            "worst_error_rate_ci95": worst["error_rate_ci95"],
+            "worst_key_error_rate": round(worst["key_error_rate"], 4),
+            "worst_ratio": round(worst["ratio"], 2),
+            "worst_p": round(worst["p"], 6),
+            "worst_p_holm": round(worst["p_holm"], 6),
+        })
+    out["flagged"] = [f"{t['key']}={t['value']}" for t in _subgroup_flagged(tests)]
+    return out
 
 
 # ******************************************************************************
@@ -1322,7 +1331,7 @@ def _failure_clustering_table(path: Path) -> tuple[dict[str, list[int]], int]:
     """
     table: dict[str, list[int]] = {}
     for row in rows(path):
-        gid = str(row.get("group_id", "")).strip()
+        gid = text(row, "group_id", "group", "patient_id")
         if not gid:
             continue
         yt_val = f(row, "y_true", "true", "label")
@@ -1436,35 +1445,67 @@ def _cross_cycle_drift_summary(path: Path) -> dict:
 
 
 # ******************************************************************************
-# ** D22 — UNDERPOWERED COHORT (SAMPLE-SIZE)
+# ** D22 — SMALL MINORITY CLASS IN A SPLIT
 # ******************************************************************************
-# Re-uses ``pipeline_class_counts.csv`` (already a v1.5 evidence file).
-# Quantifies how far the minority class is from the
-# ``min_minority_n`` literature target.  Reports the ABSOLUTE number of
-# additional samples needed (vs the abstract threshold flag of d1).
-# Always-info severity — meant to be a constructive "you need N more
-# events for 80 % power" companion to d1's pure threshold check.
+# Re-uses ``pipeline_class_counts.csv`` and needs its ``split`` column.
+# ``small_minority_class`` judges the class totals over all splits; this
+# rule judges each split, because a metric is estimated on one split and
+# its precision depends on that split's minority count. Before 2.2.0 it
+# repeated ``small_minority_class`` on the smallest row and its text
+# promised the events "required for 80 % power": counts alone fix no
+# power, which needs an effect size, α and the planned test. The summary
+# reports, per split, the minority count and the widest 95 % Wilson
+# interval a proportion estimated on that class can have (at p = 0.5).
 
-def _underpowered_cohort_present(path: Path) -> bool:
-    counts = _class_counts(path)
-    if not counts:
-        return False
-    min_target = float(THRESHOLDS["min_minority_n"])
-    return min(counts) < min_target
+def _minority_by_split(path: Path) -> dict[str, tuple[str, float, float]] | None:
+    """split → (minority class, its count, split size); None without splits."""
+    by_split: dict[str, dict[str, float]] = {}
+    for row in rows(path):
+        split = text(row, "split", "set")
+        label = text(row, *_CLASS_COLUMNS)
+        count = f(row, *_COUNT_COLUMNS)
+        if split and label and count is not None:
+            by_split.setdefault(split, {})
+            by_split[split][label] = by_split[split].get(label, 0.0) + count
+    if not by_split:
+        return None
+    out = {}
+    for split, counts in by_split.items():
+        label = min(counts, key=counts.get)
+        out[split] = (label, counts[label], sum(counts.values()))
+    return out
+
+
+def _underpowered_cohort_present(path: Path) -> bool | None:
+    splits = _minority_by_split(path)
+    if splits is None:
+        return None
+    return any(count < THRESHOLDS["min_minority_n"] for _, count, _ in splits.values())
 
 
 def _underpowered_cohort_summary(path: Path) -> dict:
-    counts = _class_counts(path)
-    if not counts:
-        return {"rows": 0}
-    min_target = float(THRESHOLDS["min_minority_n"])
-    minority   = float(min(counts))
-    needed     = max(0, int(min_target - minority))
+    from ..foundation.stats import wilson_interval
+    splits = _minority_by_split(path)
+    if splits is None:
+        return {"rows": len(rows(path)), "note": "no split column: evaluated per split only"}
+    target = THRESHOLDS["min_minority_n"]
+    per_split = {}
+    for split, (label, count, size) in splits.items():
+        low, high = wilson_interval(count / 2.0, count) if count > 0 else (0.0, 1.0)
+        per_split[split] = {
+            "n": int(size),
+            "minority_class": label,
+            "minority_count": int(count),
+            "shortfall": max(0, int(target - count)),
+            "max_ci95_half_width": round((high - low) / 2.0, 4),
+        }
+    smallest = min(per_split, key=lambda s: per_split[s]["minority_count"])
     return {
-        "rows":             len(counts),
-        "minority_count":   int(minority),
-        "literature_target": int(min_target),
-        "additional_needed": needed,
+        "rows": len(rows(path)),
+        "target": int(target),
+        "smallest_split": smallest,
+        "per_split": per_split,
+        "note": "no power statement: power needs an effect size, alpha and the planned test",
     }
 
 
@@ -1489,13 +1530,13 @@ SYNDROME_DEFINITIONS: dict[str, dict] = {
         ],
         "min_active_fraction": 0.66,             # ≥ 2 of 3
         "title": ("Syndrome: underpowered imbalanced clinical cohort "
-                  "(Riley 2019 + Steyerberg 2019)"),
+                  "(Riley 2019/2020 + Steyerberg 2019)"),
         "interpretation": (
             "The combination of small minority class, high cross-seed "
             "variance, and a measurable accuracy / balanced-accuracy "
             "gap is the canonical signature of a clinical-prediction "
             "cohort below the sample size required for stable "
-            "evaluation (Riley et al., BMJ 2019; Steyerberg, Clinical "
+            "evaluation (Riley et al., Stat Med 2019 and BMJ 2020; Steyerberg, Clinical "
             "Prediction Models 2019).  Chasing single-metric "
             "improvements without more data tends to amplify "
             "instability rather than reduce it."
@@ -1569,7 +1610,7 @@ MANIFEST.extend([
             "Compare per-subgroup confidence calibration to the global one.",
         ],
         "success_criteria": [
-            "Subgroup error-rate ratio falls below 2× and Fisher's exact p ≥ 0.05.",
+            "No subgroup has an error rate ≥ 2× its key's rate with a Holm-adjusted Fisher p < 0.05.",
         ],
         "references": [
             "subgroup robustness",
@@ -1704,7 +1745,7 @@ MANIFEST.extend([
     },
     {
         "id": "underpowered_cohort",
-        "title": "Cohort size is below the literature-cited target for the minority class",
+        "title": "A split has fewer minority-class items than min_minority_n",
         "evidence": "pipeline_class_counts.csv",
         "evidence_check": _underpowered_cohort_present,
         "evidence_summary": _underpowered_cohort_summary,
@@ -1714,19 +1755,19 @@ MANIFEST.extend([
             "events per variable Riley sample size calculator",
         ],
         "sources": ["arXiv", "OpenAlex", "Crossref"],
-        "transplant": "Frame the deficit as a study limitation; quantify the "
-                       "additional events required for the standard 80 %-power, "
-                       "α=0.05 test against the literature target.",
-        "why_it_matters": "Without enough events per predictor, all downstream "
-                            "metrics carry irreducible variance.  Acknowledging "
-                            "the sample-size gap is more credible than chasing "
-                            "model improvements.",
+        "transplant": "Report the minority count of each split with the confidence "
+                       "interval of every metric estimated on it; for a sample-size "
+                       "target, use a calculation that states the effect size, α and "
+                       "power (for clinical prediction models, Riley et al. 2020).",
+        "why_it_matters": "A metric estimated on a split is as precise as that split's "
+                            "minority class allows: with 100 minority items a recall "
+                            "has a 95 % interval up to about ±0.10 wide.",
         "next_checks": [
-            "Document the additional events required to reach the target.",
+            "Report a confidence interval for each metric on each split.",
             "Plan an external-cohort validation as a substitute for size growth.",
         ],
         "success_criteria": [
-            "Minority-class events meet the published target for the chosen domain.",
+            "Every split's minority class reaches the target, or each metric's interval is reported.",
         ],
         "references": [
             "Riley 2019 sample size",
