@@ -71,28 +71,41 @@ caso osservato e un controllo di segno opposto.
     drift, sottogruppi, bin di calibrazione, minoritaria per split). Le
     proporzioni su elenchi completi restano senza intervallo; le metriche
     fornite senza n (AUC esterna, gap accuracy/BAC) non ne possono avere.
-14. **Casi di controllo per ogni detector.** Ognuno dei 154 detector che leggono
+14. [~] **Casi di controllo per ogni detector.** Ognuno dei 154 detector che leggono
     un CSV, e la regola composita, ha un caso positivo e uno negativo costruiti, eseguiti in CI.
+    *Stato (2.3.0):* fatto per i 28 detector dei tre manifest `reviewed`
+    (pipeline_health, tabular_generic, fairness), 69 casi in
+    `tests/unit/manifests/test_controls.py`; scrivendoli sono state corrette le
+    regole di 7 detector e la soglia di altri 2. Restano 126 detector nei 32
+    manifest `experimental`, marcati come tali in card, log, operazioni e GUI.
 
 ## C. Letteratura e benchmark
 
-15. **Paper collegati a più debolezze.** Ogni paper è memorizzato una volta e
+15. [~] **Paper collegati a più debolezze.** Ogni paper è memorizzato una volta e
     collegato a tutte le debolezze pertinenti, indipendentemente dall'ordine.
     Le ritrattazioni sono riconciliate sull'intero ciclo. `harvest_complete`
     vale false se una ricerca fallisce.
+    *Stato (2.3.0):* le debolezze rilevate sono servite prima dei promemoria,
+    quindi un paper conteso va alla debolezza misurata; un hit sotto la soglia
+    di copertura non consuma il paper per le altre debolezze. Il collegamento
+    a più debolezze e `harvest_complete` su ricerca fallita non sono fatti.
 16. **Benchmark di recall corretto.**
     - Le debolezze attive si leggono dal log del ciclo.
     - Ricerche vuote e fallite entrano nel denominatore.
     - Recall@K usa un vero taglio a K, con macro e micro media.
-17. **Corpus delle demo separato per origine**: record dai promemoria strutturali
+17. [x] **Corpus delle demo separato per origine**: record dai promemoria strutturali
     (oggi 288 su 319) e record dai detector, riportati in modo distinto.
+    *Fatto (2.3.0):* campo `origin` in papers.jsonl e nel corpus; i promemoria
+    sono cercati una volta per run tag (`[engine] reminder_search`); filtro di
+    pertinenza `[screening] min_query_coverage`. I file demo del 2026-10-22 non
+    hanno il campo.
 
 ## D. Competitività
 
-18. **Provenienza di ogni soglia nei 35 manifest** (oggi 4). La provenienza può
+18. [x] **Provenienza di ogni soglia nei 35 manifest** (oggi 4). La provenienza può
     essere una citazione, una convenzione dichiarata o una scelta empirica
     dichiarata. Una soglia senza fonte è marcata come tale nel report.
-19. **Input diretto da pandas e scikit-learn.** Gli evidence CSV si generano da
+19. [x] **Input diretto da pandas e scikit-learn.** Gli evidence CSV si generano da
     `y_true`, `y_score`, split ed estimatore in memoria. Le librerie sono un
     extra opzionale, il nucleo resta solo libreria standard.
 20. **Leakage secondo Kapoor e Narayanan (8 tipi), mappato sui detector:**
@@ -106,10 +119,15 @@ caso osservato e un controllo di segno opposto.
 23. **Bundle di audit riproducibile.** Contiene versione della libreria, regole,
     soglie effettive, hash dei CSV, query e risposte di rete in cache. Un
     comando di replay verifica gli hash.
-24. **Raccomandazioni con fonti verificabili.** Nella card sono separate la fonte
+24. [~] **Raccomandazioni con fonti verificabili.** Nella card sono separate la fonte
     della soglia, la fonte del metodo e gli articoli suggeriti. Per ogni
     articolo c'è l'estratto dell'abstract con i termini che hanno prodotto la
     corrispondenza.
+    *Stato (2.3.0):* la card separa le soglie con la loro provenienza
+    (`thresholds`), i riferimenti di metodo curati e verificati
+    (`method_references`, 26 pubblicazioni sui tre manifest `reviewed`) e gli
+    articoli raccolti (`top_papers`, con `query_coverage` nelle righe dei
+    paper). L'estratto dell'abstract con i termini corrispondenti manca.
 25. **Protocollo sperimentale dalla card.** Comprende ipotesi, baseline,
     metrica e criterio di successo. Il confronto prima/dopo è appaiato su due
     run: McNemar, DeLong o Wilcoxon secondo la metrica.

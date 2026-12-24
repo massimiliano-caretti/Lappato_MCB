@@ -56,6 +56,7 @@ class EngineSettings:
     log_top_papers: int
     card_top_papers: int
     log_abstract_chars: int
+    reminder_search: str
 
 
 @dataclass(frozen=True)
@@ -139,6 +140,7 @@ class DedupSettings:
 @dataclass(frozen=True)
 class ScreeningSettings:
     retracted: str
+    min_query_coverage: float
 
 
 @dataclass(frozen=True)
@@ -537,6 +539,10 @@ def _check_consistency(s: Settings) -> None:
          "corpus.bm25_k1 must be >= 0 and corpus.bm25_b in [0, 1]"),
         (s.screening.retracted in ("drop", "flag", "keep"),
          "screening.retracted must be 'drop', 'flag' or 'keep'"),
+        (0.0 <= s.screening.min_query_coverage <= 1.0,
+         "screening.min_query_coverage must be in [0, 1]"),
+        (s.engine.reminder_search in ("once", "always", "never"),
+         "engine.reminder_search must be 'once', 'always' or 'never'"),
         (s.http.cache_ttl_s >= 0 and s.http.cache_max_entries >= 0 and s.http.max_redirects >= 0,
          "http.cache_ttl_s, http.cache_max_entries and http.max_redirects must be >= 0"),
         # The server has no authentication: it is served over stdio only.

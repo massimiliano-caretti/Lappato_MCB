@@ -68,7 +68,7 @@ def test_fairness_gap_is_not_a_mix_of_metrics(tmp_path):
 def test_external_drop_compares_one_metric(tmp_path):
     # 2.1: internal AUC 0.93 minus external accuracy 0.68 = "drop" 0.25
     p = _csv(tmp_path, "pipeline_external_validation.csv", "split,auc,accuracy\ncv,0.93,\nexternal,,0.68\n")
-    assert ph._external_test_calibration_drop(p) is False
+    assert ph._external_test_calibration_drop(p) is None   # not comparable: insufficient
     summary = ph._external_test_summary(p)
     assert summary["comparable"] is False and summary["metric"] is None
     p.write_text("split,auc,accuracy\ncv,0.93,0.90\nexternal,0.70,0.68\n")
@@ -295,14 +295,14 @@ def test_a_strong_disparity_survives_holm(tmp_path):
 
 def test_minority_count_is_judged_per_split(tmp_path):
     p = _csv(tmp_path, "pipeline_class_counts.csv",
-             "split,class,count\ntrain,A,4000\ntrain,B,3000\ntest,A,1000\ntest,B,100\n")
-    assert ph._small_minority_class(p) is False          # totals 5000 / 3100
-    assert ph._underpowered_cohort_present(p) is True    # test minority 100
+             "split,class,count\ntrain,A,4000\ntrain,B,3000\ntest,A,1000\ntest,B,60\n")
+    assert ph._small_minority_class(p) is False          # totals 5000 / 3060
+    assert ph._underpowered_cohort_present(p) is True    # test minority 60 < 100
     out = ph._underpowered_cohort_summary(p)
     assert out["smallest_split"] == "test"
-    assert out["per_split"]["test"]["minority_count"] == 100
-    assert out["per_split"]["test"]["shortfall"] == 900
-    assert out["per_split"]["test"]["max_ci95_half_width"] == 0.0962
+    assert out["per_split"]["test"]["minority_count"] == 60
+    assert out["per_split"]["test"]["shortfall"] == 40
+    assert out["per_split"]["test"]["max_ci95_half_width"] == 0.1226
     entry = next(w for w in ph.MANIFEST if w["id"] == "underpowered_cohort")
     assert "80 %" not in entry["title"] + entry["transplant"] + entry["why_it_matters"]
 

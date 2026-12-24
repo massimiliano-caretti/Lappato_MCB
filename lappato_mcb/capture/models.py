@@ -238,11 +238,18 @@ def audit_model(
         notes.append(f"feature importance: permutation importance on the test split "
                      f"({permutation_repeats} repeats), negative values set to 0")
 
+    held_out = None
+    if hasattr(model, "best_index_") and "mean_test_score" in getattr(model, "cv_results_", {}):
+        # Same scorer as mean_test_score, on the test split the search never saw.
+        held_out = float(model.score(X_test, y_test))
+        notes.append("hyper-parameter search: the selected setting scored on the test split")
+
     report = capture_evidence(
         checkpoints, y_true=y_all, y_score=scores, classes=classes, positive_label=positive,
         split=split, evaluation_split="test", item_ids=ids, groups=groups,
         sensitive_attribute=sensitive_attribute, cluster_ids=clusters, X=X_rows, feature_names=names,
         cv_results=cv_results, search_results=model if hasattr(model, "cv_results_") else None,
+        search_held_out_score=held_out,
         feature_importances=importances, estimator=fitted, threshold=threshold,
         threshold_selected_on=threshold_selected_on,
     )

@@ -70,7 +70,7 @@ def test_load_all_summarises_a_real_cycle(tmp_path):
     (cp / "calibration.csv").write_text("brier\n0.2\n")
     gw = FakeGateway({("arXiv", "calibration probabilistic classifier"): [
         {"id": "p1", "title": "Calibration", "year": "2025"},
-        {"id": "p2", "title": "Isotonic regression", "year": "2024"},
+        {"id": "p2", "title": "Isotonic regression for calibration", "year": "2024"},
     ]})
     LAPPATO_MCB(tmp_path, manifest=simple_manifest(), run_tag="custom", gateway=gw).run_once()
     bundle = analysis.load_all(cp, "custom")

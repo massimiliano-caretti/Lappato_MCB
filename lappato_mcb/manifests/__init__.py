@@ -21,6 +21,7 @@ from types import ModuleType
 from ..foundation import thresholds as threshold_tables
 from ..foundation.errors import UnknownDomainError
 from ..foundation.settings import Settings, get_settings
+from . import method_references
 
 DOMAINS: tuple[str, ...] = (
     "anomaly_detection", "astronomy", "biochemistry", "biology", "causal_ml",
@@ -36,7 +37,32 @@ DOMAINS: tuple[str, ...] = (
 # ** REGISTRY
 # ******************************************************************************
 
+# ******************************************************************************
+# ** MATURITY
+# ** "reviewed": every detector reading a CSV has a positive and a negative
+# ** control case in tests/unit/manifests/test_controls.py (enforced there),
+# ** lappato_mcb.capture computes its evidence, and its entries carry curated
+# ** method references. "experimental": schema and static checks only; the
+# ** detectors have not been run against control cases.
+# ******************************************************************************
+
+REVIEWED: tuple[str, ...] = ("fairness", "pipeline_health", "tabular_generic")
+MATURITY_LEVELS: dict[str, str] = {
+    "reviewed": "every evidence detector checked against a positive and a negative control case",
+    "experimental": "schema and static checks only; detectors not validated against control cases",
+}
+
+
+def maturity(domain: str) -> str:
+    """``"reviewed"`` or ``"experimental"`` (see :data:`MATURITY_LEVELS`)."""
+    return "reviewed" if domain in REVIEWED else "experimental"
+
+
 MODULES: dict[str, ModuleType] = {d: importlib.import_module(f"{__name__}.{d}") for d in DOMAINS}
+for _domain, _module in MODULES.items():
+    method_references.attach(_domain, _module.MANIFEST)
+    for _weakness in _module.MANIFEST:
+        _weakness["maturity"] = maturity(_domain)
 
 REGISTRY: dict[str, tuple[list[dict], str]] = {
     domain: (module.MANIFEST, module.RUN_TAG) for domain, module in MODULES.items()
@@ -113,4 +139,7 @@ def naive_baseline_manifest(run_tag: str) -> list[dict]:
     }]
 
 
-__all__ = ["DOMAINS", "MODULES", "REGISTRY", "get", "naive_baseline_manifest", "thresholds"]
+__all__ = [
+    "DOMAINS", "MATURITY_LEVELS", "MODULES", "REGISTRY", "REVIEWED", "get", "maturity",
+    "naive_baseline_manifest", "thresholds",
+]

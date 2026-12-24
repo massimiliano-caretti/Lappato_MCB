@@ -31,9 +31,10 @@ PRs that break one of these will be asked to rework.
    no embedding service.
 6. **Auditable activation.** Every weakness states in code when it fires
    (`evidence_check`) and what it suggests (`transplant`). Thresholds
-   live in the manifest's `DEFAULT_THRESHOLDS`; new or changed values need
-   a comment with their source (a citation or a measurement). Only the wdbc,
-   nlp, timeseries and pipeline_health manifests meet this today.
+   live in the manifest's `DEFAULT_THRESHOLDS`; a new or changed value gets
+   an entry in `THRESHOLD_SOURCES` (citation, convention, definition, demo,
+   setting) or is reported as unsourced. 138 of the 173 shipped thresholds
+   are unsourced today.
 7. **File layout.** Every script starts with the header box (`SCRIPT`,
    `FUNCTION`) and separates logical blocks with `# *****` frames;
    public functions have Google-style docstrings (operations: the
@@ -48,7 +49,14 @@ PRs that break one of these will be asked to rework.
   detectors) topics, the domain id in `DOMAINS` of
   `lappato_mcb/manifests/__init__.py` and in `EXPECTED_DOMAINS` of
   `tests/unit/manifests/test_registry.py`. A report pack in
-  `lappato_mcb/reporting/packs/` is optional.
+  `lappato_mcb/reporting/packs/` is optional. A new manifest starts as
+  `experimental`.
+- **Reviewing a manifest**: a positive and a negative control case for every
+  detector that reads a CSV in `tests/unit/manifests/test_controls.py`
+  (the test refuses the label otherwise), then the domain in `REVIEWED` of
+  `lappato_mcb/manifests/__init__.py`. Method references go in
+  `lappato_mcb/manifests/method_references.py`, with an identifier resolved
+  against Crossref or arXiv.
 - **New literature sources**: an adapter in `lappato_mcb/sources/`, its
   factory in `sources/registry.py`, a `[sources.<Name>]` table in
   `defaults.toml`, tests with a scripted HTTP client (no network).

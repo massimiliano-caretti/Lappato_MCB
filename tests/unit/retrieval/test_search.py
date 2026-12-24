@@ -60,7 +60,8 @@ def test_hits_are_tagged_with_source_and_capped(adapters):
     assert out["errors"] == {}
     assert out["offline"] is False
     assert [h["source"] for h in out["hits"]] == ["arXiv"] * 2 + ["OpenAlex"] * 2
-    assert out["stats"] == {"n_raw": 4, "n_merged": 0, "n_retracted_removed": 0, "n_hits": 4}
+    assert out["stats"] == {"n_raw": 4, "n_merged": 0, "n_retracted_removed": 0,
+                            "n_off_query_removed": 0, "n_hits": 4}
 
 
 def test_failing_source_is_reported_without_sinking_others(adapters):

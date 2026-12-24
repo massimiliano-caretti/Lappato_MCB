@@ -54,7 +54,7 @@ from ._common import (
 RUN_TAG = "pipeline_health"
 
 DEFAULT_THRESHOLDS = {
-    "min_minority_n": 1000.0,
+    "min_minority_n": 100.0,
     "seed_std_warning": 0.03,
     "acc_bac_gap_warning": 0.05,
     "imbalance_ratio_warning": 5.0,
@@ -64,11 +64,11 @@ DEFAULT_THRESHOLDS = {
     # Hidden-bottleneck thresholds.
     "train_test_overlap_warning": 0.0,           # any overlap is a defect
     "label_noise_disagreement_warning": 0.10,
-    "prediction_extreme_share_warning": 0.90,    # >90% of mass at extremes
-    "prediction_uniform_kl_warning": 0.02,       # max-entropy collapse
+    "prediction_collapse_share_warning": 0.90,   # share of predictions in one bin / the central band
+    "prediction_central_band_halfwidth": 0.10,   # central band = 0.5 ± this
     "prevalence_shift_warning": 0.05,            # absolute prevalence delta
     "loss_metric_divergence_warning": 0.20,
-    "hp_top_vs_mean_gap_warning": 0.05,
+    "hp_validation_held_out_gap_warning": 0.05,  # best trial: validation - held-out score
     "dead_feature_share_warning": 0.10,
     "dead_feature_variance_floor": 1.0e-6,
     # ── v1.6 insight-detector thresholds (introduced 2026-05-10) ──────
@@ -89,6 +89,9 @@ DEFAULT_THRESHOLDS = {
     "decision_threshold_distance_warning": 0.05,
     # operating threshold the pipeline uses; the sweep is compared with it
     "decision_threshold_current": 0.5,
+    # the gain in Youden's J must also be significant (Fisher exact test on
+    # the items between the two thresholds)
+    "decision_threshold_p_warning": 0.05,
     # failure-clustering: chi-square p-value below which we declare
     # the misclassifications are NOT randomly distributed across groups.
     "failure_clustering_p_warning": 0.05,
@@ -101,6 +104,11 @@ DEFAULT_THRESHOLDS = {
 # Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
 # a threshold not listed here is reported as unsourced.
 THRESHOLD_SOURCES = {
+    "min_minority_n": ("citation",
+        "Collins, Ogundimu & Altman 2016, Statistics in Medicine 35:214-226 "
+        "(doi:10.1002/sim.6787): external validation of a prognostic model needs a "
+        "minimum of 100 events, ideally 200 or more"),
+    "decision_threshold_p_warning": ("convention", "conventional significance level alpha = 0.05"),
     "train_test_overlap_warning": ("definition", "threshold 0: any occurrence is reported"),
     "subgroup_disparity_p_warning": ("convention", "conventional significance level alpha = 0.05"),
     "failure_clustering_p_warning": ("convention", "conventional significance level alpha = 0.05"),
@@ -352,8 +360,11 @@ def _external_test_drop(path: Path) -> float:
     return _external_comparison(path)[1]
 
 
-def _external_test_calibration_drop(path: Path) -> bool:
-    return _external_test_drop(path) > THRESHOLDS["calibration_drop_warning"]
+def _external_test_calibration_drop(path: Path) -> bool | None:
+    metric, drop = _external_comparison(path)
+    if metric is None:
+        return None  # no metric on both sides: insufficient, not passed (before 2.3.0: passed)
+    return drop > THRESHOLDS["calibration_drop_warning"]
 
 
 def _external_test_summary(path: Path) -> dict:
@@ -457,54 +468,53 @@ def _label_noise_summary(path: Path) -> dict:
 # ******************************************************************************
 # ** DETECTOR 11 — PREDICTION CONFIDENCE COLLAPSED
 # ******************************************************************************
-def _prediction_distribution_features(path: Path) -> tuple[float, float]:
-    """Return (extreme_share, uniformity_kl).
+# The histogram is of the predicted probability of the positive class. A
+# model that ranks items puts its predictions in several bins (a good one
+# near both 0 and 1); a collapsed model puts almost all of them in one bin
+# (the same output for every item) or in the band around 0.5 (it hedges on
+# every item). Before 2.3.0 the rule fired when 90 % of the mass sat in the
+# outermost bins, which is also what a confident, accurate model produces,
+# and when the histogram was close to uniform, which is not hedging.
 
-    extreme_share is the share of probability mass in the two outermost
-    bins of a 0..1 confidence histogram. uniformity_kl is the KL
-    divergence of the predicted-confidence distribution from the
-    uniform distribution; near-zero values flag a model that hedges on
-    every example.
-    """
-    items = rows(path)
-    if not items:
-        return 0.0, 0.0
+def _prediction_bins(path: Path) -> list[tuple[float, float]]:
+    """(bin centre, share) with shares normalised to 1; empty when unusable."""
     bins: list[tuple[float, float]] = []
-    total = 0.0
-    for row in items:
+    for row in rows(path):
         b = f(row, "bin", "bin_center", "p")
         s = f(row, "share", "fraction", "count")
-        if b is None or s is None:
-            continue
-        bins.append((b, s))
-        total += s
-    if total <= 0 or not bins:
-        return 0.0, 0.0
-    bins = [(b, s / total) for b, s in bins]
-    extremes = sum(s for b, s in bins if b <= 0.1 or b >= 0.9)
-    n = len(bins)
-    uniform = 1.0 / n
-    import math as _m
-    kl = 0.0
-    for _, s in bins:
-        if s > 0:
-            kl += s * _m.log(s / uniform)
-    return extremes, abs(kl)
+        if b is not None and s is not None and s >= 0:
+            bins.append((b, s))
+    total = sum(s for _, s in bins)
+    return [(b, s / total) for b, s in bins] if total > 0 else []
 
 
-def _prediction_confidence_collapsed(path: Path) -> bool:
-    extremes, kl = _prediction_distribution_features(path)
-    if extremes >= THRESHOLDS["prediction_extreme_share_warning"]:
-        return True
-    return 0 < kl < THRESHOLDS["prediction_uniform_kl_warning"]
+def _prediction_distribution_features(path: Path) -> tuple[float, float, float]:
+    """(largest single-bin share, share in the central band, share in the outer bins)."""
+    bins = _prediction_bins(path)
+    if not bins:
+        return 0.0, 0.0, 0.0
+    half = THRESHOLDS["prediction_central_band_halfwidth"]
+    central = sum(s for b, s in bins if abs(b - 0.5) <= half + 1e-12)
+    outer = sum(s for b, s in bins if b <= 0.1 or b >= 0.9)
+    return max(s for _, s in bins), central, outer
+
+
+def _prediction_confidence_collapsed(path: Path) -> bool | None:
+    if not _prediction_bins(path):
+        return None
+    single, central, _ = _prediction_distribution_features(path)
+    limit = THRESHOLDS["prediction_collapse_share_warning"]
+    return single >= limit or central >= limit
 
 
 def _prediction_distribution_summary(path: Path) -> dict:
-    extremes, kl = _prediction_distribution_features(path)
+    single, central, outer = _prediction_distribution_features(path)
     return {
         "rows": count_rows(path),
-        "extreme_mass": round(extremes, 4),
-        "uniformity_kl": round(kl, 4),
+        "largest_bin_share": round(single, 4),
+        "central_band_share": round(central, 4),
+        "outer_bins_share": round(outer, 4),
+        "note": "histogram of p(positive); outer bins alone are not a defect",
     }
 
 
@@ -610,19 +620,50 @@ def _loss_metric_divergence_summary(path: Path) -> dict:
 # ******************************************************************************
 # ** DETECTOR 14 — HYPERPARAMETER OVERFIT TO VALIDATION
 # ******************************************************************************
-def _hp_top_vs_mean_gap(path: Path) -> float:
-    scores = values(path, "score", "validation_score", "metric")
-    if len(scores) < 5:
-        return 0.0
-    return max(scores) - mean(scores)
+# The selected trial's validation score is biased upwards by the selection
+# itself; the size of that bias is measured by scoring the selected setting
+# on data the search did not see (``held_out_score`` on the best trial's row).
+# Before 2.3.0 the rule compared the best trial with the mean of all trials,
+# which is large whenever the hyper-parameters matter, overfitted or not.
+
+def _hp_trials(path: Path) -> list[tuple[float, float | None]]:
+    """(validation score, held-out score or None) per trial."""
+    out = []
+    for row in rows(path):
+        score = f(row, "score", "validation_score", "metric")
+        if score is not None:
+            out.append((score, f(row, "held_out_score", "test_score")))
+    return out
 
 
-def _hyperparameter_overfit_to_validation(path: Path) -> bool:
-    return _hp_top_vs_mean_gap(path) > THRESHOLDS["hp_top_vs_mean_gap_warning"]
+def _hp_selection_gap(path: Path) -> float | None:
+    """Validation minus held-out score of the best trial; None without a held-out score."""
+    trials = _hp_trials(path)
+    if not trials:
+        return None
+    best, held_out = max(trials, key=lambda t: t[0])
+    return None if held_out is None else best - held_out
+
+
+def _hyperparameter_overfit_to_validation(path: Path) -> bool | None:
+    gap = _hp_selection_gap(path)
+    if gap is None:
+        return None  # the trial scores alone cannot show overfitting to validation
+    return gap > THRESHOLDS["hp_validation_held_out_gap_warning"]
 
 
 def _hp_summary(path: Path) -> dict:
-    return summary(path, "top_minus_mean_score", _hp_top_vs_mean_gap(path))
+    trials = _hp_trials(path)
+    scores = [s for s, _ in trials]
+    gap = _hp_selection_gap(path)
+    out = {"rows": len(trials),
+           "best_validation_score": round(max(scores), 4) if scores else None,
+           "validation_minus_held_out": round(gap, 4) if gap is not None else None,
+           # descriptive only: a large spread means the hyper-parameters matter
+           "top_minus_mean_score": round(max(scores) - mean(scores), 4) if scores else None}
+    if gap is None:
+        out["note"] = "no held_out_score on the best trial: overfitting to validation cannot be measured"
+    return out
 
 
 # ******************************************************************************
@@ -949,7 +990,7 @@ MANIFEST: list[dict] = [
     },
     {
         "id": "prediction_confidence_collapsed",
-        "title": "Predicted-confidence histogram has collapsed to extremes or to a flat distribution",
+        "title": "Predicted probabilities have collapsed to one value or to the band around 0.5",
         "evidence": "pipeline_prediction_distribution.csv",
         "evidence_check": _prediction_confidence_collapsed,
         "evidence_summary": _prediction_distribution_summary,
@@ -960,7 +1001,7 @@ MANIFEST: list[dict] = [
         ],
         "sources": ["arXiv", "OpenAlex", "Crossref"],
         "transplant": "Inspect logits histogram, add temperature scaling / label smoothing and verify ranking calibration.",
-        "why_it_matters": "Models stuck at 0/1 or at uniform confidence have no useful operating point and produce misleading calibration metrics.",
+        "why_it_matters": "A model giving (almost) every item the same probability, or about 0.5 to all, does not rank items: no threshold separates the classes and calibration metrics computed on it mislead.",
         "next_checks": [
             "Plot the predicted-probability histogram per class.",
             "Compare temperature scaling against the raw classifier.",
@@ -1030,7 +1071,7 @@ MANIFEST: list[dict] = [
     },
     {
         "id": "hyperparameter_overfit_to_validation",
-        "title": "Best hyper-parameter trial differs sharply from the trial population",
+        "title": "Selected hyper-parameters score much lower on data the search did not see",
         "evidence": "pipeline_hyperparameter_search.csv",
         "evidence_check": _hyperparameter_overfit_to_validation,
         "evidence_summary": _hp_summary,
@@ -1041,7 +1082,7 @@ MANIFEST: list[dict] = [
         ],
         "sources": ["arXiv", "OpenAlex", "Crossref"],
         "transplant": "Switch to nested CV, hold out a fresh test split, and report the dispersion of hyper-parameter scores.",
-        "why_it_matters": "When the top trial is much higher than the trial mean, the validation set is being optimised against and the reported score is upward-biased.",
+        "why_it_matters": "Choosing the best of many trials on one validation set biases its score upwards; the drop on data the search did not see measures that bias, and the validation score should not be reported as the expected performance.",
         "next_checks": [
             "Run nested CV on the search procedure.",
             "Report HP-search trial distribution alongside the chosen point.",
@@ -1326,7 +1367,7 @@ def _decision_threshold_sweep(path: Path) -> dict:
     n_neg = sum(1 for y in y_true if y == 0)
     current = float(THRESHOLDS["decision_threshold_current"])
     out = {"n_pos": n_pos, "n_neg": n_neg, "current": current, "best": current,
-           "j_current": 0.0, "j_best": 0.0, "n_at_max": 0}
+           "j_current": 0.0, "j_best": 0.0, "n_at_max": 0, "band": (0, 0), "p": 1.0}
     if len(p_pos) < 10 or n_pos == 0 or n_neg == 0:
         return out
 
@@ -1341,7 +1382,17 @@ def _decision_threshold_sweep(path: Path) -> dict:
     at_max = [t for t in grid if js[t] >= j_max - 1e-12]
     j_current = youden(current)
     best = current if j_current >= j_max - 1e-12 else min(at_max, key=lambda t: (abs(t - current), t))
-    out.update(best=best, j_current=j_current, j_best=max(j_max, j_current), n_at_max=len(at_max))
+    # Items whose decision changes between the two thresholds: the gain in J is
+    # (positives in the band)/n_pos - (negatives in the band)/n_neg. Fisher's
+    # exact test asks whether the band takes a different share of positives
+    # than of negatives, i.e. whether the gain exceeds sampling noise.
+    from ..foundation.stats import fisher_exact_2x2
+    lo, hi = min(best, current), max(best, current)
+    k_pos = sum(1 for p, y in zip(p_pos, y_true) if y == 1 and lo <= p < hi)
+    k_neg = sum(1 for p, y in zip(p_pos, y_true) if y == 0 and lo <= p < hi)
+    p_value = fisher_exact_2x2([[k_pos, n_pos - k_pos], [k_neg, n_neg - k_neg]]) if best != current else 1.0
+    out.update(best=best, j_current=j_current, j_best=max(j_max, j_current), n_at_max=len(at_max),
+               band=(k_pos, k_neg), p=p_value)
     return out
 
 
@@ -1356,7 +1407,8 @@ def _decision_threshold_suboptimal(path: Path) -> bool:
     if s["n_pos"] == 0 or s["n_neg"] == 0:
         return False
     delta = float(THRESHOLDS["decision_threshold_distance_warning"])
-    return abs(s["best"] - s["current"]) >= delta and s["j_best"] > s["j_current"]
+    return (abs(s["best"] - s["current"]) >= delta and s["j_best"] > s["j_current"]
+            and s["p"] < float(THRESHOLDS["decision_threshold_p_warning"]))
 
 
 def _decision_threshold_summary(path: Path) -> dict:
@@ -1372,8 +1424,12 @@ def _decision_threshold_summary(path: Path) -> dict:
         "youden_j_gain":       round(s["j_best"] - s["j_current"], 4),
         "thresholds_at_max":   s["n_at_max"],
         "distance_from_current": round(abs(s["best"] - s["current"]), 3),
-        "note": ("The optimum is estimated on these same rows; confirm it on an "
-                 "independent split before adopting it."),
+        "band_positives_negatives": s["band"],
+        "gain_p": round(s["p"], 6),
+        "method": ("Youden's J on a 0.05 grid; Fisher exact test (two-sided) on the items "
+                   "whose decision changes between the current and the best threshold"),
+        "note": ("The optimum is chosen on these same rows, which biases the gain upwards; "
+                 "confirm it on an independent split before adopting it."),
     }
 
 
@@ -1477,10 +1533,10 @@ def _cross_cycle_drift_series(path: Path) -> tuple[list[float], list[float]]:
     return out_x, out_y
 
 
-def _cross_cycle_drift_present(path: Path) -> bool:
+def _cross_cycle_drift_present(path: Path) -> bool | None:
     xs, ys = _cross_cycle_drift_series(path)
     if len(xs) < 5:
-        return False
+        return None  # too few cycles for a slope test: insufficient, not passed (before 2.3.0: passed)
     metric_range = max(ys) - min(ys) if ys else 0.0
     if metric_range <= 0.0:
         return False

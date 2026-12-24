@@ -10,7 +10,7 @@ from __future__ import annotations
 from .corpus import CorpusCache, CorpusGateway, Ranking, merge_jsonl_into_corpus, shared_corpus
 from .fingerprint import TitleDeduper, jaccard, normalise_title, trigrams
 from .reranking import Reranker, apply_reranker
-from .scoring import ScoreWeights, score_hit
+from .scoring import ScoreWeights, query_coverage, score_hit
 from .search import (
     asearch_literature,
     asearch_web,
@@ -34,6 +34,7 @@ __all__ = [
     "merge_hits",
     "merge_jsonl_into_corpus",
     "normalise_title",
+    "query_coverage",
     "score_hit",
     "screen_retracted",
     "shared_corpus",

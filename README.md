@@ -64,14 +64,16 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
 | Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). Read a file that fails its schema: before any detector runs, every row is checked for the required columns, numeric and finite values, and the column's range (proportions in [0, 1]); a rejected file is named in the cycle log. With a two-column numeric file in place of every evidence file, 0 of the 154 detectors that read a CSV fire (6 did before 2.2.0). The check covers what the schemas declare; a file with the right columns and plausible but wrong numbers still passes. |
 | Report one outcome per detector: `detected`, `passed`, `absent` (no file), `invalid_input` (file failed its schema), `insufficient` (valid file without data), `error` (the check raised) or `reminder` (structural). Only `detected` rests on a measurement; reminders are listed in a separate section of the log, the cards and the GUI. | Count a structural reminder, an absent file or a rejected file as a finding. |
-| State the uncertainty where the evidence allows it: when one file holds several tests (subgroups, covariates, features), their p-values are adjusted by Holm; summaries built from counts or repeated values give a 95% interval (Wilson, Newcombe, chi-square, t) and name the method. | Claim statistical power from counts alone, or give an interval for a metric supplied without its sample size. |
+| State the uncertainty where the evidence allows it: when one file holds several tests (subgroups, covariates, features), their p-values are adjusted by Holm; a gap in accuracy or TPR between fairness groups must also pass a homogeneity test when the file gives the counts; summaries built from counts or repeated values give a 95% interval (Wilson, Newcombe, chi-square, t) and name the method. | Claim statistical power from counts alone, or give an interval for a metric supplied without its sample size. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
-| Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
+| Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, drop hits that contain less than a quarter of the query's words (`[screening] min_query_coverage`), deduplicate across sources and score the hits. Detected weaknesses are served first, so a paper returned for a detection and for a reminder goes to the detection; each paper row records its `origin` (`detected`, `composite`, `reminder`); structural reminders are searched once per run tag by default (`[engine] reminder_search`). | Summarise papers, rank them by meaning, or vouch for them. |
+| List curated method references, apart from harvested papers, for the 30 weaknesses of the three reviewed manifests: 26 publications, each DOI or arXiv id resolved against Crossref or arXiv, with one line on what the work is about. | Claim that a reference justifies a threshold: thresholds have their own provenance. |
+| Label each manifest `reviewed` (pipeline_health, tabular_generic, fairness: every detector that reads a CSV has a positive and a negative control case in the tests) or `experimental` (the other 32: schema and static checks only). The label is on the card, in the log, in `list_manifests` and in the GUI. | Present an experimental detector as validated: its findings carry "verify by hand". |
 | Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and the shipped manifests do not query them. |
 | Write a human-readable log, a machine-readable **weakness card** per active weakness, a list of papers and per-cycle metrics. | Apply the suggested changes for you. |
 | Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change; see [what is deterministic](#what-is-deterministic)). |
 
-**Shipped coverage** (counted from the code, v2.2.0):
+**Shipped coverage** (counted from the code, v2.3.0):
 
 | | |
 | --- | --- |
@@ -81,6 +83,8 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | Web search sources | SearXNG (self-hosted), Brave Search API (key required); both disabled by default |
 | Operations (shared by Python, CLI, MCP and GUI) | **19** |
 | Evidence capture | `capture_evidence`, `audit_model`, `capture-evidence-files`: the files of pipeline_health, tabular_generic and fairness computed from labels, probabilities, splits, features and model objects |
+| Maturity | **3** manifests `reviewed` (28 detectors that read a CSV, 69 control cases), **32** `experimental` |
+| Curated method references | **26** publications on **30** weaknesses (the three reviewed manifests) |
 | Runtime dependencies of the library | **none** (Python standard library, Python ≥ 3.11) |
 | Optional extras | `[mcp]` MCP server · `[reports]` PDF and plots · `[insights]` SciPy statistics · `[sklearn]` `audit_model` · `[examples]` demo dependencies |
 | Optional separate package | `gui/`: local web interface (`lappato_mcb_gui`) |
@@ -224,9 +228,10 @@ in the figure is one complete cycle of the time-series demo (2026-10-22),
 frozen in [`docs/figures/data/demo_runs.json`](docs/figures/data/demo_runs.json).
 The screenshots and the PDF read the files of another demo run, kept in the
 author's local `checkpoints/` folder (not in the repository), whose daemon
-stopped before the harvest finished. The screenshots were taken on 2026-12-08
-with the GUI of this release. The audit screenshot is an offline dry run that
-writes nothing; the literature screenshot is a live search. Nothing is mocked.
+stopped before the harvest finished. The screenshots were taken on 2026-12-24
+with the GUI of 2.3.0, except the literature search (2026-12-08, 2.1.1; that page
+has not changed since). The audit screenshot is an offline dry run that writes
+nothing; the literature screenshot is a live search. Nothing is mocked.
 
 ### A weakness card
 
@@ -237,7 +242,7 @@ writes nothing; the literature screenshot is a live search. Nothing is mocked.
 
 ### The optional web GUI
 
-<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, screen and rank, record), counters (35 domain manifests, 193 weaknesses, 18 operations, 6 sources) and the start of the table of recorded runs." src="docs/screenshots/overview.png" width="100%">
+<img alt="GUI overview page: a four-step description of the audit cycle (detect, retrieve, screen and rank, record), counters (35 domain manifests, 193 weaknesses, 19 operations, 6 sources) and the start of the table of recorded runs." src="docs/screenshots/overview.png" width="100%">
 
 <details>
 <summary>More screenshots: literature search, audit, run summary, manifests, evidence validation, operation console</summary>
@@ -249,18 +254,18 @@ writes nothing; the literature screenshot is a live search. Nothing is mocked.
 HTTP 429 (see <a href="#11-limitations">Limitations</a>); the GUI then shows the error and the
 results of the other sources.</sub>
 
-<img alt="Run audit page after an offline dry run of the timeseries manifest: cycle 2, 3 active weaknesses of 5 detectors, 47 papers kept from the offline corpus, 85 ms, dry run with nothing written; a detections table with severities and the cards of the three active weaknesses." src="docs/screenshots/audit.png" width="100%">
+<img alt="Run audit page after an offline dry run of the timeseries manifest: cycle 2, 1 weakness detected from evidence and 2 structural reminders among 5 detectors, 26 papers kept from the offline corpus, dry run with nothing written; a detections table with outcome, severity and the thresholds each detector read with their provenance." src="docs/screenshots/audit.png" width="100%">
 
 <sub>Offline dry run of the time-series manifest against the local corpus. It is numbered cycle 2
 because cycle 1 is already recorded in that folder.</sub>
 
 <img alt="Results page in dark theme, Summary tab of the timeseries run: tiles for cycles, papers, high or critical cards, time to first paper, cycle wall time and HTTP errors; bar charts of papers by source, year and weakness and of cards by severity." src="docs/screenshots/results_summary_dark.png" width="100%">
 
-<img alt="Manifests page: the domains on the left with their evidence-gated + structural counts; the timeseries manifest on the right with its five weaknesses, residual_autocorrelation expanded: why it matters, evidence file, sources, query templates, suggested change, next checks and success criteria." src="docs/screenshots/manifests.png" width="100%">
+<img alt="Manifests page: the domains on the left with their evidence-gated + structural counts, reviewed ones ticked; the pipeline_health manifest on the right, labelled reviewed, with small_minority_class expanded: why it matters, evidence file, sources, query templates, suggested change, next checks, success criteria and its method reference (Riley et al. 2020, BMJ)." src="docs/screenshots/manifests.png" width="100%">
 
 <img alt="Evidence page: validation of the three timeseries evidence CSVs, all valid, with the detector that reads each file." src="docs/screenshots/evidence.png" width="100%">
 
-<img alt="Operation console in dark theme: the 18 operations grouped by category, a form generated from the describe_manifest schema, the JSON result, and the same call written for Python, the command line and MCP." src="docs/screenshots/console_dark.png" width="100%">
+<img alt="Operation console in dark theme: the 19 operations grouped by category, a form generated from the describe_manifest schema, the JSON result, and the same call written for Python, the command line and MCP." src="docs/screenshots/console_dark.png" width="100%">
 </details>
 
 ### The PDF report (`[reports]` extra)
@@ -331,11 +336,14 @@ there, not in the engine:
 
 <sub>Abridged from <a href="lappato_mcb/manifests/timeseries.py"><code>lappato_mcb/manifests/timeseries.py</code></a>.
 Thresholds live in each manifest's <code>THRESHOLDS</code> table, and <code>THRESHOLD_SOURCES</code> says where each
-default comes from: of the 171 thresholds, 12 cite a published source (as written by the manifest authors; not
-checked against the cited texts), 8 are conventions (such as alpha = 0.05), 10 follow from the defect's definition
-(threshold 0: any occurrence), 1 is calibrated on a demo, 1 is a setting of your pipeline, and 139 have no stated
+default comes from: of the 173 thresholds, 13 cite a published source (12 as written by the manifest authors, not
+checked against the cited texts; <code>min_minority_n</code> = 100 events, Collins et al. 2016, checked against the
+paper's abstract), 10 are conventions (such as alpha = 0.05), 10 follow from the defect's definition
+(threshold 0: any occurrence), 1 is calibrated on a demo, 1 is a setting of your pipeline, and 138 have no stated
 source. Every detection lists the thresholds its detector compared with and their provenance (card field
-<code>thresholds</code>, the cycle log, the GUI, <code>lappato-mcb get-thresholds</code>). Every weakness lists literature on the weakness itself in <code>references</code>.
+<code>thresholds</code>, the cycle log, the GUI, <code>lappato-mcb get-thresholds</code>). <code>references</code> holds
+topic keywords; the weaknesses of the reviewed manifests also carry curated publications in <code>method_references</code>
+(<a href="lappato_mcb/manifests/method_references.py"><code>manifests/method_references.py</code></a>).
 An entry with <code>"composite": fn</code> and no evidence file is a composite rule: detection calls
 <code>fn(detected_ids)</code> after the other rules, with the ids detected from evidence in the same cycle
 (structural reminders excluded), and expects <code>(fired, summary_dict)</code>.</sub>
@@ -365,6 +373,8 @@ Each statement in this section maps to code you can read and to a test that exer
 | --- | --- | --- |
 | Detectors are fail-closed: a missing CSV, a file that fails its schema, or a check that raises keeps them silent | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py), [`validation/evidence.py`](lappato_mcb/validation/evidence.py) | [`test_evaluate.py`](tests/unit/detection/test_evaluate.py), [`test_input_validation.py`](tests/unit/detection/test_input_validation.py), [`test_schema_reads.py`](tests/unit/manifests/test_schema_reads.py) |
 | Evidence files computed from in-memory results, schema-valid, metrics equal to scikit-learn's | [`capture/`](lappato_mcb/capture/) | [`test_capture.py`](tests/unit/capture/test_capture.py), [`test_metrics.py`](tests/unit/capture/test_metrics.py), [`test_models.py`](tests/unit/capture/test_models.py) |
+| Every detector of the reviewed manifests gives the expected outcome on a positive, a negative and (where it applies) an insufficient control case; the label `reviewed` requires it | [`manifests/__init__.py`](lappato_mcb/manifests/__init__.py) (`REVIEWED`) | [`test_controls.py`](tests/unit/manifests/test_controls.py) |
+| Relevance gate on query coverage, detected weaknesses served before reminders, paper `origin`, reminder search policy, curated method references | [`engine/auditor.py`](lappato_mcb/engine/auditor.py), [`retrieval/scoring.py`](lappato_mcb/retrieval/scoring.py), [`manifests/method_references.py`](lappato_mcb/manifests/method_references.py) | [`test_literature_policy.py`](tests/unit/engine/test_literature_policy.py) |
 | Thresholds are overridable (code, TOML, environment); each has a declared provenance and every detection reports the thresholds it read | `THRESHOLDS`, `THRESHOLD_SOURCES`, `override_thresholds()` in every manifest; `[thresholds.<domain>]`; [`foundation/thresholds.py`](lappato_mcb/foundation/thresholds.py) | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py), [`test_thresholds.py`](tests/unit/foundation/test_thresholds.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
 | Retries only for HTTP 408, 425, 429, 500, 502, 503, 504 and network errors, waiting at least `Retry-After` (a longer wait than `max_retry_after_s`, 60 s, ends the retries); a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
@@ -384,7 +394,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1538 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1634 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the capture tests with scikit-learn and SciPy on 3.13, the GUI tests on 3.13,
 the relevance-score validation (Spearman ≥ 0.70) and `ruff check`.
@@ -459,18 +469,20 @@ report.written, report.skipped, report.notes, report.problems
 | Given | Files computed |
 | --- | --- |
 | `y_true` (and `split`) | class counts per split, class shares |
-| `y_score` | predictions with probabilities (binary), confidence histogram, reliability diagram, Brier score and top-label ECE (10 equal-width bins) on the evaluation split |
+| `y_score` | predictions with probabilities and the histogram of p(positive) (both binary only), reliability diagram, Brier score and top-label ECE (10 equal-width bins) on the evaluation split |
 | `cv_results` with a `validation` or `test` split | per-fold (or per-seed) CV metrics; internal versus external metrics (train rows are left out: resubstitution scores measure overfitting, not transfer) |
-| `groups`, `sensitive_attribute` | error rate per subgroup; per-group AUC, accuracy, F1, TPR and ECE (groups below `min_group_size` = 30 left out; ECE only for groups of at least 100) |
+| `groups`, `sensitive_attribute` | error rate per subgroup; per-group AUC, accuracy, F1, TPR and ECE with the counts behind them (`n`, `n_positive`; groups below `min_group_size` = 30 left out; ECE only for groups of at least 100) |
 | `cluster_ids` | per-item predictions with their cluster (failure clustering) |
 | `X` with a `train` split | variance of each numeric feature; PSI (reference deciles) and two-sample KS between train and evaluation rows, with both sample sizes; identical rows in train and evaluation when no `item_ids` are given |
 | `item_ids` | train/test overlap |
-| `search_results`, `feature_importances` or `estimator`, `loss_history`, `metric_history`, `annotations`, `threshold_selected_on` | search scores, importances, loss curve, metric per cycle, annotator agreement, threshold audit |
+| `search_results` and `search_held_out_score` | validation score per trial and, on the selected trial, its score on data the search did not see |
+| `feature_importances` or `estimator`, `loss_history`, `metric_history`, `annotations`, `threshold_selected_on` | importances, loss curve, metric per cycle, annotator agreement, threshold audit |
 
 `audit_model` (with the `[sklearn]` extra) adds what it can compute from the model:
 probabilities on every split, `cv_repeats` = 3 repetitions of stratified 5-fold
-cross-validation on the training split (one row per repetition), and permutation importance
-on the test split for models without `feature_importances_` or `coef_`. The same capture
+cross-validation on the training split (one row per repetition), permutation importance
+on the test split for models without `feature_importances_` or `coef_`, and, for a fitted
+search, the selected setting's score on the test split with the search's own scorer. The same capture
 from files: `lappato-mcb capture-evidence-files --predictions predictions.csv` (columns
 `y_true`, `p_positive` or `p_<class>`, optional `split`, `item_id`, `cluster_id`, `y_pred`,
 `group_<key>`), also available as an MCP tool and in the GUI. Classification only: there is
@@ -753,6 +765,27 @@ through them is not detected.
 </details>
 
 <details>
+<summary><b>Choose which literature is kept and searched</b></summary>
+
+```toml
+[screening]
+min_query_coverage = 0.25   # share of the query's words a hit must contain in title or abstract; 0 keeps all
+
+[engine]
+reminder_search = "once"    # structural reminders: "once" per run tag, "always" every cycle, "never"
+```
+
+A hit below `min_query_coverage` is counted in the meta-log column `n_off_query_blocked` (and
+in `stats.n_off_query_removed` of `search_literature`, which also takes the value as an
+argument); web searches are not gated. Under `"once"` a reminder is searched until one
+complete search for it returns at least one hit; later cycles list it with a pointer to that
+cycle (card field `literature_from_cycle`). Weaknesses detected from evidence are searched
+every cycle and before reminders. To read only the literature found for measured problems,
+keep the rows of `<run_tag>_lappato_mcb_papers.jsonl` whose `origin` is `detected` or
+`composite`.
+</details>
+
+<details>
 <summary><b>Call any operation from Python</b></summary>
 
 ```python
@@ -896,7 +929,7 @@ Arguments left at `None` take their value from the configuration.
 | Section | Controls |
 | --- | --- |
 | `[paths]` | Names of `checkpoints/`, the corpus, the context file and the output-file infix |
-| `[engine]` | Default domain, poll interval, stop timeout, concurrent sources, papers per card and log |
+| `[engine]` | Default domain, poll interval, stop timeout, concurrent sources, papers per card and log, `reminder_search` (`once`, `always`, `never`) |
 | `[stages]` | Turn search, rerank and each output file on or off |
 | `[severity]` | Accepted grades, in order |
 | `[http]` | Timeout, retries, back-off, `Retry-After` cap, User-Agent, contact e-mail, keep-alive, compression, redirects, response cache, advertised rate limits |
@@ -904,7 +937,7 @@ Arguments left at `None` take their value from the configuration.
 | `[source_defaults]` | Values every `[sources.<name>]` table starts from |
 | `[sources.<name>]` | Adapter, kind (`scholarly` or `web`), enabled, general, endpoint, lane (host), delay, results, filter, API key |
 | `[literature]` | Cap on results per source for ad-hoc search |
-| `[screening]` | What to do with retracted works and retraction notices: `drop`, `flag` or `keep` |
+| `[screening]` | What to do with retracted works and retraction notices (`drop`, `flag` or `keep`); `min_query_coverage`, the share of the query's words a hit must contain (0.25; 0 disables) |
 | `[scoring]`, `[dedup]`, `[reranker]` | Score weights, dedup threshold, blend |
 | `[corpus]` | Corpus hits per request, ranking (`bm25` or `overlap`), BM25 `k1` and `b` |
 | `[logging]` | Level, format (`json` or `text`), destination (`stderr` or `file`) |
@@ -945,12 +978,16 @@ error of the operation.
 <details>
 <summary><b>Weakness card fields</b></summary>
 
-`ts`, `cycle`, `run_tag`, `weakness`, `title`, `evidence`, `evidence_present`, `severity`,
-`previous_severity`, `severity_changed`, `evidence_summary`, `queries`, `raw_hits_by_source`,
-`n_raw_hits`, `n_papers_kept`, `n_new_vs_previous_runs`, `n_seen_before`,
+`ts`, `cycle`, `run_tag`, `weakness`, `title`, `evidence`, `evidence_present`, `status`,
+`composite`, `maturity` (`reviewed`, `experimental`, or empty for a custom manifest), `severity`,
+`previous_severity`, `severity_changed`, `evidence_summary`, `thresholds`, `queries`,
+`raw_hits_by_source`, `n_raw_hits`, `n_papers_kept`, `n_new_vs_previous_runs`, `n_seen_before`,
+`searched` (false when no request was sent), `harvest_complete`,
 `top_papers[]` (`source`, `id`, `title`, `year`, `url`, `score`), `why_it_matters`,
-`next_checks`, `success_criteria`, `references`, `transplant`, `harvest_complete`; plus a
-`reranker` block when a reranker is configured.
+`next_checks`, `success_criteria`, `references` (topic keywords), `method_references[]`
+(`authors`, `year`, `title`, `venue`, `doi` or `arxiv`, `supports`, `verified_on`), `transplant`;
+`literature_from_cycle` on a reminder left unsearched by `reminder_search = "once"` (its
+`top_papers` are those of that cycle); plus a `reranker` block when a reranker is configured.
 </details>
 
 <details>
@@ -958,11 +995,13 @@ error of the operation.
 
 `cycle`, `ts_started_iso`, `wall_seconds`, `n_active_weaknesses`, `n_queries_executed`,
 `n_<source>_hits_raw` and `n_<source>_errors` for every configured source,
-`n_id_dedup_blocked`, `n_fp_dedup_blocked`, `n_retracted_blocked`, `n_papers_kept`,
-`first_paper_seconds`.
+`n_id_dedup_blocked`, `n_fp_dedup_blocked`, `n_retracted_blocked`, `n_off_query_blocked`,
+`n_papers_kept`, `first_paper_seconds`. A meta-log written by an earlier version is widened
+with the new column on the next append.
 
-Rows of `<run_tag>_lappato_mcb_papers.jsonl` carry `doi` and, when the source supplies them,
-`retracted`, `retraction_source`, `retraction_notice_for`, `kind` and `engine`.
+Rows of `<run_tag>_lappato_mcb_papers.jsonl` carry `doi`, `origin` (`detected`, `composite` or
+`reminder`), `query_coverage` and, when the source supplies them, `retracted`,
+`retraction_source`, `retraction_notice_for`, `kind` and `engine`.
 </details>
 
 <details>
@@ -1163,6 +1202,8 @@ with five lanes (3.6×). With the real delays (`--scale 1.0`) the ratio was 2.12
 | Title deduplication, indexed vs 2.0 linear scan (`evaluate_corpus_ranking.py`) | 8.3–9.2 s vs 45.2–47.0 s, identical decisions | 5,183 SciFact titles, three paired runs |
 | Online cycle, lanes vs single lane | 49.2 s vs 60.6 s | One run each; see [Scalability](#8-modularity-and-scalability) |
 | Online cycle, 2.1 vs 2.0 transport (`measure_online_cycle.py`) | 33.41–33.58 s vs 34.06–34.55 s; 36 vs 37–41 requests; 3 connections; 156,360 vs 299,551 bytes received | 4 alternated rounds, same 122 papers kept; the 2.0 transport is re-implemented in the script; its extra requests are retries |
+| Relevance gate `min_query_coverage` = 0.25 on the three stored demo harvests, 2026-10-22 | 20 of 132 kept papers below the cut-off; no gold topic of `measure_recall.py` lost | Most of the 20 are off-topic on inspection (a maze-navigation benchmark for a TabPFN query); 3 are arguably relevant (a validation toolkit for tabular models, a calibration test, a synthetic-data generator). Judgement of the author on 132 papers |
+| Offline replay of the same three runs, old vs new literature policy | Papers kept for detected weaknesses: 20 → 10, reminders 178 → 142; 130 hits below the cut-off | The 10 papers removed from detections are all off-topic (for example a German text-embedding benchmark for a GARCH query); 1 off-topic paper stays above the cut-off (magnetic-tweezer software, coverage 0.33). A 132-paper corpus, so BM25 returns weak matches more often than an online index would |
 | Span cost, corpus search | 1.5 µs / 10 µs; 5.0 ms on 20,000 rows | `measure_overheads.py`, one machine |
 
 **Not measured:** the quality of online searches against an external gold standard (the
@@ -1236,10 +1277,12 @@ not by measurements.
 - **Lexical, not semantic.** Queries and scores use words, not meaning. Papers that use
   different vocabulary are missed, and off-topic papers can rank high. In the 2026-10-22 NLP
   run, the top hit for *text-classifier calibration* was a paper on magnetic-tweezer force
-  calibration.
+  calibration. The coverage gate removes hits that share less than a quarter of the query's
+  words; it does not stem (*classifiers* does not match *classifier*) and it keeps an off-topic
+  paper that happens to share enough words. Its 0.25 default is a judgement on 132 papers.
 - **Thresholds are generic.** The defaults are set by the manifest authors, not from your data.
-  139 of the 171 have no stated source, among them `min_minority_n` = 1000; the 12 citations
-  are the authors' and have not been checked against the cited texts. Each detection names the
+  138 of the 173 have no stated source; 12 of the 13 citations are the authors' and have not
+  been checked against the cited texts. Each detection names the
   thresholds it used and their provenance, so an unsourced value is visible where it decides. A detector that
   does not fire is not evidence that the weakness is absent.
 - **Statistics stay within one detector.** Holm adjusts the tests inside one file; the
@@ -1248,6 +1291,14 @@ not by measurements.
   also require a p-value); the intervals are reported beside them, not used to decide.
 - **Manifests are written by people.** Output quality depends on how well a manifest's
   checks and queries match your pipeline. The framework checks structure, not correctness.
+- **Most manifests are experimental.** 32 of 35 manifests (126 of the 154 detectors that read
+  a CSV) have no control cases: writing control cases changed the rule of 7 of the 28 reviewed
+  detectors and the threshold of 2 more in 2.3.0 (and of others in 2.2.0), so the unreviewed ones should be expected to have
+  some too. The control cases of the reviewed manifests were written by the author; they test
+  that a rule does what it states, not that the rule is the right one for your data.
+- **Method references cover three manifests.** They were chosen by the author; their
+  identifiers, titles, years and authors are checked against Crossref and arXiv, their content
+  is summarised in one line, not checked against the full text.
 - **Recency filters.** By default, OpenAlex queries keep works published after 2023, Crossref
   queries keep works from 2024, and the JOSS channel keeps works from 2020. arXiv, Europe PMC
   and Semantic Scholar have no date filter, so in an audit with the shipped manifests older
@@ -1296,6 +1347,8 @@ Listed so that nobody mistakes them for features.
 | Live test of the SearXNG and Brave adapters | Not done; tested against documented response fields only |
 | Retraction data from Europe PMC and Semantic Scholar | Not read |
 | Study of the effect on real pipelines (more than one deployment) | Not started |
+| Control cases for the 32 experimental manifests | Not written; only pipeline_health, tabular_generic and fairness have them |
+| Curated method references outside the three reviewed manifests | Not written |
 | Semantic (embedding) reranker as an `[embed]` extra | Deferred until users report retrieval failures the trigram reranker cannot fix |
 | Rotation or compaction of the corpus and the JSONL outputs | Not implemented; files only grow |
 | Persistent corpus index | The index is built in memory by each process and reused within it; it is not saved |
@@ -1413,7 +1466,7 @@ library, the GUI package, the examples, the figures and the documentation in thi
 @software{caretti_lappato_mcb,
   author  = {Caretti, Massimiliano},
   title   = {{LAPPATO\_MCB}: Literature-Aware Pipeline Partner for Adaptive Transplant Optimization},
-  version = {2.2.0},
+  version = {2.3.0},
   year    = {2026},
   url     = {https://github.com/massimiliano-caretti/Lappato_MCB},
   license = {MIT}

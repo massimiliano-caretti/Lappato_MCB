@@ -6,6 +6,20 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-24
+
+Depth over breadth: three manifests (pipeline_health, tabular_generic,
+fairness) are labelled `reviewed` after control cases for each of their 28
+detectors that read a CSV, which changed the rule of 7 of them and the
+threshold of 2 more; the other 32 are labelled `experimental`. The
+literature kept is filtered by query coverage, measured weaknesses are
+served before structural reminders, every paper row records why it was
+searched, and the reviewed weaknesses list curated method references with
+checked identifiers. Evidence capture from in-memory results
+(`capture_evidence`, `audit_model`) and threshold provenance are part of
+this release. Behaviour changes to know before upgrading are listed under
+"Upgrading".
+
 ### Added
 
 - **Evidence capture** (`lappato_mcb.capture`). `capture_evidence(checkpoints,
@@ -36,25 +50,122 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI job running the capture tests with scikit-learn and SciPy.
 - Evidence files are written through a temporary file created with the
   process umask, so they get the same permissions as any other file the
-  pipeline writes (an earlier draft used `tempfile.mkstemp`, which creates
-  files readable only by their owner).
+  pipeline writes (the first commit of the capture used `tempfile.mkstemp`,
+  which creates files readable only by their owner; never released).
+- **Maturity of each manifest.** `manifests.REVIEWED` = pipeline_health,
+  tabular_generic, fairness; `manifests.maturity(domain)` gives `reviewed`
+  or `experimental`. Every entry, card (`maturity`), `list_manifests` and
+  `describe_manifest` row carries it; the log marks a detection of an
+  experimental manifest "verify by hand"; the GUI shows a badge.
+- **Control cases** (`tests/unit/manifests/test_controls.py`): 69 cases for
+  the 28 detectors of the reviewed manifests that read a CSV, each a file,
+  the outcome it must give (`detected`, `passed`, `insufficient`) and why.
+  Negative cases include the inputs that fired by mistake before 2.2.0 and
+  2.3.0. A test fails when a detector of a reviewed manifest lacks a
+  positive or a negative case.
+- **Curated method references** (`manifests/method_references.py`): 26
+  publications on the 30 weaknesses of the reviewed manifests, in the entry
+  field `method_references`, on cards, in the log (under their own heading,
+  apart from harvested papers), in `describe_manifest` and in the GUI. Each
+  DOI was resolved through Crossref and each arXiv id through arXiv on
+  2026-12-24, and the title, year and the authors listed before "et al."
+  compared; `supports` says in one line what the work is about, not that it
+  justifies a threshold.
+- **Relevance gate.** `retrieval.query_coverage(query, hit)`: share of the
+  query's informative tokens found in title or abstract. Audits drop hits
+  below `[screening] min_query_coverage` (0.25; 0 disables) before
+  deduplication, so an off-query hit does not use up the paper for another
+  weakness; they are counted in the new meta-log column
+  `n_off_query_blocked`. `search_literature` applies the same gate (argument
+  `min_query_coverage`, `stats.n_off_query_removed`); `search_web` does not.
+  On the three stored demo harvests the cut-off removed 20 of 132 papers,
+  most of them off-topic on inspection, and no gold topic.
+- **Reminder search policy** `[engine] reminder_search`: `once` (default)
+  searches a structural reminder until one complete search for it under the
+  run tag returns a hit, `always` every cycle, `never` not at all. A reminder
+  left unsearched still gets a card (`searched: false`,
+  `literature_from_cycle`, the papers of that cycle) that is not written to
+  the card history.
+- Paper rows carry `origin` (`detected`, `composite`, `reminder`) and
+  `query_coverage`; cards carry `status`, `composite`, `maturity`,
+  `searched` and `method_references`.
+- `capture`: `n_positive` in `fairness_equal_opportunity.csv`;
+  `search_held_out_score` writes `held_out_score` on the selected trial of
+  `pipeline_hyperparameter_search.csv`, and `audit_model` computes it for a
+  fitted search (`search.score(X_test, y_test)`, single-metric searches).
 - **Provenance of every threshold.** `ThresholdTable` takes a
   `THRESHOLD_SOURCES` mapping; each default is a `citation`, `convention`,
   `definition` (threshold 0: any occurrence), `demo`, `setting` or
-  `unsourced` (`foundation.thresholds.SOURCE_KINDS`). Of the 171 thresholds:
-  12 citations (the 9 already in manifest comments, transcribed as written
-  and not checked against the cited texts, plus Staiger and Stock 1997 for
-  the first-stage F < 10, Austin 2009 for the standardized mean difference
-  0.1 and the CFL condition), 8 conventions (alpha = 0.05 five times, the
-  5-sigma detection, Cronbach's alpha 0.70, the 2/sqrt(N) ACF band), 10
-  definitions, 1 demo calibration, 1 setting (`decision_threshold_current`),
-  139 unsourced. `foundation.thresholds.record_reads()` records the
+  `unsourced` (`foundation.thresholds.SOURCE_KINDS`). Besides the 9
+  citations already in manifest comments (transcribed as written, not
+  checked against the cited texts), sources were added for the first-stage
+  F < 10 (Staiger and Stock 1997), the standardized mean difference 0.1
+  (Austin 2009), the CFL condition and `min_minority_n` (see Changed for the
+  final counts). `foundation.thresholds.record_reads()` records the
   thresholds read inside a block; `Detection.thresholds` (and the card field
   `thresholds`) lists, for each detector, the thresholds it compared with,
   their value, default, whether they were overridden, and their provenance.
   The cycle log prints them under each detected weakness, unsourced values
   marked "no stated source"; the GUI shows them in the detection tables and
-  on the cards; `get_thresholds` returns `kind`, `source` and counts per kind.
+  on the cards; `get_thresholds` returns `kind`, `source` and counts per
+  kind.
+
+### Changed
+
+- Weaknesses detected from evidence (composite rules included) are planned
+  and searched before structural reminders; cards keep manifest order.
+- `pipeline_health` detectors whose control cases showed a wrong rule:
+  - `prediction_confidence_collapsed` fired when 90 % of the predictions
+    were in the outermost bins (what a confident, accurate model produces)
+    and when the histogram was nearly uniform (not hedging). It now fires
+    when one bin, or the band 0.5 ± 0.1, holds 90 % of the predictions of
+    p(positive). `capture` no longer writes the histogram for multiclass
+    models: a top-label histogram cannot tell confident from collapsed.
+  - `hyperparameter_overfit_to_validation` compared the best trial with the
+    mean of all trials, which is large whenever hyper-parameters matter. It
+    now compares the selected trial's validation score with its
+    `held_out_score`, and is `insufficient` without one.
+  - `decision_threshold_suboptimal` fired on any gain in Youden's J, one
+    item included. The gain must now also pass Fisher's exact test on the
+    items whose decision changes between the two thresholds
+    (`decision_threshold_p_warning` = 0.05).
+  - `external_test_calibration_drop` is `insufficient` (was `passed`) when
+    the internal and external rows share no metric.
+  - `cross_cycle_drift` is `insufficient` (was `passed`) below 5 cycles.
+  - `min_minority_n` (used by `small_minority_class` and
+    `underpowered_cohort`) is 100 instead of 1000, with its source: at
+    least 100 events to validate a prognostic model (Collins, Ogundimu and
+    Altman 2016, Statistics in Medicine, doi:10.1002/sim.6787, checked
+    against the abstract). 1000 had no source and fired on most academic
+    datasets (WDBC: 212 minority cases).
+- `fairness`: `subgroup_performance_gap` (accuracy) and
+  `equal_opportunity_gap` also require a test of homogeneity over all
+  groups when the file gives `n` or `n_positive` (`subgroup_p_warning` =
+  0.05): Fisher's exact test for two groups, where expected counts are often
+  small (few false negatives), the chi-square test for more. With 30
+  positives per group a TPR gap of 0.13 has p = 0.36. AUC and F1 gaps, and
+  files without counts, are judged as before.
+- `foundation.stats.chi2_p_value` calls SciPy with `correction=False`: SciPy
+  applied the Yates correction to 2x2 tables, the pure-Python fallback did
+  not, so the p-value depended on whether SciPy was installed.
+- Threshold provenance: 173 thresholds, 13 citations, 10 conventions, 10
+  definitions, 1 demo, 1 setting, 138 unsourced.
+
+### Upgrading
+
+- Renamed thresholds (a configured override with an old name is refused as
+  unknown): `prediction_extreme_share_warning` and
+  `prediction_uniform_kl_warning` → `prediction_collapse_share_warning` and
+  `prediction_central_band_halfwidth`; `hp_top_vs_mean_gap_warning` →
+  `hp_validation_held_out_gap_warning`.
+- Summary keys: `prediction_confidence_collapsed` reports
+  `largest_bin_share`, `central_band_share`, `outer_bins_share` (was
+  `extreme_mass`, `uniformity_kl`); `hyperparameter_overfit_to_validation`
+  reports `validation_minus_held_out` and keeps `top_minus_mean_score` as a
+  description.
+- Fewer papers are kept: hits below the coverage gate are dropped. Set
+  `[screening] min_query_coverage = 0` and `[engine] reminder_search =
+  "always"` for the 2.2.0 behaviour (the detected-first order stays).
 
 ## [2.2.0] — 2026-12-24
 

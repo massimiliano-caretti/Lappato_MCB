@@ -70,3 +70,12 @@ def test_slope_interval():
     assert low < slope < high
     assert (low, high) == (pytest.approx(0.839603, abs=1e-6), pytest.approx(1.140397, abs=1e-6))
     assert stats.slope_interval([1, 2], [1, 2]) is None
+
+
+def test_chi2_p_value_does_not_depend_on_scipy(monkeypatch):
+    # SciPy applies Yates to 2x2 tables unless told not to; the fallback never does.
+    table = [[36, 4], [31, 9]]
+    with_scipy = stats.chi2_p_value(table)
+    monkeypatch.setattr(stats, "_HAS_SCIPY", False)
+    assert stats.chi2_p_value(table) == pytest.approx(with_scipy, abs=1e-9)
+    assert with_scipy == pytest.approx(0.12969, abs=1e-5)  # Pearson, uncorrected

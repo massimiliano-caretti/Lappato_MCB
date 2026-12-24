@@ -224,7 +224,9 @@ def chi2_p_value(observed: Sequence[Sequence[float]]) -> float:
         return 1.0
     if _HAS_SCIPY:
         try:
-            chi2, p, dof, _ = _scipy_stats.chi2_contingency(table)
+            # correction=False: SciPy applies Yates to 2x2 tables by default, the
+            # fallback below does not; before 2.3.0 the p-value depended on SciPy.
+            chi2, p, dof, _ = _scipy_stats.chi2_contingency(table, correction=False)
             return float(p)
         except Exception:
             pass

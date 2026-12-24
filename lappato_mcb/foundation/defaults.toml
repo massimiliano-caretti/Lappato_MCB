@@ -34,6 +34,12 @@ concurrent_sources = true    # query different hosts in parallel (one request at
 log_top_papers = 8           # papers listed per weakness in the Markdown log
 card_top_papers = 10         # papers stored per weakness card
 log_abstract_chars = 420     # abstract excerpt length in the Markdown log
+# Literature for structural reminders (weaknesses that are not measured):
+# "once" searches a reminder until one complete search for it, under the run
+# tag, returns at least one hit (failed or empty searches are tried again);
+# "always" searches it every cycle, "never" not at all.
+# Weaknesses detected from evidence are searched every cycle.
+reminder_search = "once"
 
 # ******************************************************************************
 # ** STAGES — each step of a cycle can be switched off on its own.
@@ -212,6 +218,12 @@ jaccard_tau = 0.80
 # ******************************************************************************
 [screening]
 retracted = "drop"
+# Share of the query's informative tokens that must occur in a hit's title or
+# abstract; hits below it are not kept (0 disables the gate). 0.25 removed 20
+# of the 132 papers of the three stored demo harvests (2026-10-22), most of
+# them off-topic on inspection, and no gold topic of examples/benchmarks/recall;
+# it is a judgement on 132 papers, not a validated cut-off.
+min_query_coverage = 0.25
 
 # ******************************************************************************
 # ** RERANKER — how an optional reranker is blended into the lexical score.

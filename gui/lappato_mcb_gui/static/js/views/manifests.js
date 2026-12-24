@@ -5,7 +5,7 @@
 // ╚═════════════════════════════════════════════════════════════════════════════
 import { h, clear } from "../dom.js";
 import { run } from "../api.js";
-import { panel, table, load } from "../components.js";
+import { panel, table, load, referenceList } from "../components.js";
 import { getManifests, prefs } from "../store.js";
 
 // *****************************************************************************
@@ -25,13 +25,25 @@ function weaknessItem(w) {
       list("Query templates", w.query_templates),
       w.transplant ? h("div", { class: "transplant" }, h("b", {}, "Suggested change: "), w.transplant) : null,
       list("Next checks", w.next_checks),
-      list("Success criteria", w.success_criteria)));
+      list("Success criteria", w.success_criteria),
+      referenceList(w.method_references)));
+}
+
+const MATURITY = {
+  reviewed: "Every evidence detector checked against a positive and a negative control case.",
+  experimental: "Schema and static checks only: detectors not validated against control cases. Verify findings by hand.",
+};
+
+function maturityBadge(level) {
+  return level ? h("span", { class: `badge ${level === "reviewed" ? "write" : ""}`, title: MATURITY[level] || "" }, level) : null;
 }
 
 async function detail(domain) {
   const [m, t] = await Promise.all([run("describe_manifest", { domain }), run("get_thresholds", { domain })]);
   return h("div", { class: "stack" },
-    panel(`${m.domain}`, `run tag ${m.run_tag} · ${m.weaknesses.length} weaknesses`, h("div", { class: "stack" }, m.weaknesses.map(weaknessItem)),
+    panel(`${m.domain}`, `run tag ${m.run_tag} · ${m.weaknesses.length} weaknesses · ${m.maturity}`, h("div", { class: "stack" },
+      h("div", { class: "row small" }, maturityBadge(m.maturity), h("span", { class: "muted" }, MATURITY[m.maturity] || "")),
+      m.weaknesses.map(weaknessItem)),
       h("div", { class: "row" }, h("a", { class: "btn", href: "#/evidence" }, "Evidence files"), h("a", { class: "btn primary", href: "#/audit" }, "Audit"))),
     panel("Detector thresholds", "Override with LAPPATO_MCB__THRESHOLDS__<DOMAIN>__<NAME> or a [thresholds.<domain>] table in the TOML file.",
       table([
@@ -39,6 +51,7 @@ async function detail(domain) {
         { key: "value", label: "Value", num: true },
         { key: "default", label: "Default", num: true },
         { key: "overridden", label: "", render: (r) => (r.overridden ? h("span", { class: "badge write" }, "overridden") : "") },
+        { key: "kind", label: "Source", render: (r) => (r.kind === "unsourced" ? h("span", { class: "muted" }, "no stated source") : h("span", { title: r.source || "" }, `${r.kind}: ${r.source}`)) },
       ], t.thresholds, { emptyText: "This manifest has no numeric thresholds." })));
 }
 
@@ -61,7 +74,8 @@ export default {
       const q = filter.value.toLowerCase();
       for (const m of manifests.filter((x) => x.domain.includes(q))) {
         nav.append(h("button", { type: "button", class: m.domain === current ? "on" : null, onClick: () => select(m.domain) },
-          h("span", {}, m.domain), h("span", { class: "muted small" }, `${m.n_evidence_gated}+${m.n_structural}`)));
+          h("span", {}, m.domain, m.maturity === "reviewed" ? h("span", { class: "muted small", title: MATURITY.reviewed }, " ✓") : null),
+          h("span", { class: "muted small" }, `${m.n_evidence_gated}+${m.n_structural}`)));
       }
     };
     const select = (domain) => {
@@ -72,7 +86,7 @@ export default {
     };
     filter.addEventListener("input", draw);
     root.append(h("div", { class: "split" },
-      panel(null, null, h("div", { class: "stack" }, filter, h("div", { class: "small muted" }, "evidence-gated + structural weaknesses"), nav)),
+      panel(null, null, h("div", { class: "stack" }, filter, h("div", { class: "small muted" }, "evidence-gated + structural weaknesses; ✓ reviewed manifest"), nav)),
       target));
     select(manifests.some((m) => m.domain === current) ? current : manifests[0].domain);
   },

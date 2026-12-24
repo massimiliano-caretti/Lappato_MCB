@@ -197,11 +197,25 @@ export function thresholdList(thresholds) {
   t.overridden ? h("span", { class: "muted" }, `, default ${t.default}`) : null)));
 }
 
+/** Curated method references: published work on the weakness, not harvested. */
+export function referenceList(references) {
+  if (!references?.length) return null;
+  return h("div", {}, h("div", { class: "section-title", title: "Curated with the manifest; identifiers checked against Crossref or arXiv. Not harvested by the search." }, "Method references"),
+    h("ul", { class: "small" }, references.map((r) => {
+      const id = r.doi ? `https://doi.org/${r.doi}` : r.arxiv ? `https://arxiv.org/abs/${r.arxiv}` : "";
+      const label = `${r.authors} (${r.year}). ${r.title}.`;
+      return h("li", {}, id ? h("a", { href: id, target: "_blank", rel: "noopener noreferrer" }, label) : label,
+        r.venue ? h("span", { class: "muted" }, ` ${r.venue}.`) : null,
+        r.supports ? h("div", { class: "muted" }, r.supports) : null);
+    })));
+}
+
 export function weaknessCard(card, { showPapers = true } = {}) {
   const level = card.severity || "";
   const node = h("article", { class: "panel wcard", style: { "--sev-c": level ? `var(--sev-${level})` : "var(--text-3)" } },
     h("div", { class: "row" }, severity(level),
       card.status === "reminder" ? h("span", { class: "badge", title: "Structural reminder: no evidence file, not measured" }, "reminder") : null,
+      card.maturity === "experimental" && card.status !== "reminder" ? h("span", { class: "badge", title: "Experimental manifest: detector not validated against control cases; verify by hand" }, "experimental") : null,
       card.severity_changed ? h("span", { class: "badge" }, `was ${card.previous_severity || "inactive"}`) : null,
       h("span", { class: "spacer" }),
       card.cycle !== undefined ? h("span", { class: "muted small" }, `cycle ${card.cycle}`) : null),
@@ -210,14 +224,18 @@ export function weaknessCard(card, { showPapers = true } = {}) {
     card.transplant ? h("div", { class: "transplant" }, h("b", {}, "Suggested change: "), card.transplant) : null,
     bulletList("Next checks", card.next_checks),
     bulletList("Success criteria", card.success_criteria),
-    card.thresholds && Object.keys(card.thresholds).length ? h("div", { class: "small" }, h("b", {}, "Thresholds: "), thresholdList(card.thresholds)) : null);
+    card.thresholds && Object.keys(card.thresholds).length ? h("div", { class: "small" }, h("b", {}, "Thresholds: "), thresholdList(card.thresholds)) : null,
+    referenceList(card.method_references));
   if (card.raw_hits_by_source && Object.keys(card.raw_hits_by_source).length) {
     node.append(h("div", { class: "row small muted" },
       `${fmt.int(card.n_papers_kept)} papers kept from ${fmt.int(card.n_raw_hits)} hits`,
       Object.entries(card.raw_hits_by_source).map(([s, n]) => h("span", { class: "badge" }, `${s} ${n}`))));
   }
+  if (card.searched === false && card.literature_from_cycle !== undefined) {
+    node.append(h("div", { class: "small muted" }, `Not searched again this cycle (reminder_search = "once"); papers below are from cycle ${card.literature_from_cycle}.`));
+  }
   if (showPapers && card.top_papers?.length) {
-    node.append(h("div", {}, h("div", { class: "section-title" }, "Top papers"), paperList(card.top_papers.slice(0, 5))));
+    node.append(h("div", {}, h("div", { class: "section-title" }, "Top papers (harvested)"), paperList(card.top_papers.slice(0, 5))));
   }
   return node;
 }

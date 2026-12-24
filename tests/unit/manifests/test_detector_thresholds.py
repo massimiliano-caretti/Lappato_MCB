@@ -255,17 +255,13 @@ class PipelineHealthBoundaryTests(unittest.TestCase):
         )
 
     def test_hyperparameter_overfit_to_validation_boundary(self):
-        # Fires when (max - mean of trial scores) > hp_top_vs_mean_gap_warning (0.05).
-        thr = self.T["hp_top_vs_mean_gap_warning"]
+        # Fires when the best trial's validation score minus its held-out score
+        # exceeds hp_validation_held_out_gap_warning (0.05).
+        thr = self.T["hp_validation_held_out_gap_warning"]
         def builder(v):
-            # 5 trials at base=0.50; one trial at 0.50 + delta where
-            # delta is chosen so (max - mean) ≈ v. mean = (5*0.50 + (0.50+delta))/6 = 0.5 + delta/6
-            # gap = (0.5 + delta) - (0.5 + delta/6) = 5*delta/6 → delta = 6v/5
-            delta = 6 * v / 5
-            base = 0.5
-            rows = [f"t{i},{base:.6f}" for i in range(5)]
-            rows.append(f"t5,{base + delta:.6f}")
-            return "trial,score\n" + "\n".join(rows) + "\n"
+            return ("trial,score,held_out_score\n"
+                    "t0,0.70,\nt1,0.75,\n"
+                    f"t2,0.85,{0.85 - v:.6f}\n")
         _both_sides(
             self, self.ph._hyperparameter_overfit_to_validation, builder,
             thr, "above", eps=0.005,

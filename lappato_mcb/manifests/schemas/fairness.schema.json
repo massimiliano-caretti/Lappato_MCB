@@ -4,19 +4,21 @@
   "description": "Group-fairness diagnostics.",
   "evidence_files": {
     "fairness_subgroups.csv": {
-      "description": "Per-subgroup performance metrics.",
+      "description": "Per-subgroup performance metrics; with n (items per group) the accuracy gap is also tested for homogeneity across groups.",
       "columns": [
         {"name": "auc", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
         {"name": "accuracy", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
-        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1}
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "n", "aliases": ["support"], "type": "number", "required": false, "minimum": 0}
       ],
       "required_any": [["auc", "accuracy", "f1"]],
       "used_by_detectors": ["subgroup_performance_gap"]
     },
     "fairness_equal_opportunity.csv": {
-      "description": "Per-subgroup TPR / recall / sensitivity.",
+      "description": "Per-subgroup TPR / recall / sensitivity; with n_positive (positives per group) the gap is also tested for homogeneity across groups.",
       "columns": [
-        {"name": "tpr", "aliases": ["recall", "sensitivity"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
+        {"name": "tpr", "aliases": ["recall", "sensitivity"], "type": "number", "required": true, "minimum": 0, "maximum": 1},
+        {"name": "n_positive", "aliases": ["positives"], "type": "number", "required": false, "minimum": 0}
       ],
       "used_by_detectors": ["equal_opportunity_gap"]
     },

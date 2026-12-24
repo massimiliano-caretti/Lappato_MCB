@@ -2,7 +2,8 @@
 # ║ SCRIPT    lappato_mcb/retrieval/scoring.py
 # ║ FUNCTION  Deterministic local relevance score of a hit for a query:
 # ║           title overlap, abstract overlap, a capped recency bonus and a
-# ║           logarithmic citation bonus, with weights from [scoring].
+# ║           logarithmic citation bonus, with weights from [scoring]; and
+# ║           the query coverage used as a relevance gate.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -105,4 +106,22 @@ def score_hit(
     )
 
 
-__all__ = ["ScoreWeights", "score_hit", "tokens"]
+def query_coverage(query: str, hit: Mapping[str, Any], *, settings: Settings | None = None) -> float:
+    """Share of the query's informative tokens found in the hit's title or abstract.
+
+    A query without informative tokens covers every hit (1.0). The audit and
+    :func:`search_literature` drop hits below ``[screening] min_query_coverage``.
+
+    Example:
+        >>> query_coverage("probability calibration tabular", {"title": "Calibration of probability"})
+        0.667
+    """
+    s = settings or get_settings()
+    q = tokens(query, s.query)
+    if not q:
+        return 1.0
+    found = q & (tokens(hit.get("title", ""), s.query) | tokens(hit.get("abstract", ""), s.query))
+    return round(len(found) / len(q), 3)
+
+
+__all__ = ["ScoreWeights", "query_coverage", "score_hit", "tokens"]

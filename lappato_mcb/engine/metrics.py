@@ -39,7 +39,7 @@ def meta_log_columns(sources: Sequence[str]) -> list[str]:
         *(hits_column(s) for s in sources),
         *(errors_column(s) for s in sources),
         "n_id_dedup_blocked", "n_fp_dedup_blocked", "n_retracted_blocked",
-        "n_papers_kept", "first_paper_seconds",
+        "n_off_query_blocked", "n_papers_kept", "first_paper_seconds",
     ]
 
 
@@ -68,6 +68,7 @@ class CycleMetrics:
     n_id_dedup_blocked: int = 0
     n_fp_dedup_blocked: int = 0
     n_retracted_blocked: int = 0
+    n_off_query_blocked: int = 0
     n_papers_kept: int = 0
     first_paper_seconds: float | None = None
     _t0: float = field(default_factory=time.monotonic, repr=False)
@@ -96,6 +97,7 @@ class CycleMetrics:
             "n_id_dedup_blocked": self.n_id_dedup_blocked,
             "n_fp_dedup_blocked": self.n_fp_dedup_blocked,
             "n_retracted_blocked": self.n_retracted_blocked,
+            "n_off_query_blocked": self.n_off_query_blocked,
             "n_papers_kept": self.n_papers_kept,
             "first_paper_seconds": "" if self.first_paper_seconds is None else self.first_paper_seconds,
         }

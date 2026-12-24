@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ...foundation.concurrency import offload
+from ...foundation.errors import InvalidArgumentError
 from ...retrieval import asearch_literature, asearch_web
 from ...retrieval.corpus import Ranking, shared_corpus
 from ..context import OperationContext
@@ -31,6 +32,7 @@ async def search_literature(
     project_root: ProjectPath = ".",
     merge: bool = True,
     rank: Literal["score", "source"] = "score",
+    min_query_coverage: float | None = None,
 ) -> dict[str, Any]:
     """Search scholarly literature for a free-text query, independent of any manifest.
 
@@ -40,7 +42,9 @@ async def search_literature(
     by earlier audits in ``<project_root>/checkpoints/`` is searched instead
     (``[corpus] ranking``, BM25 by default). Works flagged as retracted are removed, flagged or kept
     per ``[screening] retracted``; the same work found by several sources is
-    merged into one hit that lists the others in ``also_in``.
+    merged into one hit that lists the others in ``also_in``. Hits whose title
+    and abstract contain less than ``min_query_coverage`` of the query's
+    informative words are removed and counted in ``stats``.
 
     Args:
         query: Free text.
@@ -51,18 +55,27 @@ async def search_literature(
         merge: Merge the same work found by several sources.
         rank: ``score``: all hits by local relevance score; ``source``: each
             source's own order.
+        min_query_coverage: Share of the query's words a hit must contain,
+            0 to 1; unset uses ``[screening] min_query_coverage`` (0.25).
 
     Returns:
         ``{"query", "sources", "offline", "hits", "errors", "stats"}``; every
         hit has ``source``, ``id``, ``doi``, ``title``, ``abstract``, ``year``,
-        ``url`` and ``lappato_score``.
+        ``url``, ``lappato_score`` and ``lappato_query_coverage``.
     """
     use_offline = ctx.offline(offline)
     corpus = ctx.checkpoints(Path(project_root)) / ctx.settings.paths.corpus_filename if use_offline else None
     return await asearch_literature(
         query, sources=sources, max_results=max_results, offline=use_offline,
         corpus_path=corpus, settings=ctx.settings, merge=merge, rank=rank,
+        min_query_coverage=_coverage(min_query_coverage),
     )
+
+
+def _coverage(value: float | None) -> float | None:
+    if value is not None and not 0.0 <= value <= 1.0:
+        raise InvalidArgumentError(f"min_query_coverage must be in [0, 1], got {value!r}")
+    return value
 
 
 @operation(category="literature", title="Search the web", read_only=True, open_world=True,

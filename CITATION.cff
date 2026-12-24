@@ -49,5 +49,5 @@ abstract: >-
   baseline, a command line and an optional Model Context Protocol server
   generated from one catalogue of 18 operations, and an optional local web
   interface distributed as a separate package.
-version: "2.2.0"
+version: "2.3.0"
 date-released: "2026-12-24"

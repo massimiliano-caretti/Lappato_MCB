@@ -63,7 +63,7 @@
       "used_by_detectors": ["label_noise_detected"]
     },
     "pipeline_prediction_distribution.csv": {
-      "description": "Histogram of predicted-confidence values (bin centre + share).",
+      "description": "Histogram of the predicted probability of the positive class, binary classification (bin centre + share). A top-label confidence histogram of a multiclass model is not suitable: a confident model and a collapsed one look the same.",
       "columns": [
         {"name": "bin", "aliases": ["bin_center", "p"], "type": "number", "required": true},
         {"name": "share", "aliases": ["fraction", "count"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
@@ -79,10 +79,11 @@
       "used_by_detectors": ["threshold_picked_on_test_set"]
     },
     "pipeline_hyperparameter_search.csv": {
-      "description": "One row per HP trial with its validation score.",
+      "description": "One row per hyper-parameter trial with its validation score; held_out_score on the selected (best) trial's row is its score, same metric, on data the search did not see. Without it overfitting to validation cannot be measured.",
       "columns": [
         {"name": "trial", "aliases": [], "type": "string", "required": false},
-        {"name": "score", "aliases": ["validation_score", "metric"], "type": "number", "required": true}
+        {"name": "score", "aliases": ["validation_score", "metric"], "type": "number", "required": true},
+        {"name": "held_out_score", "aliases": ["test_score"], "type": "number", "required": false}
       ],
       "used_by_detectors": ["hyperparameter_overfit_to_validation"]
     },

@@ -198,14 +198,16 @@ def _predictions(report: CaptureReport, *, y: list[Any], idx: list[int], eval_na
         y01 = [int(v == positive) for v in ye]
         _write(report, "pipeline_predictions_with_probs.csv", ["item_id", "y_true", "p_positive"],
                [{"item_id": ids[i], "y_true": t, "p_positive": p} for i, t, p in zip(idx, y01, p_pos)])
-        hist = m.histogram(p_pos)
+        _write(report, "pipeline_prediction_distribution.csv", ["bin", "share", "count"],
+               m.histogram(p_pos))
         if threshold != 0.5:
             report.notes.append(f"decision_threshold_current should be set to {threshold} in "
                                 "[thresholds.pipeline_health] for decision_threshold_suboptimal")
     else:
         _skip(report, "pipeline_predictions_with_probs.csv", "binary classification only")
-        hist = m.histogram(p_top)
-    _write(report, "pipeline_prediction_distribution.csv", ["bin", "share", "count"], hist)
+        # A top-label histogram cannot tell a confident model from a collapsed one.
+        _skip(report, "pipeline_prediction_distribution.csv",
+              "binary classification only (histogram of p(positive))")
     bins = m.reliability_bins(p_top, [a == b for a, b in zip(top_pred, ye)])
     _write(report, "pipeline_reliability_diagram.csv",
            ["bin_lo", "bin_hi", "count", "mean_confidence", "accuracy"], bins)
@@ -299,7 +301,8 @@ def _groups(report: CaptureReport, *, groups: Any, n: int, idx: list[int], y: li
         perf.append({"group": value, "n": len(gi),
                      **_classification_metrics(yg, pg, p_pos, positive, binary)})
         if binary and sum(v == positive for v in yg) >= min_group_size // 2:
-            tpr.append({"group": value, "n": len(gi), "tpr": m.recall(yg, pg, positive)})
+            tpr.append({"group": value, "n": len(gi), "n_positive": sum(v == positive for v in yg),
+                        "tpr": m.recall(yg, pg, positive)})
         if scores is not None and len(gi) >= 100:
             conf = [scores["p_top"][i] for i in gi]
             correct = [classes[scores["top_index"][i]] == y[i] for i in gi]
@@ -313,7 +316,7 @@ def _groups(report: CaptureReport, *, groups: Any, n: int, idx: list[int], y: li
                             f"{min_group_size} evaluated items left out: {small}")
     for fn, rows_, cols, why in (
             ("fairness_subgroups.csv", perf, ["group", "n", "auc", "accuracy", "f1"], ""),
-            ("fairness_equal_opportunity.csv", tpr, ["group", "n", "tpr"],
+            ("fairness_equal_opportunity.csv", tpr, ["group", "n", "n_positive", "tpr"],
              f"binary labels and at least {min_group_size // 2} positives in two groups"),
             ("fairness_calibration.csv", cal, ["group", "n", "ece", "brier"],
              "y_score and at least 100 evaluated items in two groups")):
@@ -481,11 +484,12 @@ def _cv(report: CaptureReport, cv_results: Any) -> dict[str, float] | None:
     return means
 
 
-def _search(report: CaptureReport, search_results: Any) -> None:
+def _search(report: CaptureReport, search_results: Any, held_out: float | None) -> None:
     filename = "pipeline_hyperparameter_search.csv"
     if search_results is None:
         _skip(report, filename, "needs search_results (cv_results_ of a search, or scores per trial)")
         return
+    best_index = getattr(search_results, "best_index_", None)
     if hasattr(search_results, "cv_results_"):
         search_results = search_results.cv_results_
     if isinstance(search_results, Mapping):
@@ -497,7 +501,17 @@ def _search(report: CaptureReport, search_results: Any) -> None:
     else:
         scores = as_list(search_results, "search_results")
     rows = [{"trial": i, "score": float(s)} for i, s in enumerate(scores) if number(s) is not None]
-    _write(report, filename, ["trial", "score"], rows)
+    columns = ["trial", "score"]
+    if held_out is not None and rows:
+        best = (next((r for r in rows if r["trial"] == best_index), None) if best_index is not None
+                else max(rows, key=lambda r: r["score"]))
+        if best is not None:
+            best["held_out_score"] = float(held_out)
+            columns.append("held_out_score")
+    elif rows:
+        report.notes.append(f"{filename}: no search_held_out_score, so overfitting to validation "
+                            "cannot be measured")
+    _write(report, filename, columns, rows)
 
 
 def _importance(report: CaptureReport, feature_importances: Any, estimator: Any,
@@ -621,6 +635,7 @@ def capture_evidence(
     feature_names: Sequence[str] | None = None,
     cv_results: Any = None,
     search_results: Any = None,
+    search_held_out_score: float | None = None,
     feature_importances: Any = None,
     estimator: Any = None,
     loss_history: Any = None,
@@ -663,6 +678,11 @@ def capture_evidence(
             ``{metric: per-fold scores}`` mapping, or a list of per-seed dicts.
         search_results: A fitted search (``cv_results_``), its ``cv_results_``,
             or one score per trial.
+        search_held_out_score: Score of the selected trial, with the search's
+            metric, on data the search did not see (for a fitted search:
+            ``search.score(X_test, y_test)``); written on the best trial's
+            row. Without it ``hyperparameter_overfit_to_validation`` is
+            insufficient.
         feature_importances: Importances (mapping or sequence); default from
             ``estimator.feature_importances_`` or ``|estimator.coef_|``.
         estimator: Fitted estimator, used for ``classes_`` and importances.
@@ -742,7 +762,7 @@ def capture_evidence(
               n=n, split=sp, idx=idx if sp is not None else [], ids_given=ids is not None)
     if ids is not None and (sp is None or "train" not in sp):
         _skip(report, "pipeline_split_overlap.csv", "needs a 'train' split")
-    _search(report, search_results)
+    _search(report, search_results, search_held_out_score)
     _importance(report, feature_importances, estimator, feature_names, X)
     _history(report, loss_history, metric_history)
     _annotations(report, annotations, ids)

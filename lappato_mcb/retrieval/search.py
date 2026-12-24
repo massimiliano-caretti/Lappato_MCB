@@ -22,7 +22,7 @@ from ..sources import FetchRequest, OnlineGateway, fetch_in_order, validate_sour
 from ..sources.identity import canonical_id
 from .corpus import Ranking, shared_corpus
 from .fingerprint import TitleDeduper
-from .scoring import ScoreWeights, score_hit
+from .scoring import ScoreWeights, query_coverage, score_hit
 from .screening import screen_retracted
 
 RANK_MODES = ("score", "source")
@@ -107,6 +107,7 @@ async def asearch_literature(
     settings: Settings | None = None,
     merge: bool = True,
     rank: str = "score",
+    min_query_coverage: float | None = None,
 ) -> dict[str, Any]:
     """Search literature (or web) sources for a free-text query (async).
 
@@ -124,12 +125,17 @@ async def asearch_literature(
         merge: Collapse the same work found by several sources.
         rank: ``"score"`` sorts all hits by ``lappato_score`` (ties keep
             source order); ``"source"`` keeps each source's own order.
+        min_query_coverage: Hits covering a smaller share of the query's
+            informative tokens are removed; defaults to ``[screening]
+            min_query_coverage``; 0 keeps every hit.
 
     Returns:
         ``{"query", "sources", "offline", "hits", "errors", "stats"}``; each
-        hit has ``source`` and ``lappato_score``; ``errors`` maps a failed
-        source to its last error; ``stats`` has ``n_raw``, ``n_merged``,
-        ``n_retracted_removed`` and ``n_hits``.
+        hit has ``source``, ``lappato_score`` and ``lappato_query_coverage``;
+        hits covering less of the query than ``min_query_coverage`` are
+        removed; ``errors`` maps a failed source to
+        its last error; ``stats`` has ``n_raw``, ``n_merged``,
+        ``n_retracted_removed``, ``n_off_query_removed`` and ``n_hits``.
 
     Raises:
         InvalidArgumentError: Empty query, unknown source, ``max_results`` out
@@ -168,12 +174,19 @@ async def asearch_literature(
         hits, n_retracted = screen_retracted(hits, s.screening.retracted, s.dedup.jaccard_tau)
         hits, n_merged = merge_hits(hits, s.dedup.jaccard_tau) if merge else (hits, 0)
         weights = ScoreWeights.from_settings(s)
+        floor = s.screening.min_query_coverage if min_query_coverage is None else min_query_coverage
+        kept = []
         for hit in hits:
+            hit["lappato_query_coverage"] = query_coverage(text, hit, settings=s)
+            if hit["lappato_query_coverage"] < floor:
+                continue
             hit["lappato_score"] = score_hit(text, hit, weights, settings=s)
+            kept.append(hit)
+        n_off_query, hits = len(hits) - len(kept), kept
         if rank == "score":
             hits.sort(key=lambda h: -h["lappato_score"])
         stats = {"n_raw": n_raw, "n_merged": n_merged, "n_retracted_removed": n_retracted,
-                 "n_hits": len(hits)}
+                 "n_off_query_removed": n_off_query, "n_hits": len(hits)}
         trace.update(n_hits=len(hits), n_errors=len(errors), n_merged=n_merged)
     return {"query": text, "sources": chosen, "offline": bool(offline), "hits": hits,
             "errors": errors, "stats": stats}
@@ -225,8 +238,9 @@ async def asearch_web(
             f"sources must be a non-empty subset of the enabled web sources {web}, got {chosen!r}",
             details={"unknown": wrong, "known": web},
         )
+    # No relevance gate: snippets are short and engines rank with signals not seen here.
     return await asearch_literature(_query_text(query), sources=chosen, max_results=max_results,
-                                    settings=s, merge=merge, rank=rank)
+                                    settings=s, merge=merge, rank=rank, min_query_coverage=0.0)
 
 
 def _query_text(query: str) -> str:

@@ -31,7 +31,9 @@ async def list_manifests(ctx: OperationContext) -> dict[str, Any]:
         ``n_weaknesses``, ``n_evidence_gated`` (fire only on measured
         evidence: an evidence CSV, or for a composite rule the detections of
         the other rules), ``n_composite`` (included in ``n_evidence_gated``),
-        ``n_structural`` and ``has_evidence_schema``.
+        ``n_structural``, ``has_evidence_schema`` and ``maturity``
+        (``reviewed``: every evidence detector checked against a positive and
+        a negative control case; ``experimental``: not validated).
     """
     with_schema = set(list_schema_domains())
     rows = []
@@ -44,6 +46,7 @@ async def list_manifests(ctx: OperationContext) -> dict[str, Any]:
             "n_composite": sum(1 for w in manifest if is_composite(w)),
             "n_structural": structural,
             "has_evidence_schema": domain in with_schema,
+            "maturity": manifests.maturity(domain),
         })
     return {"manifests": rows}
 
@@ -57,10 +60,12 @@ async def describe_manifest(ctx: OperationContext, domain: Domain) -> dict[str, 
         domain: Domain id (see list_manifests).
 
     Returns:
-        ``{"domain", "run_tag", "weaknesses", "evidence_schema"}``; each weakness
-        has ``id``, ``title``, ``evidence_file`` (None when structural or
-        composite), ``structural``, ``composite``, ``sources``, ``query_templates``, ``transplant``,
-        ``why_it_matters``, ``next_checks`` and ``success_criteria``.
+        ``{"domain", "run_tag", "maturity", "weaknesses", "evidence_schema"}``;
+        each weakness has ``id``, ``title``, ``evidence_file`` (None when
+        structural or composite), ``structural``, ``composite``, ``sources``,
+        ``query_templates``, ``transplant``, ``why_it_matters``,
+        ``next_checks``, ``success_criteria`` and ``method_references``
+        (curated publications with a DOI or arXiv id; empty for most domains).
     """
     manifest, run_tag = manifests.get(domain, ctx.settings)
     try:
@@ -70,6 +75,7 @@ async def describe_manifest(ctx: OperationContext, domain: Domain) -> dict[str, 
     return {
         "domain": domain,
         "run_tag": run_tag,
+        "maturity": manifests.maturity(domain),
         "weaknesses": [describe_weakness(w, ctx) for w in manifest],
         "evidence_schema": schema,
     }
@@ -93,6 +99,7 @@ def describe_weakness(w: dict, ctx: OperationContext) -> dict[str, Any]:
         "why_it_matters": w.get("why_it_matters", ""),
         "next_checks": list(w.get("next_checks") or []),
         "success_criteria": list(w.get("success_criteria") or []),
+        "method_references": [dict(r) for r in w.get("method_references") or []],
     }
 
 

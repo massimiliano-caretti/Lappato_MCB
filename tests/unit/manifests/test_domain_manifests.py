@@ -387,23 +387,30 @@ class HiddenBottleneckSentinelTests(unittest.TestCase):
                        + "\n")
             self.assertFalse(ph._label_noise_detected(p))
 
-    def test_prediction_extreme_collapse_fires(self):
+    def test_prediction_single_bin_collapse_fires(self):
+        from lappato_mcb.manifests import pipeline_health as ph
+        with tempfile.TemporaryDirectory() as td:
+            p = _write(Path(td), "pipeline_prediction_distribution.csv",
+                       "bin,share\n0.05,0.95\n0.5,0.03\n0.95,0.02\n")
+            self.assertTrue(ph._prediction_confidence_collapsed(p))
+
+    def test_prediction_hedging_fires(self):
+        from lappato_mcb.manifests import pipeline_health as ph
+        with tempfile.TemporaryDirectory() as td:
+            p = _write(Path(td), "pipeline_prediction_distribution.csv",
+                       "bin,share\n0.45,0.5\n0.55,0.45\n0.95,0.05\n")
+            self.assertTrue(ph._prediction_confidence_collapsed(p))
+
+    def test_well_separated_or_uniform_predictions_do_not_fire(self):
+        # Before 2.3.0 both fired: mass at 0 and 1 (a good model) and a flat histogram.
         from lappato_mcb.manifests import pipeline_health as ph
         with tempfile.TemporaryDirectory() as td:
             p = _write(Path(td), "pipeline_prediction_distribution.csv",
                        "bin,share\n0.05,0.50\n0.5,0.05\n0.95,0.45\n")
-            self.assertTrue(ph._prediction_confidence_collapsed(p))
-
-    def test_prediction_uniform_collapse_fires(self):
-        from lappato_mcb.manifests import pipeline_health as ph
-        with tempfile.TemporaryDirectory() as td:
-            # Uniform across 10 bins => KL divergence ~ 0.
-            rows_str = "\n".join(
-                f"{round(0.05 + 0.1 * i, 2)},0.10" for i in range(10)
-            )
-            p = _write(Path(td), "pipeline_prediction_distribution.csv",
-                       "bin,share\n" + rows_str + "\n")
-            self.assertTrue(ph._prediction_confidence_collapsed(p))
+            self.assertFalse(ph._prediction_confidence_collapsed(p))
+            rows_str = "\n".join(f"{round(0.05 + 0.1 * i, 2)},0.10" for i in range(10))
+            p = _write(Path(td), "pipeline_prediction_distribution.csv", "bin,share\n" + rows_str + "\n")
+            self.assertFalse(ph._prediction_confidence_collapsed(p))
 
     def test_prevalence_shift_fires(self):
         from lappato_mcb.manifests import pipeline_health as ph
@@ -442,12 +449,13 @@ class HiddenBottleneckSentinelTests(unittest.TestCase):
     def test_hp_overfit_fires(self):
         from lappato_mcb.manifests import pipeline_health as ph
         with tempfile.TemporaryDirectory() as td:
-            scores = [0.50, 0.51, 0.52, 0.51, 0.50, 0.95]
             p = _write(Path(td), "pipeline_hyperparameter_search.csv",
-                       "trial,score\n"
-                       + "\n".join(f"{i},{s}" for i, s in enumerate(scores))
-                       + "\n")
+                       "trial,score,held_out_score\n0,0.50,\n1,0.52,\n2,0.95,0.71\n")
             self.assertTrue(ph._hyperparameter_overfit_to_validation(p))
+            # Trial scores alone: a large best-vs-mean gap is not evidence (before 2.3.0 it fired).
+            p = _write(Path(td), "pipeline_hyperparameter_search.csv",
+                       "trial,score\n0,0.50\n1,0.51\n2,0.52\n3,0.51\n4,0.50\n5,0.95\n")
+            self.assertIsNone(ph._hyperparameter_overfit_to_validation(p))
 
     def test_dead_features_fire(self):
         from lappato_mcb.manifests import pipeline_health as ph

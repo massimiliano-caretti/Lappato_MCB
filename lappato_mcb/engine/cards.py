@@ -30,6 +30,7 @@ def build_card(
     top_n: int,
     harvest_complete: bool,
     reranker: dict[str, Any] | None = None,
+    searched: bool = True,
 ) -> dict[str, Any]:
     """Assemble one weakness card.
 
@@ -48,6 +49,9 @@ def build_card(
         harvest_complete: False when the cycle was stopped before every
             request of this weakness was answered.
         reranker: Audit block when a reranker is configured.
+        searched: False when no request was sent for this weakness (search
+            stage off, or a structural reminder left unsearched by
+            ``[engine] reminder_search``).
 
     Returns:
         The card (field order is stable; consumers may rely on the keys).
@@ -63,6 +67,7 @@ def build_card(
         "evidence_present": detection.evidence_present,
         "status": detection.status,
         "composite": detection.composite,
+        "maturity": weakness.get("maturity", ""),
         "severity": detection.severity,
         "previous_severity": previous_severity,
         "severity_changed": bool(previous_severity and previous_severity != detection.severity),
@@ -74,6 +79,7 @@ def build_card(
         "n_papers_kept": len(papers),
         "n_new_vs_previous_runs": len(paper_keys - prior_keys),
         "n_seen_before": len(paper_keys & prior_keys),
+        "searched": searched,
         "harvest_complete": harvest_complete,
         "top_papers": [
             {
@@ -90,6 +96,7 @@ def build_card(
         "next_checks": list(weakness.get("next_checks") or []),
         "success_criteria": list(weakness.get("success_criteria") or []),
         "references": list(weakness.get("references") or []),
+        "method_references": [dict(r) for r in weakness.get("method_references") or []],
         "transplant": weakness.get("transplant", ""),
     }
     if reranker is not None:
@@ -130,8 +137,13 @@ def weakness_markdown(
     top_n: int,
     abstract_chars: int,
     searched: bool,
+    search_note: str = "",
 ) -> list[str]:
-    """Markdown section of one active weakness (detected or structural reminder)."""
+    """Markdown section of one active weakness (detected or structural reminder).
+
+    Harvested papers come first; the curated method references of the
+    weakness, when it has any, follow under their own heading.
+    """
     if detection.status == "reminder":
         lines = [f"\n### {detection.title}",
                  "_Structural reminder: no evidence file, not measured; listed every cycle._\n"]
@@ -140,12 +152,23 @@ def weakness_markdown(
                  "_Composite rule over the weaknesses detected from evidence in this cycle._\n"]
     else:
         lines = [f"\n### {detection.title}", f"_Evidence: `{detection.evidence}`_\n"]
+    if weakness.get("maturity") == "experimental" and detection.status != "reminder":
+        lines.append("_Experimental manifest: this detector has not been checked against control "
+                     "cases; verify the finding by hand._\n")
     if papers:
         for source, paper in papers[:top_n]:
             lines.extend(paper_markdown(source, paper, abstract_chars))
         lines.append("")
+    elif search_note:
+        lines.append(f"_{search_note}_\n")
     else:
         lines.append("_No new literature this cycle._\n" if searched else "_Literature search disabled._\n")
+    references = weakness.get("method_references") or []
+    if references:
+        lines.append("**Method references** (curated with the manifest, identifiers checked; "
+                     "not harvested):")
+        lines.extend(f"- {reference_markdown(r)}" for r in references)
+        lines.append("")
     summary = ", ".join(f"{k}={v}" for k, v in detection.evidence_summary.items() if v not in (None, ""))
     if summary:
         lines.append(f"**Evidence summary:** {summary}")
@@ -154,6 +177,28 @@ def weakness_markdown(
     lines.append(f"**Severity:** {detection.severity}")
     lines.append(f"**Transplant sketch:** {weakness.get('transplant', '')}\n")
     return lines
+
+
+def reference_markdown(reference: dict[str, Any]) -> str:
+    """``Authors (year). Title. Venue. doi:... — what it supports.``"""
+    ident = (f"doi:{reference['doi']}" if reference.get("doi")
+             else f"arXiv:{reference['arxiv']}" if reference.get("arxiv") else "")
+    parts = [f"{reference['authors']} ({reference['year']}). {reference['title']}."]
+    if reference.get("venue"):
+        parts.append(f"_{reference['venue']}_.")
+    if ident:
+        parts.append(ident)
+    text = " ".join(parts)
+    return f"{text} — {reference['supports']}" if reference.get("supports") else text
+
+
+def skipped_search_note(policy: str, previous_card: dict | None) -> str:
+    """Why a structural reminder was not searched this cycle."""
+    if policy == "never":
+        return 'Not searched: [engine] reminder_search = "never".'
+    cycle = (previous_card or {}).get("cycle", "?")
+    return (f'Not searched again: [engine] reminder_search = "once"; its literature was harvested '
+            f"in cycle {cycle} (see that card).")
 
 
 def threshold_markdown(thresholds: dict[str, dict[str, Any]]) -> str:
@@ -221,6 +266,8 @@ __all__ = [
     "cycle_markdown",
     "note_markdown",
     "paper_markdown",
+    "reference_markdown",
+    "skipped_search_note",
     "start_banner",
     "weakness_markdown",
 ]

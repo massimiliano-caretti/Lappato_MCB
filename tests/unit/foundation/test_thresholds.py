@@ -136,8 +136,8 @@ def test_every_threshold_has_a_known_provenance_kind():
                 assert default == 0.05, (domain, name)
             if prov.kind != "unsourced":
                 assert prov.source, (domain, name)
-    assert sum(kinds.values()) == 171
-    assert kinds == {"unsourced": 139, "citation": 12, "convention": 8, "definition": 10,
+    assert sum(kinds.values()) == 173
+    assert kinds == {"unsourced": 138, "citation": 13, "convention": 10, "definition": 10,
                      "demo": 1, "setting": 1}
 
 
@@ -161,9 +161,9 @@ def test_detection_reports_the_thresholds_it_read(tmp_path):
     by_id = {d.weakness: d for d in detect(manifest, tmp_path, s)}
     t = by_id["small_minority_class"].thresholds
     assert set(t) == {"min_minority_n"}
-    assert t["min_minority_n"] == {"value": 30.0, "default": 1000.0, "overridden": True,
-                                   "kind": "unsourced",
-                                   "source": "no stated source: chosen by the manifest author"}
+    assert t["min_minority_n"]["value"] == 30.0 and t["min_minority_n"]["default"] == 100.0
+    assert t["min_minority_n"]["overridden"] is True and t["min_minority_n"]["kind"] == "citation"
+    assert "doi:10.1002/sim.6787" in t["min_minority_n"]["source"]
     assert by_id["small_minority_class"].status == "passed"
     assert by_id["train_test_overlap_detected"].thresholds == {}        # absent file: nothing read
 

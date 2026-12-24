@@ -25,8 +25,8 @@ from ..foundation.structured_logging import get_logger
 from ..foundation.tracing import span
 from ..retrieval.corpus import CorpusCache, CorpusGateway, Ranking
 from ..retrieval.reranking import Reranker, apply_reranker, audit_metadata
-from ..retrieval.scoring import ScoreWeights, score_hit
-from ..retrieval.screening import mark_copy
+from ..retrieval.scoring import ScoreWeights, query_coverage, score_hit
+from ..retrieval.screening import is_retraction_related, mark_copy
 from ..sources import FetchOutcome, FetchRequest, Gateway, OnlineGateway, fetch_in_order
 from ..sources.base import RETRACTION_MARKERS
 from . import cards as render
@@ -110,6 +110,14 @@ class _WeaknessPlan:
     papers: list[tuple[str, dict]] = field(default_factory=list)
     rows: list[dict] = field(default_factory=list)
     answered: int = 0
+    order: int = 0
+    previous_card: dict | None = None
+    skipped: bool = False
+
+    @property
+    def origin(self) -> str:
+        """``detected``, ``composite`` or ``reminder``: why the papers were searched."""
+        return "composite" if self.detection.composite else self.detection.status
 
 
 # ******************************************************************************
@@ -313,7 +321,7 @@ class LAPPATO_MCB:
             metrics.n_queries_executed = sum(len(p.queries) for p in plans) if s.stages.search else 0
 
             sections: dict[str, list[str]] = {"detected": [], "reminder": []}
-            cards: list[dict] = []
+            cards: list = []
             stopped = False
             async with aclosing(self._fetch_all(plans)) as answers:
                 for plan in plans:
@@ -322,8 +330,9 @@ class LAPPATO_MCB:
                     self._screen_late_copies(plan, metrics)
                     stopped = stopped or plan.answered < len(plan.requests)
                     card, lines = await self._finalise(plan, cycle)
-                    cards.append(card)
+                    cards.append((plan.order, card))
                     sections[plan.detection.status].extend(lines)
+            cards = [card for _, card in sorted(cards, key=lambda oc: oc[0])]
 
             row = metrics.finalise()
             await offload(self._persist_cycle, cycle, started, detections, sections, row)
@@ -331,12 +340,21 @@ class LAPPATO_MCB:
         return CycleReport(cycle, self._run_tag, self._offline, detections, cards, row, stopped)
 
     def _plan(self, detections: list[Detection], context: dict) -> list[_WeaknessPlan]:
-        """Render queries and fetch requests of every active weakness."""
+        """Render queries and fetch requests of every active weakness.
+
+        Weaknesses detected from evidence (composite rules included) are
+        planned before structural reminders: a paper returned for both is
+        kept once, so it goes to the measured weakness. Reminders are not
+        searched under ``[engine] reminder_search = "never"``, nor under
+        ``"once"`` after a complete search that returned at least one hit.
+        """
         s = self._settings
         plans = []
-        for weakness, detection in zip(self._manifest, detections):
+        for order, (weakness, detection) in enumerate(zip(self._manifest, detections)):
             if not detection.active:
                 continue
+            previous = self._writer.last_cards.get(weakness["id"])
+            skipped = detection.status == "reminder" and _skip_reminder(s.engine.reminder_search, previous)
             queries = [
                 render_query(q, context, run_tag=self._run_tag, weakness=weakness, severity=detection.severity)
                 for q in weakness.get("queries") or []
@@ -345,9 +363,11 @@ class LAPPATO_MCB:
             requests = [
                 FetchRequest(src, q, s.sources[src].max_results)
                 for q in queries for src in sources
-            ] if s.stages.search else []
+            ] if s.stages.search and not skipped else []
             plans.append(_WeaknessPlan(weakness, detection, queries, requests,
-                                       raw_hits={src: 0 for src in s.enabled_sources()}))
+                                       raw_hits={src: 0 for src in s.enabled_sources()},
+                                       order=order, previous_card=previous, skipped=skipped))
+        plans.sort(key=lambda p: p.detection.status == "reminder")  # stable: manifest order kept
         return plans
 
     async def _fetch_all(self, plans: list[_WeaknessPlan]) -> AsyncIterator[tuple[FetchRequest, FetchOutcome]]:
@@ -376,15 +396,25 @@ class LAPPATO_MCB:
         metrics.add_source_hits(request.source, len(outcome.hits))
         if outcome.error:
             metrics.add_source_error(request.source)
+        floor = self._settings.screening.min_query_coverage
         for hit in outcome.hits:
+            coverage = query_coverage(request.query, hit, settings=self._settings)
+            # Retraction notices reach admit() even off-query, so their twins are still screened.
+            if coverage < floor and not is_retraction_related(hit):
+                metrics.n_off_query_blocked += 1
+                continue
             if not self._state.admit(request.source, hit, metrics):
                 continue
+            if coverage < floor:
+                metrics.n_off_query_blocked += 1
+                continue
             hit["lappato_score"] = score_hit(request.query, hit, self._weights, settings=self._settings)
+            hit["lappato_query_coverage"] = coverage
             hit["lappato_matched_query"] = request.query
             metrics.n_papers_kept += 1
             metrics.mark_first_paper()
             plan.papers.append((request.source, hit))
-            plan.rows.append(self._paper_row(cycle, plan.weakness["id"], request, hit))
+            plan.rows.append(self._paper_row(cycle, plan, request, hit))
 
     def _screen_late_copies(self, plan: _WeaknessPlan, metrics: CycleMetrics) -> None:
         """Drop or flag kept papers whose retracted twin arrived after them."""
@@ -416,18 +446,27 @@ class LAPPATO_MCB:
         card = render.build_card(
             weakness=plan.weakness, detection=plan.detection, cycle=cycle, run_tag=self._run_tag,
             queries=plan.queries, raw_hits_by_source=plan.raw_hits, papers=plan.papers,
-            previous_card=self._writer.last_cards.get(weakness_id),
+            previous_card=plan.previous_card,
             prior_keys=self._prior_keys.get(weakness_id, set()),
             paper_keys={paper_key(p) for _, p in plan.papers},
             top_n=s.engine.card_top_papers,
             harvest_complete=plan.answered == len(plan.requests),
             reranker=self._reranker_block(contributed),
+            searched=bool(plan.requests),
         )
-        await offload(self._store, plan.rows, card)
+        note = ""
+        if plan.skipped and s.stages.search:
+            note = render.skipped_search_note(s.engine.reminder_search, plan.previous_card)
+            if plan.previous_card:
+                # The latest card keeps the papers of the cycle that searched; this one points to it.
+                card["literature_from_cycle"] = plan.previous_card.get("cycle")
+                card["top_papers"] = list(plan.previous_card.get("top_papers") or [])
+        else:
+            await offload(self._store, plan.rows, card)
         lines = render.weakness_markdown(
             plan.weakness, plan.detection, plan.papers,
             top_n=s.engine.log_top_papers, abstract_chars=s.engine.log_abstract_chars,
-            searched=s.stages.search,
+            searched=s.stages.search, search_note=note,
         )
         return card, lines
 
@@ -435,14 +474,16 @@ class LAPPATO_MCB:
     # ** OUTPUT HELPERS
     # **************************************************************************
 
-    def _paper_row(self, cycle: int, weakness_id: str, request: FetchRequest, hit: dict) -> dict:
+    def _paper_row(self, cycle: int, plan: _WeaknessPlan, request: FetchRequest, hit: dict) -> dict:
         return {
             "ts": datetime.now().isoformat(timespec="seconds"),
             "cycle": cycle,
             "run_tag": self._run_tag,
-            "weakness": weakness_id,
+            "weakness": plan.weakness["id"],
+            "origin": plan.origin,
             "source": request.source,
             "query": request.query,
+            "query_coverage": hit.get("lappato_query_coverage", 1.0),
             **{k: hit.get(k, d) for k, d in (("id", ""), ("doi", ""), ("title", ""), ("abstract", ""),
                                               ("year", ""), ("url", ""), ("venue", ""),
                                               ("cited_by_count", 0))},
@@ -560,6 +601,18 @@ def _resolve_manifest(manifest: Sequence[dict] | None, run_tag: str | None,
             hint="Use manifests.get(domain), which returns (manifest, run_tag).",
         )
     return list(manifest), run_tag
+
+
+def _skip_reminder(policy: str, previous: dict | None) -> bool:
+    """Whether a structural reminder is left unsearched this cycle (``[engine] reminder_search``)."""
+    if policy == "always":
+        return False
+    if policy == "never":
+        return True
+    if not previous or previous.get("status") != "reminder" or not previous.get("harvest_complete"):
+        return False
+    # A search that failed or found nothing is tried again; cards older than 2.3.0 lack "searched".
+    return bool(previous.get("searched", True)) and int(previous.get("n_raw_hits") or 0) > 0
 
 
 def _sources_for(weakness: dict, settings: Settings) -> list[str]:
