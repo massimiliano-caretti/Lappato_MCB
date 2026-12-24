@@ -37,7 +37,7 @@
       "description": "Ensemble spread vs forecast skill.",
       "columns": [
         {"name": "variable", "aliases": [], "type": "string", "required": false},
-        {"name": "ensemble_spread", "aliases": ["spread"], "type": "number", "required": true},
+        {"name": "ensemble_spread", "aliases": ["spread"], "type": "number", "required": true, "minimum": 0},
         {"name": "ensemble_skill", "aliases": ["skill", "rmse"], "type": "number", "required": true}
       ],
       "used_by_detectors": ["ensemble_underdispersive"]

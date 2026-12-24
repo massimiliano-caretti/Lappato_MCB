@@ -7,7 +7,7 @@
       "description": "Per-class precision / recall / F1.",
       "columns": [
         {"name": "class", "aliases": ["label"], "type": "string", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": true}
+        {"name": "f1", "aliases": [], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["per_class_f1_spread"]
     },
@@ -16,8 +16,8 @@
       "columns": [
         {"name": "true", "aliases": [], "type": "string", "required": false},
         {"name": "predicted", "aliases": [], "type": "string", "required": false},
-        {"name": "count", "aliases": [], "type": "number", "required": false},
-        {"name": "share", "aliases": [], "type": "number", "required": true}
+        {"name": "count", "aliases": [], "type": "number", "required": false, "minimum": 0},
+        {"name": "share", "aliases": [], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["confusable_classes"]
     },

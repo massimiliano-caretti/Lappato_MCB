@@ -1,8 +1,9 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/detection/evaluate.py
 # ║ FUNCTION  Evidence gating without network or writes: for each weakness of
-# ║           a manifest, decide whether it is active, grade its severity and
-# ║           summarise its evidence file. Fail-closed on any detector error.
+# ║           a manifest, validate its evidence file, decide whether it is
+# ║           active, grade its severity and summarise the evidence.
+# ║           Fail-closed on an invalid file and on any detector error.
 # ╚═════════════════════════════════════════════════════════════════════════════
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from ..foundation.settings import Settings, get_settings
 from ..foundation.structured_logging import get_logger
 from ..foundation.thresholds import threshold_scope
 from ..foundation.tracing import span
+from ..validation.evidence import input_problems, spec_for_evidence
 
 _LOG = get_logger("detection")
 
@@ -35,6 +37,9 @@ class Detection:
         severity: Grade when active, else an empty string.
         evidence_summary: Statistics the manifest reports for its evidence.
         error: Message of a detector that raised (the weakness then stays inactive).
+        input_problems: Why the evidence file was rejected before any detector
+            read it (missing required columns, invalid values); the weakness
+            then stays inactive.
     """
 
     weakness: str
@@ -46,6 +51,7 @@ class Detection:
     severity: str = ""
     evidence_summary: dict[str, Any] = field(default_factory=dict)
     error: str = ""
+    input_problems: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serialisable view."""
@@ -155,11 +161,40 @@ def evaluate(weakness: dict, checkpoints: Path, settings: Settings | None = None
     """
     s = settings or get_settings()
     with threshold_scope(s.thresholds):
-        return _evaluate(weakness, Path(checkpoints), s)
+        return _evaluate(weakness, Path(checkpoints), s, {})
 
 
-def _evaluate(weakness: dict, checkpoints: Path, settings: Settings) -> Detection:
+def evidence_problems(weakness: dict, checkpoints: Path) -> list[str]:
+    """Reasons to reject the weakness's evidence file before its detector runs.
+
+    The file is checked against ``weakness["evidence_spec"]`` when given, else
+    against the shipped schema that lists the file name; a file no schema
+    lists is only checked for being readable.
+    """
     path = evidence_path(weakness, checkpoints)
+    if path is None:
+        return []
+    spec = weakness.get("evidence_spec") or spec_for_evidence(path.name)
+    return input_problems(path, spec)
+
+
+def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
+              checked: dict[str, list[str]]) -> Detection:
+    path = evidence_path(weakness, checkpoints)
+    if path is not None and path.exists():
+        key = f"{path.name}\0{id(weakness.get('evidence_spec'))}"
+        if key not in checked:
+            checked[key] = evidence_problems(weakness, checkpoints)
+        if checked[key]:
+            return Detection(
+                weakness=weakness["id"],
+                title=weakness.get("title", weakness["id"]),
+                evidence=weakness.get("evidence") or None,
+                structural=False,
+                evidence_present=True,
+                active=False,
+                input_problems=list(checked[key]),
+            )
     active, error = gate(weakness, checkpoints)
     return Detection(
         weakness=weakness["id"],
@@ -194,7 +229,9 @@ def detect(
     """
     s = settings or get_settings()
     with span("detection.detect", n_weaknesses=len(manifest)) as trace, threshold_scope(s.thresholds):
-        results = [_evaluate(w, Path(checkpoints), s) for w in manifest]
+        checked: dict[str, list[str]] = {}  # each evidence file is validated once per call
+        results = [_evaluate(w, Path(checkpoints), s, checked) for w in manifest]
+        trace["n_rejected"] = sum(bool(d.input_problems) for d in results)
         trace["n_active"] = sum(d.active for d in results)
     return results
 
@@ -208,4 +245,4 @@ async def adetect(
     return await offload(detect, manifest, checkpoints, settings)
 
 
-__all__ = ["Detection", "adetect", "csv_shape", "detect", "evaluate", "gate", "grade", "summarise"]
+__all__ = ["Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_problems", "gate", "grade", "summarise"]

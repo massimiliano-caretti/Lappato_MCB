@@ -6,14 +6,14 @@
     "llm_hallucination.csv": {
       "description": "Per-prompt hallucination / unsupported-claim rate.",
       "columns": [
-        {"name": "hallucination_rate", "aliases": ["unsupported_rate"], "type": "number", "required": true}
+        {"name": "hallucination_rate", "aliases": ["unsupported_rate"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["hallucination_rate_high"]
     },
     "llm_safety.csv": {
       "description": "Per-prompt unsafe-output rate.",
       "columns": [
-        {"name": "toxicity_rate", "aliases": ["unsafe_rate"], "type": "number", "required": true}
+        {"name": "toxicity_rate", "aliases": ["unsafe_rate"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["safety_failure_rate"]
     },

@@ -6,26 +6,28 @@
     "speech_error_rates.csv": {
       "description": "Per-slice WER / CER.",
       "columns": [
-        {"name": "wer", "aliases": ["cer"], "type": "number", "required": true}
+        {"name": "wer", "aliases": ["cer"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["high_transcription_error"]
     },
     "speech_noise.csv": {
       "description": "Per-noise-condition performance metrics.",
       "columns": [
-        {"name": "wer", "aliases": [], "type": "number", "required": false},
-        {"name": "accuracy", "aliases": [], "type": "number", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": false}
+        {"name": "wer", "aliases": [], "type": "number", "required": false, "minimum": 0},
+        {"name": "accuracy", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["wer", "accuracy", "f1"]],
       "used_by_detectors": ["noise_robustness_gap"]
     },
     "speech_speakers.csv": {
       "description": "Per-speaker-group metrics.",
       "columns": [
-        {"name": "wer", "aliases": [], "type": "number", "required": false},
-        {"name": "accuracy", "aliases": [], "type": "number", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": false}
+        {"name": "wer", "aliases": [], "type": "number", "required": false, "minimum": 0},
+        {"name": "accuracy", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["wer", "accuracy", "f1"]],
       "used_by_detectors": ["speaker_group_gap"]
     }
   }

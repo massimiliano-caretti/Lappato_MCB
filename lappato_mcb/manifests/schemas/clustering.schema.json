@@ -20,7 +20,7 @@
     "clustering_noise.csv": {
       "description": "Share of points labelled noise / outlier.",
       "columns": [
-        {"name": "noise_share", "aliases": ["outlier_share"], "type": "number", "required": true}
+        {"name": "noise_share", "aliases": ["outlier_share"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["noise_share_high"]
     }

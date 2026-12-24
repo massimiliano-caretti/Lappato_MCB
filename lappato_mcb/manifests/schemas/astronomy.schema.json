@@ -23,7 +23,7 @@
       "description": "Per-zone selection probability.",
       "columns": [
         {"name": "zone", "aliases": [], "type": "string", "required": false},
-        {"name": "selection_probability", "aliases": ["selection"], "type": "number", "required": true}
+        {"name": "selection_probability", "aliases": ["selection"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["selection_function_inhomogeneous"]
     },

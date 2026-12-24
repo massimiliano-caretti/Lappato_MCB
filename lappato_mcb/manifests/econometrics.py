@@ -57,25 +57,38 @@ def _instrument_summary(path: Path) -> dict:
     return summary(path, "min_first_stage_F", min_value(path, "first_stage_F", "F", "f_stat"))
 
 
-def _parallel_trends_violation(path: Path) -> bool:
-    pre_gaps: list[float] = []
+_PRE_PERIOD = ("pre", "pre_treatment", "before")
+
+
+def _pre_period_gaps(path: Path) -> list[float]:
+    """|treated - control| (or |gap|) of the pre-treatment rows only.
+
+    Before 2.2.0 the condition was inverted: the post-treatment rows were
+    measured, so a treatment effect read as a parallel-trends violation.
+    """
+    gaps: list[float] = []
     for row in rows(path):
-        period = (row.get("period") or "").strip().lower()
-        if period not in ("pre", "pre_treatment", "before"):
-            gap = f(row, "gap")
-            if gap is None:
-                continue
-            t = f(row, "treated")
-            c = f(row, "control")
-            if t is not None and c is not None:
-                pre_gaps.append(abs(t - c))
-            else:
-                pre_gaps.append(abs(gap))
-    return bool(pre_gaps) and max(pre_gaps) > THRESHOLDS["parallel_trends_gap_warning"]
+        if (row.get("period") or "").strip().lower() not in _PRE_PERIOD:
+            continue
+        t = f(row, "treated")
+        c = f(row, "control")
+        if t is not None and c is not None:
+            gaps.append(abs(t - c))
+            continue
+        gap = f(row, "gap", "pre_gap")
+        if gap is not None:
+            gaps.append(abs(gap))
+    return gaps
+
+
+def _parallel_trends_violation(path: Path) -> bool:
+    gaps = _pre_period_gaps(path)
+    return bool(gaps) and max(gaps) > THRESHOLDS["parallel_trends_gap_warning"]
 
 
 def _parallel_trends_summary(path: Path) -> dict:
-    return summary(path, "max_pre_period_gap", max_value(path, "gap", "pre_gap"))
+    gaps = _pre_period_gaps(path)
+    return summary(path, "max_pre_period_gap", max(gaps) if gaps else 0.0)
 
 
 def _se_inflation_ratio(path: Path) -> float:

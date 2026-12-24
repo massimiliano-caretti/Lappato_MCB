@@ -14,10 +14,11 @@
     "physics_timestep.csv": {
       "description": "Per-step CFL / stability metric.",
       "columns": [
-        {"name": "dt", "aliases": ["timestep"], "type": "number", "required": false},
-        {"name": "cfl", "aliases": ["courant", "stability_number"], "type": "number", "required": false},
+        {"name": "dt", "aliases": ["timestep"], "type": "number", "required": false, "minimum": 0},
+        {"name": "cfl", "aliases": ["courant", "stability_number"], "type": "number", "required": false, "minimum": 0},
         {"name": "stable", "aliases": ["is_stable"], "type": "number", "required": false}
       ],
+      "required_any": [["cfl", "stable"]],
       "used_by_detectors": ["timestep_or_cfl_violation"]
     },
     "physics_boundary.csv": {

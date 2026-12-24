@@ -8,8 +8,8 @@
       "columns": [
         {"name": "study", "aliases": [], "type": "string", "required": false},
         {"name": "effect_size", "aliases": ["d", "cohen_d"], "type": "number", "required": true},
-        {"name": "n_subjects", "aliases": ["n", "sample_size"], "type": "number", "required": true},
-        {"name": "p_value", "aliases": ["p"], "type": "number", "required": false}
+        {"name": "n_subjects", "aliases": ["n", "sample_size"], "type": "number", "required": true, "minimum": 0},
+        {"name": "p_value", "aliases": ["p"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["effect_size_inflation"]
     },
@@ -17,8 +17,8 @@
       "description": "Survey invitation vs completion counts.",
       "columns": [
         {"name": "survey", "aliases": [], "type": "string", "required": false},
-        {"name": "n_invited", "aliases": ["invited"], "type": "number", "required": true},
-        {"name": "n_completed", "aliases": ["completed", "n_responded"], "type": "number", "required": true}
+        {"name": "n_invited", "aliases": ["invited"], "type": "number", "required": true, "minimum": 0},
+        {"name": "n_completed", "aliases": ["completed", "n_responded"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["response_rate_low"]
     },
@@ -34,7 +34,7 @@
       "description": "Per-study p-value (for p-curve / z-curve analysis).",
       "columns": [
         {"name": "study", "aliases": [], "type": "string", "required": false},
-        {"name": "p_value", "aliases": ["p"], "type": "number", "required": true}
+        {"name": "p_value", "aliases": ["p"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["p_hacking_pattern"]
     },

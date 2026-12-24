@@ -6,7 +6,7 @@
     "graph_split.csv": {
       "description": "Cross-split edge-leakage rates.",
       "columns": [
-        {"name": "leakage_edge_rate", "aliases": ["cross_split_edge_rate"], "type": "number", "required": true}
+        {"name": "leakage_edge_rate", "aliases": ["cross_split_edge_rate"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["graph_split_leakage"]
     },

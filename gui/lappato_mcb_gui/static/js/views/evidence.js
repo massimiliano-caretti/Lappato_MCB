@@ -14,16 +14,16 @@ function validation(r) {
   const rows = r.files.map((f) => ({
     ...f,
     __cls: null,
-    status: !f.present ? "missing" : f.missing_required.length ? "incomplete" : f.type_warnings.length ? "warnings" : "valid",
+    status: !f.present ? "missing" : f.missing_required.length ? "incomplete" : (f.invalid_values || f.type_warnings).length ? "invalid values" : "valid",
   }));
   return h("div", { class: "stack" },
-    h("div", { class: "row" }, h("span", { class: `pill ${r.ok ? "ok" : "bad"}` }, h("span", { class: "dot" }), r.ok ? (r.files.some((f) => f.present && f.type_warnings.length) ? "required columns present, with type warnings" : "all present files valid") : "problems found"),
+    h("div", { class: "row" }, h("span", { class: `pill ${r.ok ? "ok" : "bad"}` }, h("span", { class: "dot" }), r.ok ? "all present files valid" : "problems found: detectors will not read the files marked below"),
       h("span", { class: "muted small" }, `schema v${r.schema_version} · ${fmt.path(r.checkpoints)}`)),
     table([
       { key: "filename", label: "File", render: (f) => h("span", { class: "mono" }, f.filename) },
       { key: "status", label: "Status", render: (f) => h("span", { class: `badge ${f.status === "valid" ? "ro" : "write"}` }, f.status) },
       { key: "missing", label: "Missing columns", render: (f) => f.missing_required.join(", ") || "—" },
-      { key: "warn", label: "Type warnings", render: (f) => f.type_warnings.join("; ") || "—" },
+      { key: "warn", label: "Invalid values", render: (f) => (f.invalid_values || f.type_warnings).join("; ") || "—" },
       { key: "det", label: "Used by", render: (f) => f.used_by_detectors.join(", ") },
     ], rows),
     r.files.filter((f) => f.suggested_snippet).map((f) => panel(`Fix for ${f.filename}`, "Suggested code", code(f.suggested_snippet))),

@@ -1,7 +1,8 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/validation/evidence.py
 # ║ FUNCTION  Check a pipeline's evidence CSVs against a manifest's JSON
-# ║           Schema (columns, aliases, numeric types) and generate the
+# ║           Schema (columns, aliases, value types and ranges on every row),
+# ║           tell detection which files to reject, and generate the
 # ║           csv.DictWriter code that would emit a missing or incomplete file.
 # ╚═════════════════════════════════════════════════════════════════════════════
 """Validate host-pipeline evidence CSVs against a manifest's JSON Schema.
@@ -22,7 +23,16 @@ Behaviour
 - Missing evidence files are reported but **do not** fail the run — the
   corresponding detectors stay inactive (the daemon's design contract is
   fail-closed on missing files).
-- Required columns missing on a present file **do** fail the run.
+- Required columns missing on a present file **do** fail the run, and so
+  does a ``required_any`` group (for example ``["brier", "ece"]``) none of
+  whose columns is present.
+- Every row is checked: a non-numeric value in a ``number`` column, a value
+  that is not 0/1/true/false/yes/no in a ``boolean`` column, an infinite
+  value, or a value outside a column's ``minimum``/``maximum`` fails the
+  file. Empty cells and ``nan``/``NA``/``null``/``none`` count as missing.
+- Detection runs the same checks (:func:`input_problems`) before any
+  detector reads the file: a file that fails is not evaluated, and the
+  weakness reports the problems instead of firing.
 - Aliases are accepted: a CSV emitting ``acc`` is treated the same as
   ``accuracy`` if the schema lists the alias.
 
@@ -33,6 +43,8 @@ from __future__ import annotations
 
 import csv
 import json
+import math
+from functools import lru_cache
 from pathlib import Path
 
 from ..foundation.errors import SchemaNotFoundError
@@ -63,19 +75,30 @@ def list_schema_domains() -> list[str]:
     return sorted(p.stem.replace(".schema", "") for p in SCHEMA_DIR.glob("*.schema.json"))
 
 
+@lru_cache(maxsize=1)
+def _spec_index() -> dict[str, dict]:
+    index: dict[str, dict] = {}
+    for domain in list_schema_domains():
+        for fname, spec in load_schema(domain).get("evidence_files", {}).items():
+            index[fname] = spec
+    return index
+
+
+def spec_for_evidence(filename: str) -> dict | None:
+    """File spec of a shipped evidence file name, or None if no schema lists it.
+
+    Evidence file names are unique across the shipped schemas (the test-suite
+    checks this), so the name alone identifies the contract.
+    """
+    return _spec_index().get(filename)
+
+
 # ******************************************************************************
 # ** FILE VALIDATION
 # ******************************************************************************
-def _read_csv_header_and_sample(path: Path, sample_rows: int = 5) -> tuple[list[str], list[dict]]:
-    with path.open(newline="", encoding="utf-8") as fh:
-        reader = csv.DictReader(fh)
-        header = list(reader.fieldnames or [])
-        rows: list[dict] = []
-        for i, row in enumerate(reader):
-            if i >= sample_rows:
-                break
-            rows.append(row)
-    return header, rows
+_MISSING = frozenset({"", "nan", "na", "n/a", "null", "none"})
+_BOOLEAN = frozenset({"0", "1", "true", "false", "yes", "no"})
+_MAX_REPORTED = 3  # offending lines reported per column
 
 
 def _column_present(spec: dict, header: list[str]) -> tuple[bool, str | None]:
@@ -90,67 +113,149 @@ def _column_present(spec: dict, header: list[str]) -> tuple[bool, str | None]:
     return False, None
 
 
-def _looks_numeric(rows: list[dict], col: str) -> bool:
-    if not rows:
-        return True
-    seen = 0
-    for r in rows:
-        v = r.get(col)
-        if v in (None, ""):
-            continue
-        seen += 1
-        try:
-            float(v)
-        except (TypeError, ValueError):
-            return False
-    return seen == 0 or True
+def _value_problem(raw: str, col_spec: dict) -> str | None:
+    """Why ``raw`` is not acceptable for the column, or None (also when missing)."""
+    text = raw.strip()
+    if text.lower() in _MISSING:
+        return None
+    kind = col_spec.get("type")
+    if kind == "boolean":
+        return None if text.lower() in _BOOLEAN else f"{text!r} is not 0/1/true/false/yes/no"
+    if kind != "number":
+        return None
+    try:
+        value = float(text)
+    except ValueError:
+        return f"{text!r} is not a number"
+    if not math.isfinite(value):
+        return f"{text!r} is not finite"
+    lo, hi = col_spec.get("minimum"), col_spec.get("maximum")
+    if (lo is not None and value < lo) or (hi is not None and value > hi):
+        low = "-inf" if lo is None else f"{lo:g}"
+        high = "inf" if hi is None else f"{hi:g}"
+        return f"{text} is outside [{low}, {high}]"
+    return None
+
+
+def _scan(path: Path, checks: list[tuple[str, dict]]) -> tuple[list[str], int, list[str]]:
+    """Read the whole file: header, number of data rows, value problems."""
+    problems: dict[str, list[str]] = {}
+    counts: dict[str, int] = {}
+    n_rows = 0
+    with path.open(newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        header = list(reader.fieldnames or [])
+        for line, row in enumerate(reader, start=2):
+            n_rows += 1
+            for column, col_spec in checks:
+                raw = row.get(column)
+                if raw is None:
+                    continue
+                why = _value_problem(raw, col_spec)
+                if why is None:
+                    continue
+                counts[column] = counts.get(column, 0) + 1
+                if counts[column] <= _MAX_REPORTED:
+                    problems.setdefault(column, []).append(f"line {line}: {why}")
+    out = []
+    for column, items in problems.items():
+        extra = counts[column] - len(items)
+        tail = f" (and {extra} more)" if extra > 0 else ""
+        out.append(f"column {column!r}: " + "; ".join(items) + tail)
+    return header, n_rows, out
+
+
+def _header(path: Path) -> list[str]:
+    with path.open(newline="", encoding="utf-8") as fh:
+        return list(csv.DictReader(fh).fieldnames or [])
 
 
 def validate_file(path: Path, file_spec: dict) -> dict:
-    """Validate a single CSV against its file spec entry."""
-    if not path.exists():
-        return {
-            "file": str(path),
-            "present": False,
-            "missing_required": [],
-            "accepted_columns": [],
-            "extra_columns": [],
-            "type_warnings": [],
-        }
+    """Validate a single CSV against its file spec entry.
 
-    header, sample = _read_csv_header_and_sample(path)
+    Returns:
+        ``file``, ``present``, ``rows`` (data rows), ``missing_required``
+        (canonical names; ``"a or b"`` for an unmet ``required_any`` group),
+        ``accepted_columns``, ``extra_columns``, ``invalid_values`` (one entry
+        per column, up to three offending lines each), ``type_warnings`` (same
+        list as ``invalid_values``, kept for 2.1 callers) and ``ok`` (present,
+        nothing missing, nothing invalid).
+    """
+    result: dict = {
+        "file": str(path),
+        "present": path.exists(),
+        "rows": 0,
+        "missing_required": [],
+        "accepted_columns": [],
+        "extra_columns": [],
+        "invalid_values": [],
+        "type_warnings": [],
+        "ok": False,
+    }
+    if not path.exists():
+        return result
+
+    try:
+        header = _header(path)
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        result["invalid_values"] = result["type_warnings"] = [f"file cannot be read as UTF-8 CSV: {exc}"]
+        return result
 
     missing_required: list[str] = []
     accepted: list[dict] = []
-    type_warnings: list[str] = []
+    checks: list[tuple[str, dict]] = []
     matched_columns: set[str] = set()
+    present_canonical: set[str] = set()
 
     for col_spec in file_spec.get("columns", []):
         ok, name = _column_present(col_spec, header)
         if ok and name is not None:
             matched_columns.add(name)
+            present_canonical.add(col_spec["name"])
             accepted.append({
                 "canonical": col_spec["name"],
                 "accepted_as": name,
                 "via_alias": name != col_spec["name"],
             })
-            if col_spec.get("type") == "number" and not _looks_numeric(sample, name):
-                type_warnings.append(
-                    f"column {name!r} expected numeric values"
-                )
+            checks.append((name, col_spec))
         elif col_spec.get("required"):
             missing_required.append(col_spec["name"])
+    for group in file_spec.get("required_any") or []:
+        if not present_canonical & set(group):
+            missing_required.append(" or ".join(group))
 
-    extra_columns = [h for h in header if h not in matched_columns]
+    try:
+        _, n_rows, invalid = _scan(path, checks)
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        n_rows, invalid = 0, [f"file cannot be read as UTF-8 CSV: {exc}"]
 
-    return {
-        "file": str(path),
-        "present": True,
-        "missing_required": missing_required,
-        "accepted_columns": accepted,
-        "extra_columns": extra_columns,
-        "type_warnings": type_warnings,
-    }
+    result.update(
+        rows=n_rows,
+        missing_required=missing_required,
+        accepted_columns=accepted,
+        extra_columns=[h for h in header if h not in matched_columns],
+        invalid_values=invalid,
+        type_warnings=list(invalid),
+        ok=not missing_required and not invalid,
+    )
+    return result
+
+
+def input_problems(path: Path, file_spec: dict | None) -> list[str]:
+    """Reasons to keep ``path`` away from the detectors; empty when it may be read.
+
+    A missing file yields no problem here (its detectors stay inactive on
+    their own); without a spec only readability is checked.
+    """
+    path = Path(path)
+    if not path.exists():
+        return []
+    report = validate_file(path, file_spec or {"columns": []})
+    out = []
+    if report["missing_required"]:
+        out.append("missing required column(s): " + ", ".join(report["missing_required"]))
+    out.extend(report["invalid_values"])
+    return out
 
 
 # ******************************************************************************
@@ -292,6 +397,9 @@ def render_report(report: dict, suggest: bool = True) -> tuple[str, bool]:
                 f"[FAIL] {Path(r['file']).name}: missing required columns: "
                 + ", ".join(r["missing_required"])
             )
+        elif r.get("invalid_values"):
+            ok = False
+            lines.append(f"[FAIL] {Path(r['file']).name}: invalid values (detectors will not read it)")
         else:
             lines.append(f"[ OK ] {Path(r['file']).name}")
         for col in r["accepted_columns"]:
@@ -299,8 +407,8 @@ def render_report(report: dict, suggest: bool = True) -> tuple[str, bool]:
                 lines.append(
                     f"        accepted '{col['accepted_as']}' as alias for '{col['canonical']}'"
                 )
-        for w in r["type_warnings"]:
-            lines.append(f"        warn: {w}")
+        for w in r.get("invalid_values", r["type_warnings"]):
+            lines.append(f"        invalid: {w}")
         if r["extra_columns"]:
             lines.append(
                 "        extra columns ignored: " + ", ".join(r["extra_columns"])

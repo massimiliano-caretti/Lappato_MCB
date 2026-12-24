@@ -7,10 +7,11 @@
       "description": "Per-set valid-structure counts.",
       "columns": [
         {"name": "set", "aliases": [], "type": "string", "required": false},
-        {"name": "n_total", "aliases": ["total"], "type": "number", "required": false},
-        {"name": "n_valid", "aliases": ["valid"], "type": "number", "required": false},
-        {"name": "validity", "aliases": ["valid_share", "fraction_valid"], "type": "number", "required": false}
+        {"name": "n_total", "aliases": ["total"], "type": "number", "required": false, "minimum": 0},
+        {"name": "n_valid", "aliases": ["valid"], "type": "number", "required": false, "minimum": 0},
+        {"name": "validity", "aliases": ["valid_share", "fraction_valid"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["validity", "n_total"], ["validity", "n_valid"]],
       "used_by_detectors": ["structure_validity_low"]
     },
     "chem_space_coverage.csv": {
@@ -20,8 +21,9 @@
         {"name": "train_descriptor_max", "aliases": ["train_max"], "type": "number", "required": false},
         {"name": "test_descriptor_min", "aliases": ["test_min"], "type": "number", "required": false},
         {"name": "test_descriptor_max", "aliases": ["test_max"], "type": "number", "required": false},
-        {"name": "coverage", "aliases": ["covered_share"], "type": "number", "required": false}
+        {"name": "coverage", "aliases": ["covered_share"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["coverage", "train_descriptor_min"], ["coverage", "train_descriptor_max"], ["coverage", "test_descriptor_min"], ["coverage", "test_descriptor_max"]],
       "used_by_detectors": ["chemical_space_coverage_low"]
     },
     "chem_thermodynamics.csv": {

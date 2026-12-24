@@ -13,14 +13,14 @@
     "rl_safety.csv": {
       "description": "Per-rollout safety-constraint violation rate.",
       "columns": [
-        {"name": "violation_rate", "aliases": ["unsafe_rate"], "type": "number", "required": true}
+        {"name": "violation_rate", "aliases": ["unsafe_rate"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["safety_constraint_violations"]
     },
     "rl_ope.csv": {
       "description": "Off-policy evaluation absolute error.",
       "columns": [
-        {"name": "absolute_error", "aliases": ["ope_error"], "type": "number", "required": true}
+        {"name": "absolute_error", "aliases": ["ope_error"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["off_policy_eval_error"]
     }

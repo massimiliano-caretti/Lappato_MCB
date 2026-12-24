@@ -16,7 +16,7 @@ caso osservato e un controllo di segno opposto.
    l'audit che le riceve, senza stato globale condiviso.
    *Fatto quando:* ECE 0,08 con soglie 0,05 → 0,10 → 0,05 dà sì → no → sì, e due
    audit concorrenti con soglie diverse non si influenzano.
-2. **Validazione degli input prima del rilevamento.** Le colonne obbligatorie
+2. [x] **Validazione degli input prima del rilevamento.** Le colonne obbligatorie
    sono dichiarate per ogni file (oggi 16 specifiche su 148 non ne hanno). Si
    controllano i tipi su tutte le righe, i valori finiti e gli intervalli (per
    esempio probabilità in [0, 1]). Un file non valido non arriva ai detector.

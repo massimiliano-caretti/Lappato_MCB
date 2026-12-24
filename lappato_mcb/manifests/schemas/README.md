@@ -26,8 +26,8 @@ The validator reports:
 - which required columns are missing on each present file;
 - which alias / non-canonical column names were accepted.
 
-It exits with status 1 when a required column is missing on a file that is
-present (i.e., the file is there but unusable). Missing files are
+It exits with status 1 when a file that is present lacks a required column
+or holds an invalid value (i.e., the file is there but unusable). Missing files are
 reported but do not fail the run — the corresponding detector simply
 stays inactive (fail-closed by design).
 
@@ -58,5 +58,22 @@ stays inactive (fail-closed by design).
 
 The `aliases` list documents the alternative column names the
 detector helpers (`f`, `values`) recognise — the host pipeline can
-emit any of them. The `type` is one of `"string"` or `"number"` and
-is checked best-effort by the validator.
+emit any of them. A static test (`tests/unit/manifests/test_schema_reads.py`)
+checks that every column a detector reads is declared for its file.
+
+Each column has a `type`: `"string"` (not checked), `"number"` or
+`"boolean"` (`0/1/true/false/yes/no`). A number column may set `minimum`
+and `maximum` (proportions such as accuracy, AUC, ECE or a share use 0 and
+1, so a percentage is rejected instead of being compared with a threshold
+meant for proportions). A file may list `required_any` groups of canonical
+column names: at least one column of each group must be present, for files
+whose detectors accept one metric or another (for example `brier` or `ece`).
+Every file names at least one required column or one group.
+
+The validator reads every row. Empty cells and `nan`, `NA`, `N/A`,
+`null`, `none` count as missing; text in a number column, an infinite
+value or a value outside the range makes the file invalid. Detection runs
+the same check before any detector reads the file: a file that fails is
+not evaluated, its weaknesses stay inactive and report the problems, and
+the cycle log names the file. Evidence file names are unique across the
+schemas, so detection finds the contract from the file name.

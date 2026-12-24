@@ -16,8 +16,8 @@
       "description": "Predicted vs observed AUC per model.",
       "columns": [
         {"name": "model", "aliases": [], "type": "string", "required": false},
-        {"name": "observed_auc", "aliases": ["obs", "observed"], "type": "number", "required": true},
-        {"name": "predicted_auc", "aliases": ["pred", "predicted"], "type": "number", "required": true}
+        {"name": "observed_auc", "aliases": ["obs", "observed"], "type": "number", "required": true, "minimum": 0},
+        {"name": "predicted_auc", "aliases": ["pred", "predicted"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["pk_concordance_low"]
     },

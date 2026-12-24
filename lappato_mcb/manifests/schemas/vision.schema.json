@@ -6,14 +6,14 @@
     "vision_per_class.csv": {
       "description": "Per-class score (F1 / AP / mAP / Dice).",
       "columns": [
-        {"name": "f1", "aliases": ["ap", "map", "dice"], "type": "number", "required": true}
+        {"name": "f1", "aliases": ["ap", "map", "dice"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["low_per_class_performance"]
     },
     "vision_calibration.csv": {
       "description": "Per-fold calibration error.",
       "columns": [
-        {"name": "ece", "aliases": ["calibration_error"], "type": "number", "required": true}
+        {"name": "ece", "aliases": ["calibration_error"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["vision_calibration"]
     },

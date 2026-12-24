@@ -16,16 +16,17 @@
       "description": "Per-rollout safety-violation counts.",
       "columns": [
         {"name": "rollout", "aliases": [], "type": "string", "required": false},
-        {"name": "collisions", "aliases": ["n_collisions"], "type": "number", "required": false},
-        {"name": "torque_limit", "aliases": ["n_torque_violation"], "type": "number", "required": false}
+        {"name": "collisions", "aliases": ["n_collisions"], "type": "number", "required": false, "minimum": 0},
+        {"name": "torque_limit", "aliases": ["n_torque_violation"], "type": "number", "required": false, "minimum": 0}
       ],
+      "required_any": [["collisions", "torque_limit"]],
       "used_by_detectors": ["safety_violation_high"]
     },
     "robotics_action_saturation.csv": {
       "description": "Per-timestep share of saturated actions.",
       "columns": [
         {"name": "timestep", "aliases": [], "type": "number", "required": false},
-        {"name": "share_at_limit", "aliases": ["saturation"], "type": "number", "required": true}
+        {"name": "share_at_limit", "aliases": ["saturation"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["action_saturation_high"]
     },
@@ -41,7 +42,7 @@
       "description": "Per-seed evaluation success rate.",
       "columns": [
         {"name": "seed", "aliases": [], "type": "string", "required": true},
-        {"name": "success_rate", "aliases": ["success"], "type": "number", "required": false}
+        {"name": "success_rate", "aliases": ["success"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["few_eval_seeds"]
     }

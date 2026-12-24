@@ -29,9 +29,12 @@ async def validate_evidence(ctx: OperationContext, domain: Domain,
                             project_root: ProjectPath = ".") -> dict[str, Any]:
     """Check the evidence CSVs in ``<project_root>/checkpoints/`` against a manifest.
 
-    Missing files are allowed (their detectors stay inactive); a present
-    file that lacks a required column makes ``ok`` false. Each missing or
-    incomplete file comes with a ready-to-paste ``csv.DictWriter`` snippet.
+    Missing files are allowed (their detectors stay inactive). A present
+    file that lacks a required column, or has an invalid value on any row
+    (text in a number column, an infinite value, a value outside the
+    column's range), makes ``ok`` false; detection refuses to read such a
+    file. Each missing or incomplete file comes with a ready-to-paste
+    ``csv.DictWriter`` snippet.
 
     Args:
         domain: Domain id (see list_manifests).
@@ -39,9 +42,10 @@ async def validate_evidence(ctx: OperationContext, domain: Domain,
 
     Returns:
         ``{"domain", "schema_version", "checkpoints", "ok", "files", "report_text"}``;
-        each file has ``filename``, ``present``, ``missing_required``,
-        ``accepted_columns``, ``extra_columns``, ``type_warnings``,
-        ``used_by_detectors`` and ``suggested_snippet``.
+        each file has ``filename``, ``present``, ``ok``, ``rows``,
+        ``missing_required``, ``accepted_columns``, ``extra_columns``,
+        ``invalid_values``, ``type_warnings`` (same list as ``invalid_values``,
+        kept for 2.1 clients), ``used_by_detectors`` and ``suggested_snippet``.
     """
     manifests.get(domain, ctx.settings)
     checkpoints = ctx.checkpoints(Path(project_root))
@@ -62,9 +66,12 @@ def _file_report(r: dict) -> dict[str, Any]:
     return {
         "filename": r["filename"],
         "present": r["present"],
+        "ok": r["ok"],
+        "rows": r["rows"],
         "missing_required": r["missing_required"],
         "accepted_columns": r["accepted_columns"],
         "extra_columns": r["extra_columns"],
+        "invalid_values": r["invalid_values"],
         "type_warnings": r["type_warnings"],
         "used_by_detectors": r["used_by_detectors"],
         "suggested_snippet": suggest_dict_writer_snippet(r["filename"], r["file_spec"]).strip()

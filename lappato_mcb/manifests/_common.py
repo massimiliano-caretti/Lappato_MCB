@@ -12,6 +12,7 @@ evidence checks fail closed rather than firing on bad files.
 from __future__ import annotations
 
 import csv
+import math
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -31,14 +32,21 @@ def rows(path: Path) -> list[dict[str, str]]:
 
 
 def f(row: dict, *names: str, default: float | None = None) -> float | None:
+    """First finite numeric value among ``names`` in ``row``, else ``default``.
+
+    ``nan`` is skipped like an empty cell (evidence validation counts it as
+    missing); before 2.2.0 it was returned and made comparisons silently false.
+    """
     for name in names:
         raw = row.get(name)
         if raw in (None, ""):
             continue
         try:
-            return float(raw)
+            value = float(raw)
         except (TypeError, ValueError):
             continue
+        if not math.isnan(value):
+            return value
     return default
 
 

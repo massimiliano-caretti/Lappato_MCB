@@ -290,6 +290,7 @@ class LAPPATO_MCB:
                 self._note("⚠️  Context file failed to parse",
                            f"```\n{problem}\n```\nQuery placeholders stay empty until the file is fixed.")
             detections = await offload(detect, self._manifest, self._checkpoints, s)
+            self._note_rejected_evidence(detections)
             plans = self._plan(detections, context)
             metrics.n_active_weaknesses = len(plans)
             metrics.n_queries_executed = sum(len(p.queries) for p in plans) if s.stages.search else 0
@@ -463,6 +464,22 @@ class LAPPATO_MCB:
             "floor": r.floor if r.blend_mode == "additive" else None,
             **self._reranker_audit,
         }
+
+    def _note_rejected_evidence(self, detections: list[Detection]) -> None:
+        """One log note per evidence file that detection refused to read."""
+        by_file: dict[str, tuple[list[str], list[str]]] = {}
+        for d in detections:
+            if d.input_problems and d.evidence:
+                problems, weaknesses = by_file.setdefault(d.evidence, (d.input_problems, []))
+                weaknesses.append(d.weakness)
+        for name, (problems, weaknesses) in by_file.items():
+            self._note(
+                "⚠️  Evidence file rejected",
+                f"`{name}` was not read by any detector:\n"
+                + "".join(f"- {p}\n" for p in problems)
+                + f"\nWeaknesses kept inactive: {', '.join(weaknesses)}. "
+                + "`lappato-mcb validate-evidence` shows the expected columns.",
+            )
 
     def _note(self, heading: str, body: str) -> None:
         _LOG.warning(heading, extra={"event": "note", "run_tag": self._run_tag, "detail": body})

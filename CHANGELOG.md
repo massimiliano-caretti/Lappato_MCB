@@ -22,6 +22,28 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   `THRESHOLDS.reset()` removes them. `manifests.thresholds(domain, settings)` and
   the `get_thresholds` operation report the values an audit with those settings
   uses.
+- **Evidence files are validated before detection.** A file that fails its
+  schema is no longer read by any detector: the weakness stays inactive,
+  `Detection.input_problems` says why, and the cycle log names the file. With
+  a two-column numeric CSV in place of every evidence file, 0 of the 155
+  evidence-gated detectors fire (6 did with two rows, 7 with one row). The
+  validator now reads every row instead of five, rejects text in number
+  columns, infinite values and values outside a column's range, and treats
+  `nan`/`NA`/`null` as missing (the `_common.f` helper skips `nan` too). The
+  16 file specs that required nothing now declare `required_any` groups
+  (for example `brier` or `ece`); proportions (accuracy, AUC, F1, ECE, shares,
+  rates, p-values) are bounded to [0, 1], counts and errors to ≥ 0; the
+  neuroscience artifact flags are `boolean`. The `validate_evidence` result
+  adds `ok`, `rows` and `invalid_values` per file; `type_warnings` is kept as
+  the same list. `detection` may now import `validation`.
+- **`traffic_drift` (cybersecurity) could not fire on a file matching its
+  schema.** The schema required a `threshold` column; the detector reads
+  `alert_rate`/`event_rate`. The schema now declares what the detector reads.
+- **`parallel_trends_violation` (econometrics) measured the post-treatment
+  rows.** The condition was inverted, so a treatment effect read as a
+  violation of parallel pre-trends. It now measures the pre-period rows.
+- A static test checks that every column a detector reads is declared in the
+  schema of its file; it found the two defects above.
 
 ## [2.1.1] — 2026-12-08
 

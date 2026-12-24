@@ -6,21 +6,22 @@
     "cyber_alert_rates.csv": {
       "description": "Per-window false-positive rate.",
       "columns": [
-        {"name": "false_positive_rate", "aliases": ["fpr"], "type": "number", "required": true}
+        {"name": "false_positive_rate", "aliases": ["fpr"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["alert_false_positive_burden"]
     },
     "cyber_attack_families.csv": {
       "description": "Per-attack-family detection rate.",
       "columns": [
-        {"name": "recall", "aliases": ["detection_rate", "tpr"], "type": "number", "required": true}
+        {"name": "recall", "aliases": ["detection_rate", "tpr"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["attack_family_recall_low"]
     },
     "cyber_drift.csv": {
-      "description": "Per-window detection threshold (drift over time).",
+      "description": "Per-window alert or event rate, in time order (the detector compares the last window with the first).",
       "columns": [
-        {"name": "threshold", "aliases": ["score_cutoff"], "type": "number", "required": true}
+        {"name": "window", "aliases": ["period", "date"], "type": "string", "required": false},
+        {"name": "alert_rate", "aliases": ["event_rate"], "type": "number", "required": true}
       ],
       "used_by_detectors": ["traffic_drift"]
     }

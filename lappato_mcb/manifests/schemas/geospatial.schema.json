@@ -6,23 +6,24 @@
     "geospatial_regions.csv": {
       "description": "Per-region performance metrics.",
       "columns": [
-        {"name": "auc", "aliases": [], "type": "number", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": false},
-        {"name": "rmse", "aliases": [], "type": "number", "required": false}
+        {"name": "auc", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "rmse", "aliases": [], "type": "number", "required": false, "minimum": 0}
       ],
+      "required_any": [["auc", "f1", "rmse"]],
       "used_by_detectors": ["spatial_generalization_gap"]
     },
     "geospatial_time.csv": {
       "description": "Time-ordered error metrics.",
       "columns": [
-        {"name": "rmse", "aliases": ["error", "mape"], "type": "number", "required": true}
+        {"name": "rmse", "aliases": ["error", "mape"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["temporal_transfer_degradation"]
     },
     "geospatial_masks.csv": {
       "description": "Per-mask cloud / shadow error rates.",
       "columns": [
-        {"name": "cloud_error_rate", "aliases": ["masked_error_rate"], "type": "number", "required": true}
+        {"name": "cloud_error_rate", "aliases": ["masked_error_rate"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["cloud_mask_failures"]
     }

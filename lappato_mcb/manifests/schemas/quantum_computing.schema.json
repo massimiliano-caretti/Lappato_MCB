@@ -7,7 +7,7 @@
       "description": "Per-circuit reported fidelity.",
       "columns": [
         {"name": "circuit", "aliases": [], "type": "string", "required": false},
-        {"name": "fidelity", "aliases": ["process_fidelity", "average_fidelity"], "type": "number", "required": true}
+        {"name": "fidelity", "aliases": ["process_fidelity", "average_fidelity"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["fidelity_low"]
     },
@@ -15,7 +15,7 @@
       "description": "Per-gate error rate.",
       "columns": [
         {"name": "gate", "aliases": [], "type": "string", "required": false},
-        {"name": "error_rate", "aliases": ["gate_error", "epc"], "type": "number", "required": true}
+        {"name": "error_rate", "aliases": ["gate_error", "epc"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["gate_error_high"]
     },
@@ -23,8 +23,8 @@
       "description": "Per-observable shot count + std error.",
       "columns": [
         {"name": "observable", "aliases": [], "type": "string", "required": false},
-        {"name": "n_shots", "aliases": [], "type": "number", "required": false},
-        {"name": "std_error", "aliases": ["shot_std", "uncertainty"], "type": "number", "required": true}
+        {"name": "n_shots", "aliases": [], "type": "number", "required": false, "minimum": 0},
+        {"name": "std_error", "aliases": ["shot_std", "uncertainty"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["shot_noise_high"]
     },

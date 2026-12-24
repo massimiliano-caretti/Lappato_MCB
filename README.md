@@ -62,7 +62,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | It does | It does not |
 | --- | --- |
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
-| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). A CSV with the wrong columns is not always caught: with a two-column numeric file in place of every evidence file, 6 of the 155 evidence-gated detectors fired. `validate-evidence` checks the columns. |
+| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). Read a file that fails its schema: before any detector runs, every row is checked for the required columns, numeric and finite values, and the column's range (proportions in [0, 1]); a rejected file is named in the cycle log. With a two-column numeric file in place of every evidence file, 0 of the 155 evidence-gated detectors fire (6 did before 2.2.0). The check covers what the schemas declare; a file with the right columns and plausible but wrong numbers still passes. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
 | Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
 | Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and the shipped manifests do not query them. |
@@ -331,7 +331,7 @@ Each statement in this section maps to code you can read and to a test that exer
 
 | Statement | Code | Test |
 | --- | --- | --- |
-| Detectors are fail-closed: a missing CSV or a check that raises keeps them silent (wrong columns: see section 1) | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py) | [`tests/unit/detection/test_evaluate.py`](tests/unit/detection/test_evaluate.py) |
+| Detectors are fail-closed: a missing CSV, a file that fails its schema, or a check that raises keeps them silent | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py), [`validation/evidence.py`](lappato_mcb/validation/evidence.py) | [`test_evaluate.py`](tests/unit/detection/test_evaluate.py), [`test_input_validation.py`](tests/unit/detection/test_input_validation.py), [`test_schema_reads.py`](tests/unit/manifests/test_schema_reads.py) |
 | Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py), [`test_thresholds.py`](tests/unit/foundation/test_thresholds.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
 | Retries only for HTTP 408, 425, 429, 500, 502, 503, 504 and network errors, waiting at least `Retry-After` (a longer wait than `max_retry_after_s`, 60 s, ends the retries); a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
@@ -351,7 +351,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1189 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1367 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
 and `ruff check`.
@@ -424,8 +424,10 @@ lappato-mcb validate-evidence --domain wdbc --project-root .
 ```
 
 Missing files are allowed; their detectors stay inactive. When a present file lacks a
-required column, the result has `"ok": false` and the command exits with status 1, so it can
-gate CI. The result includes a ready-to-paste `csv.DictWriter` snippet for that file.
+required column or holds an invalid value on any row (text in a number column, an infinite
+value, a percentage where a proportion is expected), the result has `"ok": false` and the
+command exits with status 1, so it can gate CI. Audits apply the same check: detectors do not
+read a file that fails it. The result includes a ready-to-paste `csv.DictWriter` snippet for that file.
 </details>
 
 <details>

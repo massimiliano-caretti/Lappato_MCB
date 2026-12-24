@@ -10,14 +10,15 @@
         {"name": "Km", "aliases": ["km"], "type": "number", "required": false},
         {"name": "Vmax", "aliases": ["vmax"], "type": "number", "required": false}
       ],
+      "required_any": [["Km", "Vmax"]],
       "used_by_detectors": ["enzyme_kinetics_outlier"]
     },
     "biochem_pathway.csv": {
       "description": "Per-pathway expected vs observed intermediate counts.",
       "columns": [
         {"name": "pathway", "aliases": [], "type": "string", "required": false},
-        {"name": "n_expected", "aliases": ["expected"], "type": "number", "required": true},
-        {"name": "n_observed", "aliases": ["observed"], "type": "number", "required": true}
+        {"name": "n_expected", "aliases": ["expected"], "type": "number", "required": true, "minimum": 0},
+        {"name": "n_observed", "aliases": ["observed"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["pathway_completeness_low"]
     },

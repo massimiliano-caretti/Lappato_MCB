@@ -6,7 +6,7 @@
     "survival_discrimination.csv": {
       "description": "Per-fold C-index / concordance.",
       "columns": [
-        {"name": "c_index", "aliases": ["concordance"], "type": "number", "required": true}
+        {"name": "c_index", "aliases": ["concordance"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["low_discrimination"]
     },

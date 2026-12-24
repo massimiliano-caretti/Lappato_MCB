@@ -158,13 +158,42 @@ class SchemaIntegrityTests(unittest.TestCase):
                 for col in spec.get("columns", []):
                     self.assertIn("name", col, f"{tag}/{fname}: column missing name")
                     self.assertIn(
-                        col.get("type"), ("string", "number"),
+                        col.get("type"), ("string", "number", "boolean"),
                         f"{tag}/{fname}/{col['name']}: bad type",
                     )
                     self.assertIsInstance(
                         col.get("aliases", []), list,
                         f"{tag}/{fname}/{col['name']}: aliases must be a list",
                     )
+                    lo, hi = col.get("minimum"), col.get("maximum")
+                    if lo is not None or hi is not None:
+                        self.assertEqual(col["type"], "number", f"{tag}/{fname}/{col['name']}: bounds on non-number")
+                    if lo is not None and hi is not None:
+                        self.assertLess(lo, hi, f"{tag}/{fname}/{col['name']}: minimum >= maximum")
+
+    def test_every_file_spec_requires_something(self):
+        """A file with no required column would let any CSV reach the detectors
+        (before 2.2.0, 16 specs had none and a two-column CSV fired 6 detectors)."""
+        for tag in manifests.REGISTRY:
+            s = json.loads((SCHEMA_DIR / f"{tag}.schema.json").read_text(encoding="utf-8"))
+            for fname, spec in s.get("evidence_files", {}).items():
+                names = {c["name"] for c in spec["columns"]}
+                groups = spec.get("required_any") or []
+                for group in groups:
+                    self.assertTrue(set(group) <= names, f"{tag}/{fname}: required_any names {group} not columns")
+                    self.assertGreaterEqual(len(group), 2, f"{tag}/{fname}: a one-name group is a required column")
+                self.assertTrue(
+                    any(c.get("required") for c in spec["columns"]) or groups,
+                    f"{tag}/{fname}: nothing is required",
+                )
+
+    def test_evidence_file_names_are_unique_across_schemas(self):
+        seen: dict[str, str] = {}
+        for tag in manifests.REGISTRY:
+            s = json.loads((SCHEMA_DIR / f"{tag}.schema.json").read_text(encoding="utf-8"))
+            for fname in s.get("evidence_files", {}):
+                self.assertNotIn(fname, seen, f"{fname} in both {seen.get(fname)} and {tag}")
+                seen[fname] = tag
 
 
 # ******************************************************************************

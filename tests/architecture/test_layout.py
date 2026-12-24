@@ -70,7 +70,7 @@ ALLOWED = {
     "foundation": set(),
     "sources": {"foundation"},
     "retrieval": {"foundation", "sources"},
-    "detection": {"foundation"},
+    "detection": {"foundation", "validation"},
     "validation": {"foundation"},
     "manifests": {"foundation"},
     "rerankers": {"foundation", "retrieval"},

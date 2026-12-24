@@ -6,23 +6,24 @@
     "fairness_subgroups.csv": {
       "description": "Per-subgroup performance metrics.",
       "columns": [
-        {"name": "auc", "aliases": [], "type": "number", "required": false},
-        {"name": "accuracy", "aliases": [], "type": "number", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": false}
+        {"name": "auc", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "accuracy", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["auc", "accuracy", "f1"]],
       "used_by_detectors": ["subgroup_performance_gap"]
     },
     "fairness_equal_opportunity.csv": {
       "description": "Per-subgroup TPR / recall / sensitivity.",
       "columns": [
-        {"name": "tpr", "aliases": ["recall", "sensitivity"], "type": "number", "required": true}
+        {"name": "tpr", "aliases": ["recall", "sensitivity"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["equal_opportunity_gap"]
     },
     "fairness_calibration.csv": {
       "description": "Per-subgroup calibration error.",
       "columns": [
-        {"name": "ece", "aliases": ["brier"], "type": "number", "required": true}
+        {"name": "ece", "aliases": ["brier"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["subgroup_calibration_gap"]
     }

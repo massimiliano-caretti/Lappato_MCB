@@ -7,7 +7,7 @@
       "description": "Per-class sample counts. Optional 'split' column enables prevalence-shift detection.",
       "columns": [
         {"name": "class", "aliases": ["label", "name"], "type": "string", "required": true},
-        {"name": "count", "aliases": ["support", "n", "size"], "type": "number", "required": true},
+        {"name": "count", "aliases": ["support", "n", "size"], "type": "number", "required": true, "minimum": 0},
         {"name": "split", "aliases": ["set"], "type": "string", "required": false}
       ],
       "used_by_detectors": ["small_minority_class", "severe_class_imbalance", "small_cohort_size", "train_eval_prevalence_shift", "underpowered_cohort"]
@@ -16,11 +16,12 @@
       "description": "Per-seed / per-fold cross-validation metrics.",
       "columns": [
         {"name": "seed", "aliases": ["fold"], "type": "string", "required": false},
-        {"name": "accuracy", "aliases": ["acc"], "type": "number", "required": false},
-        {"name": "balanced_accuracy", "aliases": ["bac"], "type": "number", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": false},
-        {"name": "auc", "aliases": [], "type": "number", "required": false}
+        {"name": "accuracy", "aliases": ["acc"], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "balanced_accuracy", "aliases": ["bac"], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "auc", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["balanced_accuracy", "f1", "auc", "accuracy"]],
       "used_by_detectors": ["high_cross_seed_variance", "single_split_used", "acc_BAC_gap_high"]
     },
     "pipeline_feature_importance.csv": {
@@ -35,10 +36,10 @@
       "description": "Internal-vs-external split metrics.",
       "columns": [
         {"name": "split", "aliases": ["set"], "type": "string", "required": true},
-        {"name": "auc", "aliases": [], "type": "number", "required": false},
-        {"name": "accuracy", "aliases": [], "type": "number", "required": false},
-        {"name": "balanced_accuracy", "aliases": [], "type": "number", "required": false},
-        {"name": "f1", "aliases": [], "type": "number", "required": false}
+        {"name": "auc", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "accuracy", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "balanced_accuracy", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "f1", "aliases": [], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["external_test_calibration_drop"]
     },
@@ -56,15 +57,16 @@
       "columns": [
         {"name": "item", "aliases": [], "type": "string", "required": false},
         {"name": "annotators_agree", "aliases": ["agree"], "type": "number", "required": false},
-        {"name": "disagreement", "aliases": ["disagreement_rate", "noise_rate"], "type": "number", "required": false}
+        {"name": "disagreement", "aliases": ["disagreement_rate", "noise_rate"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
+      "required_any": [["disagreement", "annotators_agree"]],
       "used_by_detectors": ["label_noise_detected"]
     },
     "pipeline_prediction_distribution.csv": {
       "description": "Histogram of predicted-confidence values (bin centre + share).",
       "columns": [
         {"name": "bin", "aliases": ["bin_center", "p"], "type": "number", "required": true},
-        {"name": "share", "aliases": ["fraction", "count"], "type": "number", "required": true}
+        {"name": "share", "aliases": ["fraction", "count"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["prediction_confidence_collapsed"]
     },
@@ -88,7 +90,7 @@
       "description": "Per-feature variance.",
       "columns": [
         {"name": "feature", "aliases": [], "type": "string", "required": true},
-        {"name": "variance", "aliases": ["var", "std"], "type": "number", "required": true}
+        {"name": "variance", "aliases": ["var", "std"], "type": "number", "required": true, "minimum": 0}
       ],
       "used_by_detectors": ["constant_or_dead_features"]
     },
@@ -104,54 +106,54 @@
     "pipeline_subgroup_metrics.csv": {
       "description": "Per-subgroup evaluation counts.  Each row identifies a subgroup (key+value pair) and records its size and number of misclassifications.  v1.6 introduced this file for the subgroup-disparity detector — supply ANY domain-relevant grouping (age decade, scanner site, annotator, biopsy-suffix, dialect, …) and the chi-square / Fisher's test surfaces the worst-performing one.",
       "columns": [
-        {"name": "subgroup_key",   "aliases": ["key", "stratum"],          "type": "string", "required": true},
+        {"name": "subgroup_key", "aliases": ["key", "stratum"], "type": "string", "required": true},
         {"name": "subgroup_value", "aliases": ["value", "group", "level"], "type": "string", "required": true},
-        {"name": "n",              "aliases": ["support", "size"],         "type": "number", "required": true},
-        {"name": "n_errors",       "aliases": ["errors", "fail_count"],    "type": "number", "required": true},
-        {"name": "error_rate",     "aliases": ["fail_rate"],               "type": "number", "required": false}
+        {"name": "n", "aliases": ["support", "size"], "type": "number", "required": true, "minimum": 0},
+        {"name": "n_errors", "aliases": ["errors", "fail_count"], "type": "number", "required": true, "minimum": 0},
+        {"name": "error_rate", "aliases": ["fail_rate"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["subgroup_disparity"]
     },
     "pipeline_reliability_diagram.csv": {
       "description": "Bin-level confidence-vs-accuracy table (i.e. the data that makes a reliability diagram).  v1.6 introduced this file so the calibration-bin-gap detector can flag NON-monotone miscalibration — the case in which a single temperature scaling parameter is insufficient (Guo et al. ICML 2017).",
       "columns": [
-        {"name": "bin_lo",          "aliases": ["lo", "low"],                       "type": "number", "required": false},
-        {"name": "bin_hi",          "aliases": ["hi", "high"],                      "type": "number", "required": false},
-        {"name": "count",           "aliases": ["n", "size"],                       "type": "number", "required": true},
-        {"name": "mean_confidence", "aliases": ["mean_conf", "confidence", "conf"], "type": "number", "required": true},
-        {"name": "accuracy",        "aliases": ["acc", "fraction_correct"],         "type": "number", "required": true}
+        {"name": "bin_lo", "aliases": ["lo", "low"], "type": "number", "required": false},
+        {"name": "bin_hi", "aliases": ["hi", "high"], "type": "number", "required": false},
+        {"name": "count", "aliases": ["n", "size"], "type": "number", "required": true, "minimum": 0},
+        {"name": "mean_confidence", "aliases": ["mean_conf", "confidence", "conf"], "type": "number", "required": true, "minimum": 0, "maximum": 1},
+        {"name": "accuracy", "aliases": ["acc", "fraction_correct"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["calibration_bin_gap"]
     },
     "pipeline_predictions_with_probs.csv": {
       "description": "Per-item predicted positive-class probability and ground-truth label.  v1.6 introduced this file for the decision-threshold-suboptimal detector, which sweeps the binary cut-off and reports the Youden's-J optimum.",
       "columns": [
-        {"name": "item_id",   "aliases": ["id", "biopsy_id", "sample_id"], "type": "string", "required": false},
-        {"name": "y_true",    "aliases": ["true", "label"],                "type": "number", "required": true},
-        {"name": "p_positive","aliases": ["p_pos", "p_tumor", "prob", "score"], "type": "number", "required": true}
+        {"name": "item_id", "aliases": ["id", "biopsy_id", "sample_id"], "type": "string", "required": false},
+        {"name": "y_true", "aliases": ["true", "label"], "type": "number", "required": true},
+        {"name": "p_positive", "aliases": ["p_pos", "p_tumor", "prob", "score"], "type": "number", "required": true}
       ],
       "used_by_detectors": ["decision_threshold_suboptimal"]
     },
     "pipeline_per_item_predictions.csv": {
       "description": "Per-item prediction record with a group identifier (acquisition site, annotator, batch, patient_id, …).  v1.6 introduced this file for the failure-clustering detector — chi-square against the (group × correct/incorrect) table flags non-random concentration of errors.",
       "columns": [
-        {"name": "item_id",  "aliases": ["id"],                  "type": "string", "required": false},
+        {"name": "item_id", "aliases": ["id"], "type": "string", "required": false},
         {"name": "group_id", "aliases": ["group", "patient_id"], "type": "string", "required": true},
-        {"name": "y_true",   "aliases": ["true", "label"],       "type": "number", "required": true},
-        {"name": "y_pred",   "aliases": ["pred"],                "type": "number", "required": true},
-        {"name": "p_top",    "aliases": ["confidence"],          "type": "number", "required": false}
+        {"name": "y_true", "aliases": ["true", "label"], "type": "number", "required": true},
+        {"name": "y_pred", "aliases": ["pred"], "type": "number", "required": true},
+        {"name": "p_top", "aliases": ["confidence"], "type": "number", "required": false}
       ],
       "used_by_detectors": ["failure_clustering"]
     },
     "pipeline_health_lappato_mcb_meta.csv": {
       "description": "Daemon-emitted meta-log (one row per cycle).  v1.6 reuses it as evidence for the cross-cycle-drift detector and as a placeholder for the syndrome-composition detector (which actually reads the runtime active-card set rather than this file, but conforms to the same manifest contract).  An OPTIONAL ``primary_metric`` column overrides the default ``n_papers_kept`` series for drift analysis on a user-supplied scalar.",
       "columns": [
-        {"name": "cycle",                "aliases": ["cycle_n", "cycle_id"],   "type": "number", "required": true},
-        {"name": "ts_started_iso",       "aliases": [],                         "type": "string", "required": false},
-        {"name": "wall_seconds",         "aliases": [],                         "type": "number", "required": false},
-        {"name": "n_active_weaknesses",  "aliases": [],                         "type": "number", "required": false},
-        {"name": "n_papers_kept",        "aliases": [],                         "type": "number", "required": false},
-        {"name": "primary_metric",       "aliases": ["metric_value", "score"],  "type": "number", "required": false}
+        {"name": "cycle", "aliases": ["cycle_n", "cycle_id"], "type": "number", "required": true},
+        {"name": "ts_started_iso", "aliases": [], "type": "string", "required": false},
+        {"name": "wall_seconds", "aliases": [], "type": "number", "required": false, "minimum": 0},
+        {"name": "n_active_weaknesses", "aliases": [], "type": "number", "required": false},
+        {"name": "n_papers_kept", "aliases": [], "type": "number", "required": false},
+        {"name": "primary_metric", "aliases": ["metric_value", "score"], "type": "number", "required": false}
       ],
       "used_by_detectors": ["cross_cycle_drift", "syndrome_composition"]
     }
