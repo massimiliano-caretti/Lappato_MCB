@@ -64,13 +64,14 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
 | Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). Read a file that fails its schema: before any detector runs, every row is checked for the required columns, numeric and finite values, and the column's range (proportions in [0, 1]); a rejected file is named in the cycle log. With a two-column numeric file in place of every evidence file, 0 of the 154 detectors that read a CSV fire (6 did before 2.2.0). The check covers what the schemas declare; a file with the right columns and plausible but wrong numbers still passes. |
 | Report one outcome per detector: `detected`, `passed`, `absent` (no file), `invalid_input` (file failed its schema), `insufficient` (valid file without data), `error` (the check raised) or `reminder` (structural). Only `detected` rests on a measurement; reminders are listed in a separate section of the log, the cards and the GUI. | Count a structural reminder, an absent file or a rejected file as a finding. |
+| State the uncertainty where the evidence allows it: when one file holds several tests (subgroups, covariates, features), their p-values are adjusted by Holm; summaries built from counts or repeated values give a 95% interval (Wilson, Newcombe, chi-square, t) and name the method. | Claim statistical power from counts alone, or give an interval for a metric supplied without its sample size. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
 | Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
 | Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and the shipped manifests do not query them. |
 | Write a human-readable log, a machine-readable **weakness card** per active weakness, a list of papers and per-cycle metrics. | Apply the suggested changes for you. |
 | Replay a past harvest offline from a local corpus, with no network access. | Guarantee the same online results on different days (the remote indices change; see [what is deterministic](#what-is-deterministic)). |
 
-**Shipped coverage** (counted from the code, v2.1.1):
+**Shipped coverage** (counted from the code, v2.2.0):
 
 | | |
 | --- | --- |
@@ -307,9 +308,10 @@ there, not in the engine:
 ```
 
 <sub>Abridged from <a href="lappato_mcb/manifests/timeseries.py"><code>lappato_mcb/manifests/timeseries.py</code></a>.
-Thresholds live in each manifest's <code>THRESHOLDS</code> table. The wdbc, nlp, timeseries and pipeline_health
-manifests explain each value in a comment (a citation, or a calibration on the bundled demo); the other 31 give the
-values without a stated source. Every weakness lists literature on the weakness itself in <code>references</code>.
+Thresholds live in each manifest's <code>THRESHOLDS</code> table. The wdbc, nlp and timeseries manifests explain
+each value in a comment (a citation, or a calibration on the bundled demo). pipeline_health comments the thresholds
+of its later detectors (one citation, Guo et al. 2017) and gives its first 16 values, among them
+<code>min_minority_n</code> = 1000, without a source; the other 31 manifests give the values without a stated source. Every weakness lists literature on the weakness itself in <code>references</code>.
 An entry with <code>"composite": fn</code> and no evidence file is a composite rule: detection calls
 <code>fn(detected_ids)</code> after the other rules, with the ids detected from evidence in the same cycle
 (structural reminders excluded), and expects <code>(fired, summary_dict)</code>.</sub>
@@ -1166,9 +1168,14 @@ not by measurements.
   run, the top hit for *text-classifier calibration* was a paper on magnetic-tweezer force
   calibration.
 - **Thresholds are generic.** The defaults are set by the manifest authors, not from your data.
-  Only 4 of the 35 manifests (wdbc, nlp, timeseries, pipeline_health) state where each value
-  comes from, and some of those values are calibrated on the synthetic demo. A detector that
+  Only 3 of the 35 manifests (wdbc, nlp, timeseries) state where each value comes from;
+  pipeline_health gives 16 of its 26 values without a source. Some documented values are
+  calibrated on the synthetic demo. A detector that
   does not fire is not evidence that the weakness is absent.
+- **Statistics stay within one detector.** Holm adjusts the tests inside one file; the
+  detectors of a cycle are not adjusted against each other, so with many evidence files some
+  detection by chance is expected. Thresholds are compared with point estimates (some rules
+  also require a p-value); the intervals are reported beside them, not used to decide.
 - **Manifests are written by people.** Output quality depends on how well a manifest's
   checks and queries match your pipeline. The framework checks structure, not correctness.
 - **Recency filters.** By default, OpenAlex queries keep works published after 2023, Crossref
@@ -1336,7 +1343,7 @@ library, the GUI package, the examples, the figures and the documentation in thi
 @software{caretti_lappato_mcb,
   author  = {Caretti, Massimiliano},
   title   = {{LAPPATO\_MCB}: Literature-Aware Pipeline Partner for Adaptive Transplant Optimization},
-  version = {2.1.1},
+  version = {2.2.0},
   year    = {2026},
   url     = {https://github.com/massimiliano-caretti/Lappato_MCB},
   license = {MIT}

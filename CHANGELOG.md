@@ -4,10 +4,28 @@ All notable changes to LAPPATO_MCB are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.2.0] — 2026-12-24
 
-Correctness work from the competitive analysis of 2026-12-24 (work list in
-`docs/TODO.md`). Each fix comes with a regression test on the observed case.
+Correctness release: items 1–13 of the work list in `docs/TODO.md`, drawn
+from the competitive analysis of 2026-12-24. Each fix comes with a
+regression test on the observed case. The public API only gains names and
+fields; the behaviour changes to know before upgrading are listed under
+"Upgrading".
+
+### Upgrading
+
+- `cross_cycle_drift` reads `pipeline_metric_history.csv` (one row per
+  cycle with the headline metric), no longer the meta-log.
+- `underpowered_cohort` needs a `split` column in `pipeline_class_counts.csv`;
+  without it its status is `insufficient`.
+- Evidence files are validated before detection; a file that fails its
+  schema gives `invalid_input` for its detectors instead of a reading.
+- `probability_calibration` (tabular_generic) and
+  `subgroup_calibration_gap` (fairness) judge ECE only: a tabular file with a
+  Brier score and no ECE gives `insufficient`, a fairness file without `ece`
+  fails its schema (`invalid_input`).
+- The cycle log heading reads `detected: … · reminders: n`, and
+  `[thresholds.<domain>]` values apply only to the audit that carries them.
 
 ### Fixed
 
@@ -188,6 +206,15 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   `list_manifests` adds `n_composite`; `get_manifest` adds `composite` per
   weakness. Counts: 155 evidence-gated detectors as before, of which 154 read
   a CSV and 1 is composite.
+
+### Documentation
+
+- The README said that pipeline_health explains each threshold value; it
+  comments the thresholds of its later detectors and gives its first 16 of
+  26 values, among them `min_minority_n` = 1000, without a source. The text
+  now says so. New README rows: what the statistics state (Holm within a
+  file, intervals where counts exist, no power claim from counts) and the
+  limit that detectors of one cycle are not adjusted against each other.
 
 ## [2.1.1] — 2026-12-08
 
