@@ -19,6 +19,7 @@ Diagnostic CSVs expected in ``checkpoints/`` (emitted by
 from __future__ import annotations
 
 import csv
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -111,12 +112,14 @@ def _confusion_summary(csv_path: Path) -> dict:
         return {"rows": 0, "top_share": 0.0}
     with csv_path.open() as fh:
         rows = list(csv.DictReader(fh))
-    top_share = 0.0
-    if rows:
+    shares = []
+    for row in rows:
         try:
-            top_share = float(rows[0].get("share", "0"))
+            shares.append(float(row.get("share", "")))
         except ValueError:
-            top_share = 0.0
+            continue
+    # the largest share, not the first row's (2.1 assumed the file sorted)
+    top_share = max((v for v in shares if math.isfinite(v)), default=0.0)
     return {"rows": len(rows), "top_share": round(top_share, 4)}
 
 

@@ -102,3 +102,44 @@ def test_detector_reads_only_declared_columns(domain, weakness):
         if callable(fn) and fn.__module__ == manifests.MODULES[domain].__name__:
             read |= reads.get(fn.__name__, frozenset())
     assert sorted(read - declared) == [], f"{weakness['evidence']}: add these names to the schema"
+
+
+# Columns kept for the reader's information: read by no detector, by design.
+# ``error_rate`` is recomputed from ``n``/``n_errors``; the key in the code is
+# a record field, not the CSV column.
+_INFORMATIONAL = {("pipeline_subgroup_metrics.csv", "error_rate")}
+
+
+def _file_reads(domain: str) -> dict[str, set[str]]:
+    reads = _reads(domain)
+    out: dict[str, set[str]] = {}
+    for w in manifests.REGISTRY[domain][0]:
+        if not w.get("evidence"):
+            continue
+        acc = out.setdefault(w["evidence"], set())
+        for key in _CALLABLES:
+            fn = w.get(key)
+            if callable(fn) and fn.__module__ == manifests.MODULES[domain].__name__:
+                acc |= reads.get(fn.__name__, frozenset())
+    return out
+
+
+@pytest.mark.parametrize("domain", sorted(manifests.REGISTRY))
+def test_declared_aliases_and_required_numbers_are_read(domain):
+    """An alias the detector ignores lets a file pass validation and then be
+    read as empty (2.1: ``rmse`` in timeseries_per_horizon.csv)."""
+    schema = json.loads((SCHEMA_DIR / f"{domain}.schema.json").read_text(encoding="utf-8"))
+    reads = _file_reads(domain)
+    problems = []
+    for fname, spec in schema["evidence_files"].items():
+        read = reads.get(fname, set())
+        for col in spec["columns"]:
+            if col["type"] == "string" or (fname, col["name"]) in _INFORMATIONAL:
+                continue
+            names = [col["name"], *(col.get("aliases") or [])]
+            unread = [n for n in names if n not in read]
+            if unread and len(unread) < len(names):
+                problems.append(f"{fname}: {col['name']} read, alias(es) {unread} not")
+            elif unread and col.get("required"):
+                problems.append(f"{fname}: required column {col['name']} is read by no detector")
+    assert problems == []

@@ -48,13 +48,13 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
 # ** EVIDENCE CHECKERS
 # ** Detectors, summaries and severity graders over the domain's evidence CSVs.
 # ******************************************************************************
-def _convergence_diff(path: Path, energy_col: str = "total_energy") -> float:
+def _convergence_diff(path: Path) -> float:
     items = rows(path)
     if len(items) < 2:
         return 0.0
     energies: list[float] = []
     for row in items:
-        v = f(row, energy_col, "energy")
+        v = f(row, "total_energy", "energy")
         if v is not None:
             energies.append(v)
     if len(energies) < 2:

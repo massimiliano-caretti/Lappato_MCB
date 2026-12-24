@@ -50,10 +50,32 @@ def f(row: dict, *names: str, default: float | None = None) -> float | None:
     return default
 
 
+def column_used(path: Path, *names: str) -> str | None:
+    """First of ``names`` that has a finite value in some row of the file.
+
+    The aggregates below read that one column only. ``names`` may list
+    aliases of one quantity or alternative metrics in order of preference;
+    either way a statistic never mixes two columns.
+    """
+    items = rows(path)
+    for name in names:
+        if any(f(row, name) is not None for row in items):
+            return name
+    return None
+
+
 def values(path: Path, *names: str) -> list[float]:
+    """Finite values of the first of ``names`` present in the file (see :func:`column_used`).
+
+    Before 2.2.0 each row took its own first available name, so a file with
+    ``auc`` on some rows and ``f1`` on others mixed the two in one spread.
+    """
+    column = column_used(path, *names)
+    if column is None:
+        return []
     out: list[float] = []
     for row in rows(path):
-        val = f(row, *names)
+        val = f(row, column)
         if val is not None:
             out.append(val)
     return out

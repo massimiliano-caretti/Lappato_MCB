@@ -44,6 +44,30 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   violation of parallel pre-trends. It now measures the pre-period rows.
 - A static test checks that every column a detector reads is declared in the
   schema of its file; it found the two defects above.
+- **Class counts with a `split` column (pipeline_health).** Every row was read
+  as a separate class: train 900/900 with test 100/100 gave an imbalance ratio
+  of 9, a minority class of 100 and "900 more samples needed". Counts are now
+  summed per class (ratio 1, minority 1000); the summary adds the ratio within
+  each split.
+- **Statistics mixed metrics.** The shared helpers took, row by row, the
+  first available of the names they were given, so a file with `auc` on some
+  rows and `f1` on others gave one spread over both (fairness, geospatial,
+  medical imaging, speech, clustering, vision and others). `values()` and the
+  aggregates now read one column: the first name present in the file
+  (`column_used()`).
+- **External drop compared different metrics (pipeline_health).** Internal
+  AUC 0.93 against external accuracy 0.68 read as a drop of 0.25. The drop
+  now uses the first metric both sides report; without one the summary says
+  `comparable: false` and the detector does not fire.
+- **Aliases the detectors ignored.** `timeseries_per_horizon.csv` accepted
+  `rmse` but the detector read only `mape`, so an RMSE file never fired; it
+  now reads `mape`, else `rmse`, and skips `nan`. `nlp_confusion_top.csv` used
+  the first row's share instead of the largest. A test now requires every
+  declared alias of a read column, and every required numeric column, to be
+  read by a detector.
+- **Train/test overlap (pipeline_health)** is the share of test ids that are
+  also in train; it was divided by every id listed, so it fell as train ids
+  were added. The summary reports the counts and both shares.
 
 ### Changed
 

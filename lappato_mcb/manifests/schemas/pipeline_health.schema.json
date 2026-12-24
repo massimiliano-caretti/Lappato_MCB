@@ -47,8 +47,8 @@
       "description": "Per-id membership in train and test splits (1/0).",
       "columns": [
         {"name": "id", "aliases": [], "type": "string", "required": true},
-        {"name": "train", "aliases": ["in_train"], "type": "number", "required": true},
-        {"name": "test", "aliases": ["in_test"], "type": "number", "required": true}
+        {"name": "train", "aliases": ["in_train"], "type": "number", "required": true, "minimum": 0, "maximum": 1},
+        {"name": "test", "aliases": ["in_test"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["train_test_overlap_detected"]
     },

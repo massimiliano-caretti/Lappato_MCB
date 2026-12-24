@@ -21,6 +21,7 @@ Diagnostic CSVs expected in ``checkpoints/`` (emitted by
 from __future__ import annotations
 
 import csv
+import math
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -149,21 +150,36 @@ def _horizon_degradation(csv_path: Path) -> bool:
     return _horizon_summary(csv_path)["max_horizon1_mape_ratio"] > THRESHOLDS["horizon_mape_ratio_warning"]
 
 
+def _horizon_errors(csv_path: Path) -> tuple[str | None, list[tuple[int, float]]]:
+    """(column, [(horizon, error)]) from ``mape``, or ``rmse`` when no MAPE is given.
+
+    Before 2.2.0 only ``mape`` was read although the schema accepts ``rmse``,
+    so an RMSE-only file never fired; a ``nan`` MAPE could also enter the ratio.
+    """
+    if not csv_path.exists():
+        return None, []
+    with csv_path.open(newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    for column in ("mape", "rmse"):
+        out: list[tuple[int, float]] = []
+        for r in rows:
+            try:
+                h, v = int(float(r.get("horizon", ""))), float(r.get(column, ""))
+            except ValueError:
+                continue
+            if math.isfinite(v):
+                out.append((h, v))
+        if out:
+            return column, sorted(out)
+    return None, []
+
+
 def _horizon_summary(csv_path: Path) -> dict:
-    mapes: list[tuple[int, float]] = []
-    if csv_path.exists():
-        with csv_path.open() as fh:
-            for r in csv.DictReader(fh):
-                try:
-                    mapes.append((int(r.get("horizon", "0")),
-                                  float(r.get("mape", "nan"))))
-                except ValueError:
-                    continue
-    mapes.sort(key=lambda t: t[0])
+    column, errors = _horizon_errors(csv_path)
     ratio = 0.0
-    if len(mapes) >= 2 and mapes[0][1]:
-        ratio = max(m for _, m in mapes[1:]) / mapes[0][1]
-    return {"rows": len(mapes), "max_horizon1_mape_ratio": round(ratio, 4)}
+    if len(errors) >= 2 and errors[0][1]:
+        ratio = max(m for _, m in errors[1:]) / errors[0][1]
+    return {"rows": len(errors), "max_horizon1_mape_ratio": round(ratio, 4), "metric": column}
 
 
 def _horizon_severity(csv_path: Path) -> str:

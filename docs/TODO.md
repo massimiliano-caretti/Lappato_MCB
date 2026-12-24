@@ -32,15 +32,15 @@ caso osservato e un controllo di segno opposto.
 
 ## B. Correzione dei detector
 
-5. **Squilibrio di classe per split.** Train 900/900 e test 100/100 oggi danno
+5. [x] **Squilibrio di classe per split.** Train 900/900 e test 100/100 oggi danno
    un rapporto 9:1, perché le righe di split diversi vengono sommate.
-6. **Confronti solo tra metriche omogenee.** L'AUC interna confrontata con
+6. [x] **Confronti solo tra metriche omogenee.** L'AUC interna confrontata con
    l'accuracy esterna oggi produce un "calo" di 0,25. Metriche diverse devono
    dare l'esito "non confrontabile".
-7. **Alias di schema rispettati dai lettori.** In `timeseries per_horizon`
+7. [x] **Alias di schema rispettati dai lettori.** In `timeseries per_horizon`
    l'alias RMSE è accettato dallo schema ma ignorato dal detector. Serve un test
    generale: ogni alias dichiarato viene letto.
-8. **Sovrapposizione train/test con entrambi i denominatori**, ID distinti e
+8. [x] **Sovrapposizione train/test con entrambi i denominatori**, ID distinti e
    righe di test, con i conteggi.
 9. **Calibrazione.** Brier separato da ECE, decomposizione di Murphy
    (affidabilità, risoluzione, incertezza), curva di affidabilità con conteggi

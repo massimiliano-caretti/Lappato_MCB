@@ -108,8 +108,46 @@ def _stdev(vals: list[float]) -> float:
     return (sum((v - mu) ** 2 for v in vals) / (len(vals) - 1)) ** 0.5
 
 
+_CLASS_COLUMNS = ("class", "label", "name")
+_COUNT_COLUMNS = ("count", "support", "n", "size")
+
+
+def _class_totals(path: Path) -> dict[str, float]:
+    """Count per class, summed over the rows of that class (splits, folds).
+
+    Before 2.2.0 every row was a separate "class": with a ``split`` column,
+    train 900/900 and test 100/100 gave an imbalance ratio of 9 and a
+    minority of 100 instead of 1 and 1000.
+    """
+    totals: dict[str, float] = {}
+    for row in rows(path):
+        label = next((str(row[c]).strip() for c in _CLASS_COLUMNS if (row.get(c) or "").strip()), None)
+        count = f(row, *_COUNT_COLUMNS)
+        if label is None or count is None:
+            continue
+        totals[label] = totals.get(label, 0.0) + count
+    return totals
+
+
+def _split_ratios(path: Path) -> dict[str, float]:
+    """Majority/minority ratio within each split (empty without a ``split`` column)."""
+    by_split: dict[str, dict[str, float]] = {}
+    for row in rows(path):
+        split = (row.get("split") or row.get("set") or "").strip()
+        label = next((str(row[c]).strip() for c in _CLASS_COLUMNS if (row.get(c) or "").strip()), None)
+        count = f(row, *_COUNT_COLUMNS)
+        if split and label is not None and count is not None:
+            by_split.setdefault(split, {})
+            by_split[split][label] = by_split[split].get(label, 0.0) + count
+    return {split: round(max(c.values()) / min(c.values()), 3)
+            for split, c in by_split.items() if len(c) >= 2 and min(c.values()) > 0}
+
+
 def _class_counts(path: Path) -> list[float]:
-    counts = values(path, "count", "support", "n", "size")
+    totals = _class_totals(path)
+    if totals:
+        return list(totals.values())
+    counts = values(path, *_COUNT_COLUMNS)
     if counts:
         return counts
     out: list[float] = []
@@ -206,7 +244,11 @@ def _severe_imbalance(path: Path) -> bool:
 def _imbalance_summary(path: Path) -> dict:
     counts = _class_counts(path)
     ratio = (max(counts) / min(counts)) if counts and min(counts) > 0 else 0.0
-    return {"rows": len(counts), "imbalance_ratio": round(ratio, 3)}
+    out = {"rows": len(counts), "imbalance_ratio": round(ratio, 3)}
+    by_split = _split_ratios(path)
+    if by_split:
+        out["imbalance_ratio_by_split"] = by_split
+    return out
 
 
 # ******************************************************************************
@@ -246,24 +288,40 @@ def _cohort_size_summary(path: Path) -> dict:
 # ******************************************************************************
 # ** DETECTOR 8 — EXTERNAL-TEST CALIBRATION / PERFORMANCE DROP
 # ******************************************************************************
-def _split_metric(path: Path, *labels: str) -> float | None:
+_INTERNAL_SPLITS = ("cv", "internal", "train", "validation")
+_EXTERNAL_SPLITS = ("external", "test", "held_out", "held-out")
+_DROP_METRICS = ("auc", "balanced_accuracy", "accuracy", "f1")
+
+
+def _split_metric(path: Path, labels: tuple[str, ...], metric: str) -> float | None:
     target = {label.lower() for label in labels}
     out: list[float] = []
     for row in rows(path):
         split = (row.get("split") or row.get("set") or "").strip().lower()
         if split in target:
-            v = f(row, "auc", "accuracy", "balanced_accuracy", "f1")
+            v = f(row, metric)
             if v is not None:
                 out.append(v)
     return mean(out) if out else None
 
 
+def _external_comparison(path: Path) -> tuple[str | None, float]:
+    """(metric, internal - external) for the first metric both sides report.
+
+    Before 2.2.0 each row took its first available metric, so an internal
+    AUC of 0.93 was compared with an external accuracy of 0.68 (a "drop" of
+    0.25). Without a common metric the result is (None, 0.0): not comparable.
+    """
+    for metric in _DROP_METRICS:
+        internal = _split_metric(path, _INTERNAL_SPLITS, metric)
+        external = _split_metric(path, _EXTERNAL_SPLITS, metric)
+        if internal is not None and external is not None:
+            return metric, internal - external
+    return None, 0.0
+
+
 def _external_test_drop(path: Path) -> float:
-    internal = _split_metric(path, "cv", "internal", "train", "validation")
-    external = _split_metric(path, "external", "test", "held_out", "held-out")
-    if internal is None or external is None:
-        return 0.0
-    return internal - external
+    return _external_comparison(path)[1]
 
 
 def _external_test_calibration_drop(path: Path) -> bool:
@@ -271,28 +329,40 @@ def _external_test_calibration_drop(path: Path) -> bool:
 
 
 def _external_test_summary(path: Path) -> dict:
-    return summary(path, "internal_minus_external", _external_test_drop(path))
+    metric, drop = _external_comparison(path)
+    out = summary(path, "internal_minus_external", drop)
+    out["metric"] = metric
+    out["comparable"] = metric is not None
+    return out
 
 
 # ******************************************************************************
 # ** DETECTOR 9 — TRAIN/TEST SAMPLE OVERLAP
 # ******************************************************************************
-def _train_test_overlap_share(path: Path) -> float:
-    items = rows(path)
-    if not items:
-        return 0.0
-    overlap = 0
-    seen = 0
-    for row in items:
-        in_train = row.get("train") or row.get("in_train") or "0"
-        in_test = row.get("test") or row.get("in_test") or "0"
-        try:
-            if int(float(in_train)) and int(float(in_test)):
-                overlap += 1
-        except (TypeError, ValueError):
+def _overlap_counts(path: Path) -> dict[str, int]:
+    """Ids in train, in test, and in both (one row per id, 1/0 membership)."""
+    n_ids = n_train = n_test = n_both = 0
+    for row in rows(path):
+        tr = f(row, "train", "in_train")
+        te = f(row, "test", "in_test")
+        if tr is None or te is None:
             continue
-        seen += 1
-    return (overlap / seen) if seen else 0.0
+        n_ids += 1
+        n_train += bool(tr)
+        n_test += bool(te)
+        n_both += bool(tr) and bool(te)
+    return {"n_ids": n_ids, "n_train": n_train, "n_test": n_test, "n_overlap": n_both}
+
+
+def _train_test_overlap_share(path: Path) -> float:
+    """Share of the TEST ids also in train (the contaminated part of the test set).
+
+    Before 2.2.0 the denominator was every id listed, so the share fell as
+    train ids were added (1 shared id among 119 listed read 0.0084, whatever
+    the size of the test set).
+    """
+    c = _overlap_counts(path)
+    return (c["n_overlap"] / c["n_test"]) if c["n_test"] else 0.0
 
 
 def _train_test_overlap_detected(path: Path) -> bool:
@@ -300,7 +370,13 @@ def _train_test_overlap_detected(path: Path) -> bool:
 
 
 def _train_test_overlap_summary(path: Path) -> dict:
-    return summary(path, "overlap_share", _train_test_overlap_share(path))
+    c = _overlap_counts(path)
+    return {
+        "rows": c["n_ids"],
+        **c,
+        "overlap_share": round(_train_test_overlap_share(path), 4),
+        "overlap_share_of_all_ids": round(c["n_overlap"] / c["n_ids"], 4) if c["n_ids"] else 0.0,
+    }
 
 
 # ******************************************************************************
