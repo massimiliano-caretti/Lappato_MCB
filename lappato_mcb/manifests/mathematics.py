@@ -22,6 +22,7 @@ import math
 from collections.abc import Mapping
 from pathlib import Path
 
+from ..foundation.thresholds import ThresholdTable
 from ._common import f, max_value, rows, summary, values
 
 # ******************************************************************************
@@ -38,11 +39,11 @@ DEFAULT_THRESHOLDS = {
     "benchmark_log_gap_warning": 1.0,
     "assumption_unverified_share_warning": 0.20,
 }
-THRESHOLDS = dict(DEFAULT_THRESHOLDS)
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
-    THRESHOLDS.update(dict(overrides))
+    THRESHOLDS.override(overrides)
 
 
 # ******************************************************************************

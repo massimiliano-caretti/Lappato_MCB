@@ -15,6 +15,7 @@ from typing import Any
 from ..foundation.concurrency import offload
 from ..foundation.settings import Settings, get_settings
 from ..foundation.structured_logging import get_logger
+from ..foundation.thresholds import threshold_scope
 from ..foundation.tracing import span
 
 _LOG = get_logger("detection")
@@ -148,7 +149,16 @@ def csv_shape(path: Path) -> dict[str, Any]:
 
 
 def evaluate(weakness: dict, checkpoints: Path, settings: Settings | None = None) -> Detection:
-    """Gate, grade and summarise one weakness."""
+    """Gate, grade and summarise one weakness.
+
+    The ``[thresholds]`` tables of ``settings`` apply to this call only.
+    """
+    s = settings or get_settings()
+    with threshold_scope(s.thresholds):
+        return _evaluate(weakness, Path(checkpoints), s)
+
+
+def _evaluate(weakness: dict, checkpoints: Path, settings: Settings) -> Detection:
     path = evidence_path(weakness, checkpoints)
     active, error = gate(weakness, checkpoints)
     return Detection(
@@ -178,9 +188,13 @@ def detect(
 
     Returns:
         One Detection per weakness, in manifest order.
+
+    The ``[thresholds]`` tables of ``settings`` apply to this call only: they
+    are not visible to other threads or tasks, nor to later calls.
     """
-    with span("detection.detect", n_weaknesses=len(manifest)) as trace:
-        results = [evaluate(w, Path(checkpoints), settings) for w in manifest]
+    s = settings or get_settings()
+    with span("detection.detect", n_weaknesses=len(manifest)) as trace, threshold_scope(s.thresholds):
+        results = [_evaluate(w, Path(checkpoints), s) for w in manifest]
         trace["n_active"] = sum(d.active for d in results)
     return results
 

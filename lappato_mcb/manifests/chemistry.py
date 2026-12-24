@@ -23,6 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from ..foundation.thresholds import ThresholdTable
 from ._common import f, max_value, mean, rows, summary, values
 
 # ******************************************************************************
@@ -37,11 +38,11 @@ DEFAULT_THRESHOLDS = {
     "thermodynamic_closure_warning": 1.0,
     "stereo_loss_share_warning": 0.10,
 }
-THRESHOLDS = dict(DEFAULT_THRESHOLDS)
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
-    THRESHOLDS.update(dict(overrides))
+    THRESHOLDS.override(overrides)
 
 
 # ******************************************************************************

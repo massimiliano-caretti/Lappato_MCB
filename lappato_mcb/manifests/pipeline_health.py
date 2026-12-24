@@ -39,6 +39,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from ..foundation.thresholds import ThresholdTable
 from ._common import (
     count_rows,
     f,
@@ -93,11 +94,11 @@ DEFAULT_THRESHOLDS = {
     "drift_total_change_warning": 0.05,
     "drift_p_warning": 0.05,
 }
-THRESHOLDS = dict(DEFAULT_THRESHOLDS)
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
-    THRESHOLDS.update(dict(overrides))
+    THRESHOLDS.override(overrides)
 
 
 def _stdev(vals: list[float]) -> float:

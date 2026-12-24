@@ -99,11 +99,8 @@ def test_timeseries_detectors(tmp_path):
 
 @pytest.fixture
 def restore_wdbc():
-    saved = dict(wdbc.THRESHOLDS)
     yield
-    wdbc.THRESHOLDS.clear()
-    wdbc.THRESHOLDS.update(saved)
-    manifests._APPLIED.pop("wdbc", None)
+    wdbc.THRESHOLDS.reset()
 
 
 def test_override_in_code_changes_detector(tmp_path, restore_wdbc):
@@ -113,10 +110,12 @@ def test_override_in_code_changes_detector(tmp_path, restore_wdbc):
     assert wdbc._calibration_poor(p) is False
 
 
-def test_override_from_configuration(restore_wdbc):
+def test_override_from_configuration_is_scoped_to_its_run(restore_wdbc):
     s = load_settings(environ={}).with_overrides({"thresholds": {"wdbc": {"brier_warning": 0.42}}})
     manifests.get("wdbc", s)
-    assert wdbc.THRESHOLDS["brier_warning"] == 0.42
+    assert wdbc.THRESHOLDS["brier_warning"] == wdbc.DEFAULT_THRESHOLDS["brier_warning"]
+    assert manifests.thresholds("wdbc", s)["brier_warning"] == 0.42
+    assert manifests.thresholds("wdbc", load_settings(environ={}))["brier_warning"] == 0.10
 
 
 def test_unknown_configured_threshold_is_rejected(restore_wdbc):

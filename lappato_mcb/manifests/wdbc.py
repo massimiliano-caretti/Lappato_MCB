@@ -16,6 +16,8 @@ import csv
 from collections.abc import Mapping
 from pathlib import Path
 
+from ..foundation.thresholds import ThresholdTable
+
 RUN_TAG = "wdbc"
 
 
@@ -48,11 +50,11 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
 }
 
 
-THRESHOLDS: dict[str, float] = dict(DEFAULT_THRESHOLDS)
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
-    """Mutate the active threshold table without rewriting the manifest.
+    """Set process-wide threshold overrides without rewriting the manifest.
 
     Intended for callers that want to adapt the WDBC manifest to a
     different cohort (e.g. higher Brier tolerance for a multi-class
@@ -60,7 +62,7 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
     that downstream extensions can add new thresholds without touching
     this module.
     """
-    THRESHOLDS.update(dict(overrides))
+    THRESHOLDS.override(overrides)
 
 
 # ******************************************************************************

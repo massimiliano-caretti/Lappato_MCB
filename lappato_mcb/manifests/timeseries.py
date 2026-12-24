@@ -24,6 +24,8 @@ import csv
 from collections.abc import Mapping
 from pathlib import Path
 
+from ..foundation.thresholds import ThresholdTable
+
 RUN_TAG = "timeseries"
 
 
@@ -56,12 +58,12 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
 }
 
 
-THRESHOLDS: dict[str, float] = dict(DEFAULT_THRESHOLDS)
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
-    """Mutate the active threshold table — see WDBC manifest for the contract."""
-    THRESHOLDS.update(dict(overrides))
+    """Set process-wide threshold overrides — see WDBC manifest for the contract."""
+    THRESHOLDS.override(overrides)
 
 
 # ******************************************************************************

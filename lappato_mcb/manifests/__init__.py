@@ -1,8 +1,8 @@
 # ╔═════════════════════════════════════════════════════════════════════════════
 # ║ SCRIPT    lappato_mcb/manifests/__init__.py
 # ║ FUNCTION  Registry of the domain manifests: look up (manifest, run_tag)
-# ║           by domain id, with threshold overrides from the configuration
-# ║           applied on lookup.
+# ║           by domain id; threshold overrides from the configuration are
+# ║           validated on lookup and applied by detection to its run only.
 # ╚═════════════════════════════════════════════════════════════════════════════
 """Domain manifests: what each detector reads, when it fires, what it searches.
 
@@ -16,10 +16,10 @@ gold set (the test-suite requires both).
 from __future__ import annotations
 
 import importlib
-import threading
 from types import ModuleType
 
-from ..foundation.errors import ConfigurationError, UnknownDomainError
+from ..foundation import thresholds as threshold_tables
+from ..foundation.errors import UnknownDomainError
 from ..foundation.settings import Settings, get_settings
 
 DOMAINS: tuple[str, ...] = (
@@ -47,7 +47,8 @@ def get(domain: str, settings: Settings | None = None) -> tuple[list[dict], str]
     """Return ``(manifest, run_tag)`` for a registered domain.
 
     Threshold overrides found in ``[thresholds.<domain>]`` of the
-    configuration are applied to the domain module before returning.
+    configuration are validated here; detection applies them to its own run
+    only (see :func:`lappato_mcb.foundation.thresholds.threshold_scope`).
 
     Args:
         domain: Domain id, e.g. ``"pipeline_health"``.
@@ -66,43 +67,38 @@ def get(domain: str, settings: Settings | None = None) -> tuple[list[dict], str]
             hint="Call list_manifests (or sorted(manifests.REGISTRY)) for the valid ids.",
             details={"known": sorted(REGISTRY)},
         )
-    apply_configured_thresholds(domain, settings or get_settings())
+    validate_configured_thresholds(domain, settings or get_settings())
     return REGISTRY[domain]
 
 
-def thresholds(domain: str) -> dict[str, float]:
-    """Current threshold table of a domain (defaults plus overrides)."""
-    get(domain)
-    return dict(MODULES[domain].THRESHOLDS)
+def thresholds(domain: str, settings: Settings | None = None) -> dict[str, float]:
+    """Thresholds a run with ``settings`` uses for ``domain``.
+
+    Defaults, then process-wide ``override_thresholds()`` values, then the
+    ``[thresholds.<domain>]`` table of ``settings`` (default: process-wide).
+    """
+    s = settings or get_settings()
+    get(domain, s)
+    return threshold_tables.effective(domain, s.thresholds)
 
 
 # ******************************************************************************
 # ** THRESHOLD OVERRIDES FROM CONFIGURATION
-# ** Applied once per (domain, configuration table); names are validated so a
-# ** typo in the TOML file cannot be silently ignored.
+# ** Validated on lookup so a typo in the TOML file cannot be silently
+# ** ignored; applied only inside detection, for the run that carries them
+# ** (foundation.thresholds.threshold_scope), never written into the modules.
 # ******************************************************************************
 
-_APPLIED: dict[str, int] = {}
-_APPLIED_LOCK = threading.Lock()
 
+def validate_configured_thresholds(domain: str, settings: Settings) -> None:
+    """Check that ``[thresholds.<domain>]`` names only existing thresholds.
 
-def apply_configured_thresholds(domain: str, settings: Settings) -> None:
-    """Push ``[thresholds.<domain>]`` values into the domain module."""
+    Raises:
+        ConfigurationError: A configured threshold name does not exist.
+    """
     table = settings.thresholds.get(domain)
-    if not table:
-        return
-    with _APPLIED_LOCK:
-        if _APPLIED.get(domain) == id(table):
-            return
-        module = MODULES[domain]
-        unknown = sorted(set(table) - set(module.DEFAULT_THRESHOLDS))
-        if unknown:
-            raise ConfigurationError(
-                f"[thresholds.{domain}] unknown threshold(s): {unknown}",
-                hint=f"Valid names: {sorted(module.DEFAULT_THRESHOLDS)}",
-            )
-        module.override_thresholds(dict(table))
-        _APPLIED[domain] = id(table)
+    if table:
+        threshold_tables.validate({domain: table})
 
 
 def naive_baseline_manifest(run_tag: str) -> list[dict]:

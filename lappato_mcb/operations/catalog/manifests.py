@@ -93,8 +93,9 @@ def describe_weakness(w: dict, ctx: OperationContext) -> dict[str, Any]:
 async def get_thresholds(ctx: OperationContext, domain: Domain) -> dict[str, Any]:
     """Return the detector thresholds of a domain, with defaults and overrides.
 
-    Overrides come from ``[thresholds.<domain>]`` in the configuration or
-    from ``override_thresholds()`` calls in the same process.
+    ``value`` is what an audit run with this configuration uses: the
+    default, then ``override_thresholds()`` calls in the same process, then
+    ``[thresholds.<domain>]`` of the configuration.
 
     Args:
         domain: Domain id.
@@ -103,10 +104,8 @@ async def get_thresholds(ctx: OperationContext, domain: Domain) -> dict[str, Any
         ``{"domain", "thresholds"}``; each threshold has ``name``, ``value``,
         ``default`` and ``overridden``.
     """
-    manifests.get(domain, ctx.settings)
-    module = manifests.MODULES[domain]
-    defaults = dict(module.DEFAULT_THRESHOLDS)
-    current = dict(module.THRESHOLDS)
+    current = manifests.thresholds(domain, ctx.settings)
+    defaults = dict(manifests.MODULES[domain].DEFAULT_THRESHOLDS)
     return {
         "domain": domain,
         "thresholds": [

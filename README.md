@@ -332,7 +332,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Statement | Code | Test |
 | --- | --- | --- |
 | Detectors are fail-closed: a missing CSV or a check that raises keeps them silent (wrong columns: see section 1) | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py) | [`tests/unit/detection/test_evaluate.py`](tests/unit/detection/test_evaluate.py) |
-| Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py) |
+| Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py), [`test_thresholds.py`](tests/unit/foundation/test_thresholds.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
 | Retries only for HTTP 408, 425, 429, 500, 502, 503, 504 and network errors, waiting at least `Retry-After` (a longer wait than `max_retry_after_s`, 60 s, ends the retries); a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
 | HTTP transport: keep-alive connections, gzip, redirects (credentials dropped on a change of host), response cache, advertised rate limits, per-host spacing across calls and retries | [`sources/http.py`](lappato_mcb/sources/http.py) | [`test_http.py`](tests/unit/sources/test_http.py) (against a local HTTP server) |
@@ -351,7 +351,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1176 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1189 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
 and `ruff check`.
@@ -530,7 +530,7 @@ lappato-mcb get-configuration     # effective values (API keys masked) and the f
 
 Unknown sections or keys, and values of the wrong type, raise `ConfigurationError` at start-up.
 A new `[sources.<name>]` table is allowed, and keys under `[thresholds.<domain>]` are checked
-against the manifest when the thresholds are applied. An environment value is converted to the type of the key it
+against the manifest when the domain is looked up and when detection runs. An environment value is converted to the type of the key it
 replaces; booleans accept `1`/`0`, `true`/`false`, `yes`/`no` and `on`/`off`.
 `LAPPATO_MCB_MAILTO`, `LAPPATO_MCB_MCP_ROOT` and `LAPPATO_MCB_MCP_ONLINE` from 1.x are still
 read (in 2.0.0 and 2.1.0, `LAPPATO_MCB_MCP_ONLINE=1` was wrongly rejected; fixed in 2.1.1).
@@ -552,7 +552,14 @@ Or, without code:
 brier_warning = 0.12
 ```
 
-`lappato-mcb get-thresholds --domain wdbc` shows the values in effect next to their defaults.
+`override_thresholds()` changes the value for the whole process, in every thread, until
+`wdbc.THRESHOLDS.reset()`. A `[thresholds.<domain>]` table applies only to the audits run with
+that configuration and takes precedence over `override_thresholds()`. It is applied inside
+detection and removed when detection returns, so two audits with different tables, one after
+the other or at the same time, each use their own values. Before 2.2.0 a configured value was
+written into the module and stayed in force for later audits that did not set it.
+`lappato-mcb get-thresholds --domain wdbc` shows the values an audit with the current
+configuration uses, next to their defaults.
 In the wdbc, nlp, timeseries and pipeline_health manifests a comment explains each default;
 the other manifests give the values without a source. Changing them changes what fires, so
 record the values you used when you report results.

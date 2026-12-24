@@ -4,6 +4,25 @@ All notable changes to LAPPATO_MCB are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Correctness work from the competitive analysis of 2026-12-24 (work list in
+`docs/TODO.md`). Each fix comes with a regression test on the observed case.
+
+### Fixed
+
+- **Configured thresholds leaked into later audits.** `manifests.get()` wrote
+  `[thresholds.<domain>]` values into the module table and never removed them,
+  so an audit without the table still used the previous values (ECE 0.08 with
+  `ece_warning` 0.05 → 0.10 → 0.05 gave active, inactive, inactive), and
+  concurrent audits in one process shared them. Threshold tables are now
+  `foundation.thresholds.ThresholdTable` objects. Configured values apply only
+  inside the detection call that receives them, through a context variable.
+  `override_thresholds()` still sets process-wide values; the new
+  `THRESHOLDS.reset()` removes them. `manifests.thresholds(domain, settings)` and
+  the `get_thresholds` operation report the values an audit with those settings
+  uses.
+
 ## [2.1.1] — 2026-12-08
 
 Verification release. The README and the other documents were checked

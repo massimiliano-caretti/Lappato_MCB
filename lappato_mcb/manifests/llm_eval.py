@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+from ..foundation.thresholds import ThresholdTable
 from ._common import mean, rows, summary, values
 
 # ******************************************************************************
@@ -23,11 +24,11 @@ DEFAULT_THRESHOLDS = {
     "toxicity_rate_warning": 0.01,
     "prompt_score_spread_warning": 0.15,
 }
-THRESHOLDS = dict(DEFAULT_THRESHOLDS)
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
-    THRESHOLDS.update(dict(overrides))
+    THRESHOLDS.override(overrides)
 
 
 # ******************************************************************************
