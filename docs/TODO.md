@@ -26,7 +26,7 @@ caso osservato e un controllo di segno opposto.
    applicabile (evidenza assente), input non valido, evidenza insufficiente,
    errore del detector, promemoria strutturale. Compaiono in report, card, CLI,
    MCP e GUI. I 38 promemoria strutturali stanno in una sezione propria.
-4. **Regole composite valutate dopo le elementari**, sugli esiti del ciclo
+4. [x] **Regole composite valutate dopo le elementari**, sugli esiti del ciclo
    corrente. Oggi `syndrome_composition` legge un insieme che nessun codice di
    produzione popola, quindi non scatta mai.
 
@@ -62,8 +62,8 @@ caso osservato e un controllo di segno opposto.
     - Nessuna affermazione sulla potenza ricavata dai soli conteggi.
 13. **Incertezza nei riepiloghi.** Intervalli di Wilson per le proporzioni,
     effect size dove sono calcolabili, metodo dichiarato.
-14. **Casi di controllo per ogni detector.** Ognuno dei 155 detector basati su
-    evidenza ha un caso positivo e uno negativo costruiti, eseguiti in CI.
+14. **Casi di controllo per ogni detector.** Ognuno dei 154 detector che leggono
+    un CSV, e la regola composita, ha un caso positivo e uno negativo costruiti, eseguiti in CI.
 
 ## C. Letteratura e benchmark
 

@@ -277,37 +277,16 @@ def test_underpowered_cohort_fires_on_small(tmp_path):
 
 # d23 — syndrome_composition ────────────────────────────────────────
 def test_syndrome_composition_active_when_triggers_fire():
-    """The detector reads ``THRESHOLDS['__active_card_ids__']`` —
-    if we inject the canonical Riley-2019 trigger set the syndrome
-    fires."""
-    saved = ph.THRESHOLDS.get("__active_card_ids__")
-    try:
-        ph.THRESHOLDS["__active_card_ids__"] = {
-            "small_minority_class",
-            "high_cross_seed_variance",
-            "acc_BAC_gap_high",
-        }
-        ok = ph._syndrome_composition_present(Path("/dev/null"))
-        s  = ph._syndrome_composition_summary(Path("/dev/null"))
-        assert ok
-        assert "underpowered_imbalanced_clinical_cohort" in s["syndromes"]
-    finally:
-        if saved is None:
-            ph.THRESHOLDS.pop("__active_card_ids__", None)
-        else:
-            ph.THRESHOLDS["__active_card_ids__"] = saved
+    ok, s = ph._syndrome_composition(frozenset({
+        "small_minority_class", "high_cross_seed_variance", "acc_BAC_gap_high",
+    }))
+    assert ok
+    assert "underpowered_imbalanced_clinical_cohort" in s["syndromes"]
 
 
 def test_syndrome_composition_inactive_when_unrelated_card_fires():
-    saved = ph.THRESHOLDS.get("__active_card_ids__")
-    try:
-        ph.THRESHOLDS["__active_card_ids__"] = {"single_split_used"}
-        assert not ph._syndrome_composition_present(Path("/dev/null"))
-    finally:
-        if saved is None:
-            ph.THRESHOLDS.pop("__active_card_ids__", None)
-        else:
-            ph.THRESHOLDS["__active_card_ids__"] = saved
+    ok, _ = ph._syndrome_composition(frozenset({"single_split_used"}))
+    assert not ok
 
 
 # ******************************************************************************

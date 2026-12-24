@@ -138,7 +138,8 @@ def registry_counts() -> list[tuple[str, int, int]]:
     """(domain, evidence-gated, structural) for every registered manifest."""
     out = []
     for domain, (manifest, _) in manifests.REGISTRY.items():
-        structural = sum(1 for w in manifest if not w.get("evidence"))
+        # a composite rule (no file, fires on the other rules' detections) is evidence-gated
+        structural = sum(1 for w in manifest if not w.get("evidence") and not callable(w.get("composite")))
         out.append((domain, len(manifest) - structural, structural))
     return out
 

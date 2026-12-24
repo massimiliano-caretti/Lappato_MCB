@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from ... import manifests
+from ...detection import is_composite
 from ...foundation.errors import SchemaNotFoundError
 from ...validation import list_schema_domains, load_schema
 from ..context import OperationContext
@@ -26,17 +27,21 @@ async def list_manifests(ctx: OperationContext) -> dict[str, Any]:
 
     Returns:
         ``{"manifests": [...]}`` with, per domain: ``domain``, ``run_tag``,
-        ``n_weaknesses``, ``n_evidence_gated``, ``n_structural`` and
-        ``has_evidence_schema``.
+        ``n_weaknesses``, ``n_evidence_gated`` (fire only on measured
+        evidence: an evidence CSV, or for a composite rule the detections of
+        the other rules), ``n_composite`` (included in ``n_evidence_gated``),
+        ``n_structural`` and ``has_evidence_schema``.
     """
     with_schema = set(list_schema_domains())
     rows = []
     for domain in manifests.DOMAINS:
         manifest, run_tag = manifests.get(domain, ctx.settings)
-        gated = sum(1 for w in manifest if w.get("evidence"))
+        structural = sum(1 for w in manifest if _structural(w))
         rows.append({
             "domain": domain, "run_tag": run_tag, "n_weaknesses": len(manifest),
-            "n_evidence_gated": gated, "n_structural": len(manifest) - gated,
+            "n_evidence_gated": len(manifest) - structural,
+            "n_composite": sum(1 for w in manifest if is_composite(w)),
+            "n_structural": structural,
             "has_evidence_schema": domain in with_schema,
         })
     return {"manifests": rows}
@@ -52,8 +57,8 @@ async def describe_manifest(ctx: OperationContext, domain: Domain) -> dict[str, 
 
     Returns:
         ``{"domain", "run_tag", "weaknesses", "evidence_schema"}``; each weakness
-        has ``id``, ``title``, ``evidence_file`` (None when structural),
-        ``structural``, ``sources``, ``query_templates``, ``transplant``,
+        has ``id``, ``title``, ``evidence_file`` (None when structural or
+        composite), ``structural``, ``composite``, ``sources``, ``query_templates``, ``transplant``,
         ``why_it_matters``, ``next_checks`` and ``success_criteria``.
     """
     manifest, run_tag = manifests.get(domain, ctx.settings)
@@ -69,13 +74,18 @@ async def describe_manifest(ctx: OperationContext, domain: Domain) -> dict[str, 
     }
 
 
+def _structural(w: dict) -> bool:
+    return not w.get("evidence") and not is_composite(w)
+
+
 def describe_weakness(w: dict, ctx: OperationContext) -> dict[str, Any]:
     """Serializable description of one manifest entry (callables omitted)."""
     return {
         "id": w["id"],
         "title": w["title"],
         "evidence_file": w.get("evidence") or None,
-        "structural": not w.get("evidence"),
+        "structural": _structural(w),
+        "composite": is_composite(w),
         "sources": list(w.get("sources") or ctx.settings.general_sources()),
         "query_templates": list(w.get("queries") or []),
         "transplant": w.get("transplant", ""),

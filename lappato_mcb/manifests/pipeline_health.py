@@ -1389,44 +1389,26 @@ SYNDROME_DEFINITIONS: dict[str, dict] = {
 }
 
 
-def _syndrome_composition_active() -> tuple[bool, dict]:
-    """Inspect ``THRESHOLDS["__active_card_ids__"]`` (populated by the
-    daemon at cycle time) and decide whether a syndrome fires.  Returns
-    ``(active, summary_dict)``.
+def _syndrome_composition(detected: frozenset[str]) -> tuple[bool, dict]:
+    """Composite rule: which syndromes the ids detected from evidence form.
 
-    The daemon is responsible for populating
-    ``THRESHOLDS["__active_card_ids__"]`` with the set of fired card
-    ids BEFORE invoking this detector; if it doesn't, the detector
-    fails closed.
+    Detection calls it after the elementary rules with the ids whose
+    status is ``detected`` in the same cycle (structural reminders are not
+    measurements and do not count). Before 2.2.0 it read a set that no
+    production code filled, so it never fired, and it named the library's
+    own meta-log as its evidence file.
     """
-    active_ids = THRESHOLDS.get("__active_card_ids__", set())
-    if not isinstance(active_ids, (set, list, tuple, frozenset)):
-        return False, {"rows": 0}
-    active_ids = set(active_ids)
     fired: list[str] = []
     for syndrome_name, sp in SYNDROME_DEFINITIONS.items():
         triggers   = set(sp["trigger_ids"])
         min_frac   = float(sp.get("min_active_fraction", 0.66))
         n_required = int(round(len(triggers) * min_frac))
-        if len(triggers & active_ids) >= max(1, n_required):
+        if len(triggers & detected) >= max(1, n_required):
             fired.append(syndrome_name)
     return bool(fired), {
-        "rows":           len(active_ids),
-        "active_cards":   sorted(active_ids),
-        "syndromes":      fired,
+        "detected_triggers": sorted(detected & {t for sp in SYNDROME_DEFINITIONS.values() for t in sp["trigger_ids"]}),
+        "syndromes":         fired,
     }
-
-
-def _syndrome_composition_present(path: Path) -> bool:
-    """``path`` is unused — kept for the manifest-uniformity contract.
-    The detector reads the runtime active-card set instead."""
-    active, _ = _syndrome_composition_active()
-    return active
-
-
-def _syndrome_composition_summary(path: Path) -> dict:
-    _, summary_dict = _syndrome_composition_active()
-    return summary_dict
 
 
 # Append the seven v1.6 entries to MANIFEST (extending in place keeps
@@ -1623,12 +1605,11 @@ MANIFEST.extend([
     {
         "id": "syndrome_composition",
         "title": "Two or more weakness cards combine into a named syndrome",
-        # No evidence file — driven by the daemon's active-card list.
-        # The path argument is ignored by the detector; we point it
-        # at the same meta-log file so the loader passes through.
-        "evidence": "pipeline_health_lappato_mcb_meta.csv",
-        "evidence_check": _syndrome_composition_present,
-        "evidence_summary": _syndrome_composition_summary,
+        # Composite rule: no evidence file; detection evaluates it after the
+        # elementary rules, on the ids they detected in the same cycle.
+        "evidence": None,
+        "evidence_check": None,
+        "composite": _syndrome_composition,
         "severity": "info",
         "queries": [
             "machine learning weakness combination diagnosis",

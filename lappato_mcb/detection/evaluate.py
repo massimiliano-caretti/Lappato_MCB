@@ -55,6 +55,8 @@ class Detection:
             then stays inactive.
         status: One key of :data:`STATUSES`; derived from the other fields
             when not given (``insufficient`` is only set by detection).
+        composite: True for a rule over other detections (manifest key
+            ``composite``); it has no evidence file and is not structural.
     """
 
     weakness: str
@@ -68,6 +70,7 @@ class Detection:
     error: str = ""
     input_problems: list[str] = field(default_factory=list)
     status: str = ""
+    composite: bool = False
 
     def __post_init__(self) -> None:
         if not self.status:
@@ -100,6 +103,15 @@ class Detection:
 # ** ATOMIC CHECKS
 # ** Gate, grade and summary are independent functions of (weakness, folder).
 # ******************************************************************************
+
+
+def is_composite(weakness: dict) -> bool:
+    """True for a rule over the other detections of the cycle.
+
+    Its ``composite`` entry is a callable of the ids detected from evidence
+    (a frozenset) returning ``(fired, summary_dict)``.
+    """
+    return callable(weakness.get("composite"))
 
 
 def evidence_path(weakness: dict, checkpoints: Path) -> Path | None:
@@ -199,11 +211,31 @@ def csv_shape(path: Path) -> dict[str, Any]:
 def evaluate(weakness: dict, checkpoints: Path, settings: Settings | None = None) -> Detection:
     """Gate, grade and summarise one weakness.
 
-    The ``[thresholds]`` tables of ``settings`` apply to this call only.
+    The ``[thresholds]`` tables of ``settings`` apply to this call only. A
+    composite rule evaluated alone sees no other detection, so it does not
+    fire; :func:`detect` evaluates it after the elementary rules.
     """
     s = settings or get_settings()
     with threshold_scope(s.thresholds):
+        if is_composite(weakness):
+            return _evaluate_composite(weakness, frozenset(), s)
         return _evaluate(weakness, Path(checkpoints), s, {})
+
+
+def _evaluate_composite(weakness: dict, detected: frozenset[str], settings: Settings) -> Detection:
+    """Evaluate a rule over the ids detected from evidence in the same call."""
+    base = {"weakness": weakness["id"], "title": weakness.get("title", weakness["id"]),
+            "evidence": None, "structural": False, "evidence_present": True, "composite": True}
+    try:
+        fired, summary = weakness["composite"](detected)
+    except Exception as exc:
+        _LOG.warning("composite rule raised; weakness kept inactive",
+                     extra={"event": "detector_error", "weakness": weakness.get("id")}, exc_info=True)
+        return Detection(**base, active=False, error=f"{type(exc).__name__}: {exc}")
+    fired = bool(fired)
+    return Detection(**base, active=fired,
+                     severity=grade(weakness, Path("."), settings) if fired else "",
+                     evidence_summary=dict(summary or {}) if fired else {})
 
 
 def evidence_check(weakness: dict, checkpoints: Path) -> dict[str, Any]:
@@ -275,7 +307,8 @@ def detect(
         settings: Settings to use instead of the process-wide ones.
 
     Returns:
-        One Detection per weakness, in manifest order.
+        One Detection per weakness, in manifest order. Composite rules are
+        evaluated last, on the ids detected from evidence in this call.
 
     The ``[thresholds]`` tables of ``settings`` apply to this call only: they
     are not visible to other threads or tasks, nor to later calls.
@@ -283,7 +316,14 @@ def detect(
     s = settings or get_settings()
     with span("detection.detect", n_weaknesses=len(manifest)) as trace, threshold_scope(s.thresholds):
         checked: dict[str, dict[str, Any]] = {}  # each evidence file is validated once per call
-        results = [_evaluate(w, Path(checkpoints), s, checked) for w in manifest]
+        results: list[Detection | None] = [
+            None if is_composite(w) else _evaluate(w, Path(checkpoints), s, checked) for w in manifest
+        ]
+        # composite rules read the outcome of the elementary ones (measured detections only)
+        detected = frozenset(d.weakness for d in results if d is not None and d.status == "detected")
+        results = [
+            _evaluate_composite(w, detected, s) if d is None else d for w, d in zip(manifest, results)
+        ]
         for status in STATUSES:
             trace[f"n_{status}"] = sum(d.status == status for d in results)
         trace["n_active"] = sum(d.active for d in results)
@@ -300,4 +340,4 @@ async def adetect(
 
 
 __all__ = ["STATUSES", "Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_check",
-           "evidence_problems", "gate", "grade", "summarise"]
+           "evidence_problems", "gate", "grade", "is_composite", "summarise"]

@@ -155,7 +155,7 @@
         {"name": "n_papers_kept", "aliases": [], "type": "number", "required": false},
         {"name": "primary_metric", "aliases": ["metric_value", "score"], "type": "number", "required": false}
       ],
-      "used_by_detectors": ["cross_cycle_drift", "syndrome_composition"]
+      "used_by_detectors": ["cross_cycle_drift"]
     }
   }
 }

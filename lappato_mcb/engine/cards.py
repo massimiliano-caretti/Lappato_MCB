@@ -62,6 +62,7 @@ def build_card(
         "evidence": detection.evidence,
         "evidence_present": detection.evidence_present,
         "status": detection.status,
+        "composite": detection.composite,
         "severity": detection.severity,
         "previous_severity": previous_severity,
         "severity_changed": bool(previous_severity and previous_severity != detection.severity),
@@ -133,6 +134,9 @@ def weakness_markdown(
     if detection.status == "reminder":
         lines = [f"\n### {detection.title}",
                  "_Structural reminder: no evidence file, not measured; listed every cycle._\n"]
+    elif detection.composite:
+        lines = [f"\n### {detection.title}",
+                 "_Composite rule over the weaknesses detected from evidence in this cycle._\n"]
     else:
         lines = [f"\n### {detection.title}", f"_Evidence: `{detection.evidence}`_\n"]
     if papers:

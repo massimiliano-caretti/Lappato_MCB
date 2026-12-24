@@ -62,6 +62,16 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   calls every card a measured weakness and the cover counts detected and
   reminder cards. The meta-log keeps its columns (`n_active_weaknesses` still
   counts both).
+- **Composite rules run after the elementary ones.** A manifest entry with
+  `"composite": fn` and no evidence file is evaluated by `detect()` after the
+  other rules, on the ids they detected from evidence in the same call
+  (structural reminders do not count); `Detection.composite` marks it.
+  `syndrome_composition` (pipeline_health) is now such a rule. Before, it read
+  `THRESHOLDS["__active_card_ids__"]`, which no production code filled, so it
+  never fired; and it named the library's own meta-log as its evidence file.
+  `list_manifests` adds `n_composite`; `get_manifest` adds `composite` per
+  weakness. Counts: 155 evidence-gated detectors as before, of which 154 read
+  a CSV and 1 is composite.
 
 ## [2.1.1] — 2026-12-08
 

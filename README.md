@@ -62,7 +62,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | It does | It does not |
 | --- | --- |
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
-| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). Read a file that fails its schema: before any detector runs, every row is checked for the required columns, numeric and finite values, and the column's range (proportions in [0, 1]); a rejected file is named in the cycle log. With a two-column numeric file in place of every evidence file, 0 of the 155 evidence-gated detectors fire (6 did before 2.2.0). The check covers what the schemas declare; a file with the right columns and plausible but wrong numbers still passes. |
+| Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). Read a file that fails its schema: before any detector runs, every row is checked for the required columns, numeric and finite values, and the column's range (proportions in [0, 1]); a rejected file is named in the cycle log. With a two-column numeric file in place of every evidence file, 0 of the 154 detectors that read a CSV fire (6 did before 2.2.0). The check covers what the schemas declare; a file with the right columns and plausible but wrong numbers still passes. |
 | Report one outcome per detector: `detected`, `passed`, `absent` (no file), `invalid_input` (file failed its schema), `insufficient` (valid file without data), `error` (the check raised) or `reminder` (structural). Only `detected` rests on a measurement; reminders are listed in a separate section of the log, the cards and the GUI. | Count a structural reminder, an absent file or a rejected file as a finding. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
 | Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
@@ -75,7 +75,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | | |
 | --- | --- |
 | Domain manifests | **35** |
-| Detectors | **193**: 155 evidence-gated, 38 structural (always on) |
+| Detectors | **193**: 155 evidence-gated (154 read a CSV; 1, `syndrome_composition`, is a composite rule over the others' detections), 38 structural (always on) |
 | Scholarly sources | arXiv, OpenAlex, Crossref (named by all 193 detectors); JOSS (a Crossref ISSN filter, named by 15); Europe PMC, Semantic Scholar (enabled, named by no shipped detector: used by `search_literature` and custom manifests) |
 | Web search sources | SearXNG (self-hosted), Brave Search API (key required); both disabled by default |
 | Operations (shared by Python, CLI, MCP and GUI) | **18** |
@@ -309,7 +309,10 @@ there, not in the engine:
 <sub>Abridged from <a href="lappato_mcb/manifests/timeseries.py"><code>lappato_mcb/manifests/timeseries.py</code></a>.
 Thresholds live in each manifest's <code>THRESHOLDS</code> table. The wdbc, nlp, timeseries and pipeline_health
 manifests explain each value in a comment (a citation, or a calibration on the bundled demo); the other 31 give the
-values without a stated source. Every weakness lists literature on the weakness itself in <code>references</code>.</sub>
+values without a stated source. Every weakness lists literature on the weakness itself in <code>references</code>.
+An entry with <code>"composite": fn</code> and no evidence file is a composite rule: detection calls
+<code>fn(detected_ids)</code> after the other rules, with the ids detected from evidence in the same cycle
+(structural reminders excluded), and expects <code>(fired, summary_dict)</code>.</sub>
 
 ### Physiology: what happens in one cycle
 
@@ -354,7 +357,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1374 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1382 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
 and `ruff check`.

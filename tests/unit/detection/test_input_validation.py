@@ -30,7 +30,8 @@ def _detections(domain: str, folder, files: dict[str, str]):
 
 @pytest.mark.parametrize("content", ["x,y\n1,2\n3,4\n", "x,y\n1,2\n"])
 def test_foreign_csv_in_every_evidence_file_fires_nothing(tmp_path, content):
-    # Before 2.2.0: 6 detectors fired on the two-row file, 7 on the one-row file.
+    # Before 2.2.0: 6 detectors fired on the two-row file, 7 on the one-row file
+    # (of 155 evidence-gated; syndrome_composition is now a composite rule).
     fired, rejected, evidence_gated = [], 0, 0
     for domain, (manifest, _) in manifests.REGISTRY.items():
         folder = tmp_path / domain
@@ -39,14 +40,14 @@ def test_foreign_csv_in_every_evidence_file_fires_nothing(tmp_path, content):
             if w.get("evidence"):
                 (folder / w["evidence"]).write_text(content, encoding="utf-8")
         for d in detect(manifest, folder):
-            if d.structural:
+            if d.structural or d.composite:
                 continue
             evidence_gated += 1
             rejected += bool(d.input_problems)
             if d.active:
                 fired.append(f"{domain}.{d.weakness}")
     assert fired == []
-    assert rejected == evidence_gated == 155
+    assert rejected == evidence_gated == 154
 
 
 def test_valid_file_still_fires(tmp_path):

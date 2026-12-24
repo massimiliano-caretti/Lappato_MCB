@@ -17,7 +17,7 @@ function list(title, items) {
 
 function weaknessItem(w) {
   return h("details", { class: "acc" },
-    h("summary", {}, h("span", { class: "badge" }, w.structural ? "structural" : "evidence"), h("b", {}, w.title), h("span", { class: "spacer" }), h("span", { class: "mono small muted" }, w.id)),
+    h("summary", {}, h("span", { class: "badge" }, w.structural ? "structural" : w.composite ? "composite" : "evidence"), h("b", {}, w.title), h("span", { class: "spacer" }), h("span", { class: "mono small muted" }, w.id)),
     h("div", { class: "body wcard", style: { padding: "14px" } },
       w.why_it_matters ? h("div", { class: "small" }, w.why_it_matters) : null,
       w.evidence_file ? h("div", { class: "small" }, "Evidence file: ", h("code", {}, w.evidence_file)) : h("div", { class: "small muted" }, "Structural: active whenever the manifest is used (no evidence file)."),
