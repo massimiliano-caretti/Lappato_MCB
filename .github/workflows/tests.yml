@@ -49,6 +49,22 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
 
+  capture-sklearn:
+    name: Evidence capture with scikit-learn and SciPy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+      - name: Install package with the sklearn and insights extras
+        # audit_model() and the comparison of the capture metrics with
+        # scikit-learn and SciPy skip themselves elsewhere; they run here.
+        run: python -m pip install -e ".[dev,sklearn,insights]"
+      - name: Run the capture tests
+        run: python -m pytest -q tests/unit/capture
+
   gui:
     name: Optional web GUI
     runs-on: ubuntu-latest

@@ -43,7 +43,7 @@ def run(name, ctx, **arguments):
 
 
 def test_catalogue_size_and_unique_names():
-    assert len(NAMES) == len(set(NAMES)) == 18
+    assert len(NAMES) == len(set(NAMES)) == 19
 
 
 @pytest.mark.parametrize("op", OPERATIONS, ids=NAMES)
@@ -90,8 +90,19 @@ def test_documented_examples_execute(sandbox, name, arguments):
         with pytest.raises(InvalidArgumentError, match="no web search source"):
             run(name, sandbox, **arguments)
         return
+    if name == "capture_evidence_files":
+        _write_predictions(sandbox.allowed_root)
     result = run(name, sandbox, **arguments)
     json.dumps(result, default=str)
+
+
+def _write_predictions(root):
+    lines = ["item_id,y_true,p_positive,split,group_sex"]
+    lines += [f"i{k},{k % 2},{0.2 + 0.6 * (k % 2) if k % 7 else 0.5},{'train' if k < 60 else 'test'},"
+              f"{'FM'[k % 3 == 0]}" for k in range(120)]
+    (root / "predictions.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (root / "features.csv").write_text("age,dose\n" + "".join(f"{20 + k % 50},1\n" for k in range(120)),
+                                       encoding="utf-8")
 
 
 # ******************************************************************************

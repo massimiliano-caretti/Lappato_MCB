@@ -18,6 +18,7 @@ Layers (each usable on its own):
     rerankers/   optional rerankers (standard-library trigram baseline)
     engine/      the audit cycle (LAPPATO_MCB) and its output files
     validation/  evidence-CSV contracts
+    capture/     evidence files computed from in-memory results (scikit-learn optional)
     reporting/   analysis, figures and PDF report (``[reports]`` extra)
     operations/  catalogue of atomic operations shared by MCP, CLI and GUI
     mcp_server/  Model Context Protocol adapter (``[mcp]`` extra)
@@ -25,7 +26,11 @@ Layers (each usable on its own):
 """
 from __future__ import annotations
 
+# ******************************************************************************
+# ** PUBLIC API
+# ******************************************************************************
 from . import manifests
+from .capture import CaptureReport, ModelAudit, audit_model, capture_evidence
 from .detection import Detection, adetect, detect
 from .engine import LAPPATO_MCB, CycleReport, RunArtefacts
 from .foundation.errors import ErrorInfo, LappatoError, describe_error
@@ -36,17 +41,21 @@ from .retrieval import Reranker, ScoreWeights, asearch_literature, score_hit, se
 
 __all__ = [
     "LAPPATO_MCB",
+    "CaptureReport",
     "CycleReport",
     "Detection",
     "ErrorInfo",
     "LappatoError",
+    "ModelAudit",
     "Reranker",
     "RunArtefacts",
     "ScoreWeights",
     "Settings",
     "__version__",
     "adetect",
+    "audit_model",
     "asearch_literature",
+    "capture_evidence",
     "configure_logging",
     "describe_error",
     "detect",

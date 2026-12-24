@@ -47,6 +47,12 @@ examples = [
 reports = [
   "matplotlib",
 ]
+# Optional: audit_model() fits cross-validation and permutation importance
+# with scikit-learn; capture_evidence() itself needs nothing outside the
+# standard library.
+sklearn = [
+  "scikit-learn",
+]
 # Optional: SciPy replaces the pure-Python p-value helpers of
 # lappato_mcb.foundation.stats (numerical robustness on edge cases).
 insights = [

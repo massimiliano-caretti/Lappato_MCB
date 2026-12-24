@@ -79,9 +79,10 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | Detectors | **193**: 155 evidence-gated (154 read a CSV; 1, `syndrome_composition`, is a composite rule over the others' detections), 38 structural (always on) |
 | Scholarly sources | arXiv, OpenAlex, Crossref (named by all 193 detectors); JOSS (a Crossref ISSN filter, named by 15); Europe PMC, Semantic Scholar (enabled, named by no shipped detector: used by `search_literature` and custom manifests) |
 | Web search sources | SearXNG (self-hosted), Brave Search API (key required); both disabled by default |
-| Operations (shared by Python, CLI, MCP and GUI) | **18** |
+| Operations (shared by Python, CLI, MCP and GUI) | **19** |
+| Evidence capture | `capture_evidence`, `audit_model`, `capture-evidence-files`: the files of pipeline_health, tabular_generic and fairness computed from labels, probabilities, splits, features and model objects |
 | Runtime dependencies of the library | **none** (Python standard library, Python ≥ 3.11) |
-| Optional extras | `[mcp]` MCP server · `[reports]` PDF and plots · `[insights]` SciPy statistics · `[examples]` demo dependencies |
+| Optional extras | `[mcp]` MCP server · `[reports]` PDF and plots · `[insights]` SciPy statistics · `[sklearn]` `audit_model` · `[examples]` demo dependencies |
 | Optional separate package | `gui/`: local web interface (`lappato_mcb_gui`) |
 
 <details>
@@ -99,7 +100,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/interfaces-dark.svg">
-  <img alt="Four entry points (Python library, lappato-mcb command line, optional MCP server, optional web GUI in a separate package) run the same catalogue of 18 async operations on top of the library's layers. The library never imports the MCP server or the GUI." src="docs/figures/interfaces-light.svg" width="100%">
+  <img alt="Four entry points (Python library, lappato-mcb command line, optional MCP server, optional web GUI in a separate package) run the same catalogue of 19 async operations on top of the library's layers. The library never imports the MCP server or the GUI." src="docs/figures/interfaces-light.svg" width="100%">
 </picture>
 
 Every capability is an **operation**: a documented `async` function in
@@ -112,7 +113,7 @@ Their arguments, defaults and descriptions therefore always agree.
   `lappato_mcb.operations`. It has no third-party dependencies.
 - **Command line.** `lappato-mcb <operation> --arg value` prints JSON. It is
   installed with the library.
-- **MCP server (optional).** `lappato-mcb-mcp` exposes the 18 operations as
+- **MCP server (optional).** `lappato-mcb-mcp` exposes the 19 operations as
   [Model Context Protocol](https://modelcontextprotocol.io) tools, with 8
   resources (4 fixed, 4 per domain) and 4 prompts, so an AI assistant can call them. Install it with
   the `[mcp]` extra.
@@ -130,7 +131,25 @@ pip install -e .                  # from a clone: the library and the lappato-mc
 pip install -e ".[examples]"      # + NumPy, scikit-learn, LightGBM for the demos
 ```
 
-**A. In Python, alongside training.** A background thread polls `checkpoints/`:
+**A. From a scikit-learn model, in one call.** The evidence files are computed for you,
+then the detectors of every domain that received a file run on them:
+
+```python
+from lappato_mcb import audit_model
+
+audit = audit_model(model, X_train, y_train, X_test, y_test,
+                    groups_test={"sex": sex_test},     # optional: subgroup and fairness files
+                    checkpoints="checkpoints")
+audit.detected                # {"pipeline_health": [...], "tabular_generic": [...], "fairness": [...]}
+audit.capture.written         # evidence file -> rows written
+audit.capture.skipped         # evidence file -> what was missing to compute it
+```
+
+Without scikit-learn, or for any other library, `capture_evidence` takes the arrays you
+already have (lists, NumPy, pandas) and writes the same files; see
+[How-to: emit the evidence files](#how-to-emit-the-evidence-files).
+
+**B. In Python, alongside training.** A background thread polls `checkpoints/`:
 
 ```python
 from pathlib import Path
@@ -144,7 +163,7 @@ auditor.start()
 auditor.stop()
 ```
 
-**B. In Python, after training.** Run one complete cycle (recommended for short runs):
+**C. In Python, after training.** Run one complete cycle (recommended for short runs):
 
 ```python
 report = LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag).run_once()
@@ -154,9 +173,10 @@ report.status_counts          # detectors per outcome: detected, passed, absent,
 report.cards                  # one card per detected weakness or reminder
 ```
 
-**C. From the shell:**
+**D. From the shell:**
 
 ```bash
+lappato-mcb capture-evidence-files --predictions predictions.csv --features features.csv --project-root .
 lappato-mcb list-manifests
 lappato-mcb validate-evidence --domain wdbc --project-root .
 lappato-mcb run-audit --domain wdbc --project-root . --offline
@@ -167,14 +187,14 @@ reports the absent files as absent (not as errors), and the offline audit detect
 nothing: it lists only the structural reminders, with no papers. Run a demo first (below) to
 have evidence and a corpus to work on.
 
-**D. From an AI assistant** (MCP, stdio transport):
+**E. From an AI assistant** (MCP, stdio transport):
 
 ```bash
 pip install -e ".[mcp]"
 claude mcp add lappato-mcb -- lappato-mcb-mcp --root /path/to/your/projects
 ```
 
-**E. In a browser** (optional package):
+**F. In a browser** (optional package):
 
 ```bash
 pip install -e gui
@@ -190,8 +210,10 @@ python examples/demos/demo_timeseries.py          # synthetic series, about 1 mi
 ```
 
 > The detectors only fire when the pipeline writes the CSV files a manifest expects.
-> Wiring `start()` and `stop()` takes two lines. Writing the evidence files is the
-> real integration work: see [How-to: emit the evidence files](#how-to-emit-the-evidence-files).
+> For pipeline_health, tabular_generic and fairness (28 detectors that read a CSV),
+> `audit_model`, `capture_evidence` and `capture-evidence-files` compute the files from
+> labels, probabilities, splits and features. For the other 32 domains the files are
+> still written by hand: see [How-to: emit the evidence files](#how-to-emit-the-evidence-files).
 
 ---
 
@@ -276,7 +298,7 @@ writes none of them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/anatomy-dark.svg">
-  <img alt="Six rows. Entry points: cli/, mcp_server/ (optional), gui/ (separate package, optional). Operations: catalog with 18 operations, context with sandbox root and offline default. Engine: engine/ (LAPPATO_MCB, cycle, output files), reporting/. Knowledge: manifests/ (35 domains, 193 detectors), detection/, validation/ (35 JSON Schemas). Retrieval: sources/ (6 scholarly and 2 web sources, per-host lanes), retrieval/ (score, dedup tau 0.80, corpus), rerankers/. Foundation: settings, errors, logging and tracing, concurrency." src="docs/figures/anatomy-light.svg" width="100%">
+  <img alt="Six rows. Entry points: cli/, mcp_server/ (optional), gui/ (separate package, optional). Operations: catalog with 19 operations, context with sandbox root and offline default. Engine: engine/ (LAPPATO_MCB, cycle, output files), reporting/. Knowledge: manifests/ (35 domains, 193 detectors), detection/, validation/ (35 JSON Schemas). Retrieval: sources/ (6 scholarly and 2 web sources, per-host lanes), retrieval/ (score, dedup tau 0.80, corpus), rerankers/. Foundation: settings, errors, logging and tracing, concurrency." src="docs/figures/anatomy-light.svg" width="100%">
 </picture>
 
 Every package has one responsibility. A module may import only from its own
@@ -340,6 +362,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Statement | Code | Test |
 | --- | --- | --- |
 | Detectors are fail-closed: a missing CSV, a file that fails its schema, or a check that raises keeps them silent | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py), [`validation/evidence.py`](lappato_mcb/validation/evidence.py) | [`test_evaluate.py`](tests/unit/detection/test_evaluate.py), [`test_input_validation.py`](tests/unit/detection/test_input_validation.py), [`test_schema_reads.py`](tests/unit/manifests/test_schema_reads.py) |
+| Evidence files computed from in-memory results, schema-valid, metrics equal to scikit-learn's | [`capture/`](lappato_mcb/capture/) | [`test_capture.py`](tests/unit/capture/test_capture.py), [`test_metrics.py`](tests/unit/capture/test_metrics.py), [`test_models.py`](tests/unit/capture/test_models.py) |
 | Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py), [`test_thresholds.py`](tests/unit/foundation/test_thresholds.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
 | Retries only for HTTP 408, 425, 429, 500, 502, 503, 504 and network errors, waiting at least `Retry-After` (a longer wait than `max_retry_after_s`, 60 s, ends the retries); a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
@@ -359,10 +382,10 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1460 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1534 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
-extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
-and `ruff check`.
+extra, the capture tests with scikit-learn and SciPy on 3.13, the GUI tests on 3.13,
+the relevance-score validation (Spearman ≥ 0.70) and `ruff check`.
 To run it locally: `pip install -e ".[reports,mcp,dev]"`, then `python -m pytest`.
 
 ---
@@ -408,7 +431,51 @@ of the design. Most sections are collapsed; click to expand.
 <details>
 <summary><b>Emit the evidence files a manifest expects</b></summary>
 
-Each manifest documents its files in `lappato_mcb/manifests/schemas/<domain>.schema.json`.
+**Computed for you (pipeline_health, tabular_generic, fairness).** `capture_evidence`
+writes every file it can compute from what you pass, validates each one against its schema,
+and says for every other file what is missing. Nothing outside the standard library is
+imported; NumPy arrays, pandas objects and scikit-learn estimators are read through their
+public attributes (`tolist`, `columns`, `classes_`, `feature_importances_`, `coef_`,
+`cv_results_`).
+
+```python
+from lappato_mcb import capture_evidence
+
+report = capture_evidence(
+    "checkpoints",
+    y_true=y, y_score=proba,              # labels and predict_proba output, every split
+    split=split,                          # "train", "validation", "test", "external" per item
+    X=X, item_ids=ids,                    # feature variance, drift, train/test overlap
+    groups={"sex": sex}, cluster_ids=patient,
+    cv_results=cross_validate_output,     # or {metric: per-fold scores}
+    estimator=model,                      # classes_ and feature importances
+    loss_history=history,                 # Keras History or {"loss": [...], "val_auc": [...]}
+)
+report.written, report.skipped, report.notes, report.problems
+```
+
+| Given | Files computed |
+| --- | --- |
+| `y_true` (and `split`) | class counts per split, class shares |
+| `y_score` | predictions with probabilities (binary), confidence histogram, reliability diagram, Brier score and top-label ECE (10 equal-width bins) on the evaluation split |
+| `cv_results` with a `validation` or `test` split | per-fold (or per-seed) CV metrics; internal versus external metrics (train rows are left out: resubstitution scores measure overfitting, not transfer) |
+| `groups`, `sensitive_attribute` | error rate per subgroup; per-group AUC, accuracy, F1, TPR and ECE (groups below `min_group_size` = 30 left out; ECE only for groups of at least 100) |
+| `cluster_ids` | per-item predictions with their cluster (failure clustering) |
+| `X` with a `train` split | variance of each numeric feature; PSI (reference deciles) and two-sample KS between train and evaluation rows, with both sample sizes; identical rows in train and evaluation when no `item_ids` are given |
+| `item_ids` | train/test overlap |
+| `search_results`, `feature_importances` or `estimator`, `loss_history`, `metric_history`, `annotations`, `threshold_selected_on` | search scores, importances, loss curve, metric per cycle, annotator agreement, threshold audit |
+
+`audit_model` (with the `[sklearn]` extra) adds what it can compute from the model:
+probabilities on every split, `cv_repeats` = 3 repetitions of stratified 5-fold
+cross-validation on the training split (one row per repetition), and permutation importance
+on the test split for models without `feature_importances_` or `coef_`. The same capture
+from files: `lappato-mcb capture-evidence-files --predictions predictions.csv` (columns
+`y_true`, `p_positive` or `p_<class>`, optional `split`, `item_id`, `cluster_id`, `y_pred`,
+`group_<key>`), also available as an MCP tool and in the GUI. Classification only: there is
+no capture for regression, ranking or forecasting outputs.
+
+**Written by hand (every domain).** Each manifest documents its files in
+`lappato_mcb/manifests/schemas/<domain>.schema.json`.
 The schema lists the canonical column names, the accepted aliases, and which detectors
 read each file. To get code that writes each file:
 
@@ -760,7 +827,7 @@ lappato-mcb --log-level INFO list-sources
 ### Reference
 
 <details>
-<summary><b>Operations</b>: the 18 operations, with one example each</summary>
+<summary><b>Operations</b>: the 19 operations, with one example each</summary>
 
 The same names work as MCP tools and in the GUI console. On the command line, use dashes:
 `list_manifests` becomes `lappato-mcb list-manifests`. "Writes" means the operation appends
@@ -773,6 +840,7 @@ files under `checkpoints/`. "Network" means it may query the online sources.
 | `get_thresholds` | thresholds with defaults and overrides | | | `lappato-mcb get-thresholds --domain wdbc` |
 | `evidence_templates` | per evidence file: columns and code that writes it | | | `lappato-mcb evidence-templates --domain pipeline_health` |
 | `validate_evidence` | per-file report and fix snippets | | | `lappato-mcb validate-evidence --domain wdbc --project-root .` |
+| `capture_evidence_files` | evidence files of pipeline_health, tabular_generic and fairness computed from a predictions CSV (and a features CSV); what was written, what was missing | ✓ | | `lappato-mcb capture-evidence-files --predictions predictions.csv --project-root .` |
 | `detect_weaknesses` | every detector's outcome, no retrieval | | | `lappato-mcb detect-weaknesses --domain timeseries --project-root .` |
 | `run_audit` | one complete cycle: detections, cards, metrics | ✓ | ✓ | `lappato-mcb run-audit --domain wdbc --project-root . --offline` |
 | `get_weakness_cards` | latest card of every weakness | | | `lappato-mcb get-weakness-cards --domain timeseries` |
@@ -1014,7 +1082,7 @@ model or evaluation logic.
 | New source using an existing adapter | configuration | 1 `[sources.<name>]` table |
 | New kind of source | `lappato_mcb/sources/` | 1 adapter class + 1 entry in `ADAPTER_FACTORIES`; lanes, retries, metrics and offline replay apply unchanged |
 | New ranking method | any module | 1 class implementing `Reranker`; no change to the engine |
-| New operation (CLI command, MCP tool and GUI form at once) | `lappato_mcb/operations/catalog/` | 1 async function with a Google docstring and the `@operation(...)` decorator, in a module listed in `catalog/__init__.py` (the catalogue test also asserts the count, 18) |
+| New operation (CLI command, MCP tool and GUI form at once) | `lappato_mcb/operations/catalog/` | 1 async function with a Google docstring and the `@operation(...)` decorator, in a module listed in `catalog/__init__.py` (the catalogue test also asserts the count, 19) |
 | New report for a domain | `lappato_mcb/reporting/packs/` | 1 report pack + 1 line in `REGISTRY` |
 
 Each layer can also be used alone. For example, `detect()` evaluates a manifest with no

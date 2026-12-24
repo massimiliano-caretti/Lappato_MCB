@@ -76,8 +76,9 @@ ALLOWED = {
     "rerankers": {"foundation", "retrieval"},
     "engine": {"foundation", "sources", "retrieval", "detection", "manifests"},
     "reporting": {"foundation", "engine"},
+    "capture": {"foundation", "validation", "detection", "manifests"},
     "operations": {"foundation", "sources", "retrieval", "detection", "validation",
-                   "manifests", "rerankers", "engine", "reporting"},
+                   "manifests", "rerankers", "engine", "reporting", "capture"},
     "cli": {"foundation", "operations"},
     "mcp_server": {"foundation", "operations", "validation"},
 }
@@ -134,6 +135,7 @@ OPTIONAL_THIRD_PARTY = {
     "matplotlib": ("reporting",),
     "numpy": ("reporting",),  # matplotlib dependency
     "scipy": ("foundation/stats.py",),
+    "sklearn": ("capture/models.py",),  # audit_model only; capture_evidence is stdlib
 }
 
 

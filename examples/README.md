@@ -16,9 +16,11 @@ project, so their files go to `<repo>/checkpoints/`.
 | `demos/demo_wdbc.py` | scikit-learn, lightgbm | `wdbc_per_fold.csv`, `wdbc_calibration.csv`, `wdbc_feature_importance.csv` |
 | `demos/demo_nlp.py` | scikit-learn (downloads 20 Newsgroups once) | `nlp_per_class.csv`, `nlp_confusion_top.csv`, `nlp_token_importance.csv` |
 | `demos/demo_timeseries.py` | numpy | `timeseries_per_horizon.csv`, `timeseries_residual_acf.csv`, `timeseries_residual_var.csv` |
+| `demos/demo_audit_model.py` | scikit-learn, pandas | the pipeline_health, tabular_generic and fairness files computed by `audit_model` from a random forest on WDBC with two planted defects; offline |
 
-Each demo starts the background auditor before training and stops it at the
-end. The demos construct `LAPPATO_MCB` without `offline=True`, so they query
+Each demo except `demo_audit_model.py` starts the background auditor before
+training and stops it at the end; `demo_audit_model.py` runs detection once,
+offline, after `audit_model` has written the files. The demos construct `LAPPATO_MCB` without `offline=True`, so they query
 the sources each weakness of their manifest names (arXiv, OpenAlex and
 Crossref, and JOSS for some weaknesses). Besides the evidence CSVs above, a
 demo writes its context file (`<tag>_lappato_context.json`), the audit files

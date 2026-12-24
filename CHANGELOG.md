@@ -4,6 +4,37 @@ All notable changes to LAPPATO_MCB are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Evidence capture** (`lappato_mcb.capture`). `capture_evidence(checkpoints,
+  y_true=..., y_score=..., split=..., X=..., groups=..., ...)` computes and
+  writes the evidence files of pipeline_health, tabular_generic and fairness
+  (21 files, 28 detectors) from labels, probabilities, splits, item ids,
+  groups, cluster ids, features, cross-validation and search results,
+  importances, training history and annotations. Lists, NumPy arrays,
+  pandas objects and scikit-learn estimators are read by duck typing;
+  nothing outside the standard library is imported. Every file is written
+  atomically and validated against its schema; `CaptureReport.skipped` says,
+  for every file not written, what is missing. Metrics are computed in pure
+  Python and compared with scikit-learn and SciPy in the tests (ROC AUC,
+  accuracy, balanced accuracy, F1, recall, Brier score, two-sample KS).
+- **`audit_model(estimator, X_train, y_train, X_test, y_test, ...)`**
+  (`[sklearn]` extra): probabilities on every split, 3 repetitions of
+  stratified 5-fold cross-validation on the training split, permutation
+  importance for models without `feature_importances_` or `coef_`, then
+  `capture_evidence` and detection on every domain that received a file.
+  An unfitted estimator is cloned and fitted; the caller's object is not
+  modified.
+- **Operation `capture_evidence_files`** (CLI `capture-evidence-files`, MCP
+  tool, GUI form): the same capture from a predictions CSV and an optional
+  features CSV. The catalogue now has 19 operations.
+- `examples/demos/demo_audit_model.py`: a random forest on WDBC with 15 test
+  rows copied into train and a constant feature; the copied rows are found,
+  the constant feature (1 of 31) stays below `dead_feature_share_warning`.
+- CI job running the capture tests with scikit-learn and SciPy.
+
 ## [2.2.0] — 2026-12-24
 
 Correctness release: items 1–13 of the work list in `docs/TODO.md`, drawn
