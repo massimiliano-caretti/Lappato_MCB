@@ -451,7 +451,30 @@ def reliability_decomposition(bins: Sequence[tuple[float, float, float]]) -> dic
     }
 
 
+def ks_two_sample_p(d: float, n1: float, n2: float) -> float:
+    """Asymptotic p-value of a two-sample Kolmogorov-Smirnov statistic ``d``.
+
+    Uses the Kolmogorov distribution with the effective size
+    n1 n2 / (n1 + n2) and Stephens' (1970) small-sample correction of the
+    argument. Slightly below SciPy's exact two-sample p-value (0.508 against
+    0.549 for d = 0.16 with 50 and 50 rows; 0.0104 against 0.0118 with 200
+    and 200). Returns 1.0 when a size is not positive.
+    """
+    if n1 <= 0 or n2 <= 0 or d <= 0:
+        return 1.0
+    ne = n1 * n2 / (n1 + n2)
+    lam = (math.sqrt(ne) + 0.12 + 0.11 / math.sqrt(ne)) * d
+    total = 0.0
+    for k in range(1, 101):
+        term = 2.0 * (-1) ** (k - 1) * math.exp(-2.0 * k * k * lam * lam)
+        total += term
+        if abs(term) < 1e-12:
+            break
+    return min(1.0, max(0.0, total))
+
+
 __all__ = [
+    "ks_two_sample_p",
     "reliability_decomposition",
     "wilson_interval",
     "chi2_p_value",

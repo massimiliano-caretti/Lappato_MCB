@@ -272,11 +272,24 @@ def evidence_problems(weakness: dict, checkpoints: Path) -> list[str]:
     return evidence_check(weakness, checkpoints)["problems"]
 
 
+def own_output(name: str, settings: Settings) -> bool:
+    """True for a file LAPPATO_MCB writes itself (log, cards, papers, meta-log, corpus).
+
+    Such a file describes the audit, not the pipeline, so it is never read as
+    evidence. Before 2.2.0 ``cross_cycle_drift`` read the meta-log and
+    reported the growth of the harvested-paper count as model drift.
+    """
+    return f"_{settings.paths.artefact_infix}_" in name or name == settings.paths.corpus_filename
+
+
 def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
               checked: dict[str, dict[str, Any]]) -> Detection:
     path = evidence_path(weakness, checkpoints)
     if path is not None and path.exists():
         key = f"{path.name}\0{id(weakness.get('evidence_spec'))}"
+        if key not in checked and own_output(path.name, settings):
+            checked[key] = {"present": True, "insufficient": False, "problems": [
+                f"{path.name} is written by LAPPATO_MCB itself; it is not evidence about the pipeline"]}
         if key not in checked:
             checked[key] = evidence_check(weakness, checkpoints)
         found = checked[key]
@@ -362,4 +375,4 @@ async def adetect(
 
 
 __all__ = ["STATUSES", "Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_check",
-           "evidence_problems", "gate", "grade", "is_composite", "summarise"]
+           "evidence_problems", "gate", "grade", "is_composite", "own_output", "summarise"]

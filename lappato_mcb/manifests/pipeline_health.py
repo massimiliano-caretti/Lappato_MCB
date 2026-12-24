@@ -41,6 +41,7 @@ from pathlib import Path
 
 from ..foundation.thresholds import ThresholdTable
 from ._common import (
+    column_used,
     count_rows,
     f,
     mean,
@@ -1379,21 +1380,21 @@ def _failure_clustering_summary(path: Path) -> dict:
 # ******************************************************************************
 # ** D21 — CROSS-CYCLE DRIFT
 # ******************************************************************************
-# Reads the run-tag-prefixed meta-log
-# ``<run_tag>_lappato_mcb_meta.csv`` — already produced by the daemon —
-# specifically the ``cycle`` and ``n_papers_kept`` columns (or, when
-# present, a user-supplied ``primary_metric`` column).  Linear regression
-# on the metric vs cycle index; fires when |slope| × N is large AND
-# the t-test p-value is below α.  Use case: surfaces silent metric drift
-# across long monitoring windows.
+# Reads ``pipeline_metric_history.csv``, written by the pipeline: one row
+# per monitoring cycle (or evaluation step) with the headline metric.
+# Linear regression of the metric on the cycle index; fires when the
+# fitted change is large relative to the metric's range AND the slope's
+# t-test p-value is below α. Before 2.2.0 it read LAPPATO_MCB's own
+# meta-log, whose only series were the harvested-paper and active-weakness
+# counts: the audit's growth was reported as model drift.
 
 def _cross_cycle_drift_series(path: Path) -> tuple[list[float], list[float]]:
     out_x: list[float] = []
     out_y: list[float] = []
+    metric_col = column_used(path, "primary_metric", "metric_value", "score", "metric")
     for row in rows(path):
-        cyc = f(row, "cycle", "cycle_n", "cycle_id")
-        metric = f(row, "primary_metric", "metric_value", "score",
-                    "n_papers_kept", "n_active_weaknesses")
+        cyc = f(row, "cycle", "cycle_n", "cycle_id", "step", "epoch", "period")
+        metric = f(row, metric_col) if metric_col else None
         if cyc is None or metric is None:
             continue
         out_x.append(float(cyc))
@@ -1673,7 +1674,7 @@ MANIFEST.extend([
     {
         "id": "cross_cycle_drift",
         "title": "Headline metric drifts significantly across monitoring cycles",
-        "evidence": "pipeline_health_lappato_mcb_meta.csv",   # default RUN_TAG
+        "evidence": "pipeline_metric_history.csv",
         "evidence_check": _cross_cycle_drift_present,
         "evidence_summary": _cross_cycle_drift_summary,
         "severity": "info",

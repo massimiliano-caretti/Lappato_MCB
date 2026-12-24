@@ -27,7 +27,9 @@
       "columns": [
         {"name": "feature", "aliases": [], "type": "string", "required": false},
         {"name": "psi", "aliases": [], "type": "number", "required": false, "minimum": 0},
-        {"name": "ks", "aliases": ["ks_stat"], "type": "number", "required": false, "minimum": 0, "maximum": 1}
+        {"name": "ks", "aliases": ["ks_stat"], "type": "number", "required": false, "minimum": 0, "maximum": 1},
+        {"name": "n_reference", "aliases": ["n_ref"], "type": "number", "required": false, "minimum": 0},
+        {"name": "n_current", "aliases": ["n_cur"], "type": "number", "required": false, "minimum": 0}
       ],
       "required_any": [["psi", "ks"]],
       "used_by_detectors": ["feature_drift"]

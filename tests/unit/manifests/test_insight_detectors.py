@@ -246,7 +246,7 @@ def test_failure_clustering_uniform(tmp_path):
 
 # d21 — cross_cycle_drift ───────────────────────────────────────────
 def test_cross_cycle_drift_fires_on_trend(tmp_path):
-    p = tmp_path / "pipeline_health_lappato_mcb_meta.csv"
+    p = tmp_path / "pipeline_metric_history.csv"
     rows_data: list[list] = []
     # 12 cycles, monotone declining metric → strong slope.
     for c in range(12):
@@ -256,7 +256,7 @@ def test_cross_cycle_drift_fires_on_trend(tmp_path):
 
 
 def test_cross_cycle_drift_stable(tmp_path):
-    p = tmp_path / "pipeline_health_lappato_mcb_meta.csv"
+    p = tmp_path / "pipeline_metric_history.csv"
     rows_data: list[list] = []
     for c in range(12):
         rows_data.append([c, 50.0 + 0.001 * (c % 3)])

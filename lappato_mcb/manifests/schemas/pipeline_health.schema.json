@@ -145,15 +145,12 @@
       ],
       "used_by_detectors": ["failure_clustering"]
     },
-    "pipeline_health_lappato_mcb_meta.csv": {
-      "description": "Daemon-emitted meta-log (one row per cycle).  v1.6 reuses it as evidence for the cross-cycle-drift detector and as a placeholder for the syndrome-composition detector (which actually reads the runtime active-card set rather than this file, but conforms to the same manifest contract).  An OPTIONAL ``primary_metric`` column overrides the default ``n_papers_kept`` series for drift analysis on a user-supplied scalar.",
+    "pipeline_metric_history.csv": {
+      "description": "Headline metric of the pipeline per monitoring cycle or evaluation step, written by the pipeline (not by LAPPATO_MCB). Replaces the meta-log that cross_cycle_drift read before 2.2.0.",
       "columns": [
-        {"name": "cycle", "aliases": ["cycle_n", "cycle_id"], "type": "number", "required": true},
-        {"name": "ts_started_iso", "aliases": [], "type": "string", "required": false},
-        {"name": "wall_seconds", "aliases": [], "type": "number", "required": false, "minimum": 0},
-        {"name": "n_active_weaknesses", "aliases": [], "type": "number", "required": false},
-        {"name": "n_papers_kept", "aliases": [], "type": "number", "required": false},
-        {"name": "primary_metric", "aliases": ["metric_value", "score"], "type": "number", "required": false}
+        {"name": "cycle", "aliases": ["cycle_n", "cycle_id", "step", "epoch", "period"], "type": "number", "required": true},
+        {"name": "primary_metric", "aliases": ["metric_value", "score", "metric"], "type": "number", "required": true},
+        {"name": "metric_name", "aliases": [], "type": "string", "required": false}
       ],
       "used_by_detectors": ["cross_cycle_drift"]
     }

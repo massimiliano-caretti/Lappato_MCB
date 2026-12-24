@@ -49,12 +49,15 @@ caso osservato e un controllo di segno opposto.
 10. [x] **Soglia decisionale.** Si misura il guadagno rispetto alla soglia corrente
     e si gestiscono i pareggi. Il classificatore perfetto non deve più essere
     segnalato. Avviso se la soglia è scelta sullo stesso insieme di test.
-11. **Drift.**
-    - I file scritti dalla libreria sono esclusi dai detector: oggi il meta-log
-      di LAPPATO stesso genera "drift".
-    - Il test KS riporta dimensioni campionarie e p-value, non solo D.
-    - Drift dei dati, drift del modello e variazioni delle fonti bibliografiche
-      sono separati.
+11. [x] **Drift.**
+    - I file scritti dalla libreria sono rifiutati come evidenza da ogni
+      detector; `cross_cycle_drift` legge `pipeline_metric_history.csv`,
+      scritto dalla pipeline, invece del meta-log di LAPPATO.
+    - Il test KS usa `n_reference` e `n_current` per un p-value asintotico;
+      senza, il riepilogo dichiara che la significatività non è valutata.
+    - Drift dei dati (`drift_detected`), drift del modello
+      (`cross_cycle_drift`) e variazioni delle fonti bibliografiche (meta-log,
+      mai evidenza) sono separati.
 12. **Sottogruppi e potenza.**
     - Denominatori coerenti per chiave.
     - Correzione di Holm sui confronti multipli.

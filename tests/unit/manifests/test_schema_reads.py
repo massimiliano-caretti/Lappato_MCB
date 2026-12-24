@@ -24,7 +24,7 @@ import pytest
 from lappato_mcb import manifests
 from lappato_mcb.validation import SCHEMA_DIR
 
-_HELPERS = {"f", "values", "max_value", "min_value", "spread", "first_last_ratio"}
+_HELPERS = {"f", "values", "max_value", "min_value", "spread", "first_last_ratio", "column_used"}
 _ROW_NAMES = {"row", "r", "rec", "item"}
 _NOT_ROWS = {"THRESHOLDS", "weakness", "sp", "spec", "SYNDROME_DEFINITIONS", "settings", "context", "out"}
 _CALLABLES = ("evidence_check", "evidence_summary", "severity", "severity_check")

@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ..foundation.thresholds import ThresholdTable
-from ._common import max_value, rows, summary, values
+from ._common import column_used, f, max_value, rows, summary, values
 
 # ******************************************************************************
 # ** DOMAIN IDENTITY AND THRESHOLDS
@@ -31,6 +31,8 @@ DEFAULT_THRESHOLDS = {
     "minority_share_warning": 0.10,
     "psi_warning": 0.20,
     "ks_warning": 0.10,
+    # significance level of the KS test, applied when sample sizes are given
+    "ks_p_warning": 0.05,
 }
 THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
 
@@ -85,18 +87,47 @@ def _imbalance_summary(path: Path) -> dict:
     return summary(path, "min_class_share", min(shares) if shares else 0.0)
 
 
+def _ks_rows(path: Path) -> list[tuple[float, float | None]]:
+    """(KS statistic, asymptotic p-value or None) per feature row.
+
+    The p-value needs ``n_reference`` and ``n_current``; without them only the
+    effect size is known. Before 2.2.0 the statistic alone decided, so the same
+    KS = 0.15 fired with 100 and with 100 000 rows.
+    """
+    from ..foundation.stats import ks_two_sample_p
+    column = column_used(path, "ks", "ks_stat")
+    out: list[tuple[float, float | None]] = []
+    if column is None:
+        return out
+    for row in rows(path):
+        d = f(row, column)
+        if d is None:
+            continue
+        n1, n2 = f(row, "n_reference", "n_ref"), f(row, "n_current", "n_cur")
+        out.append((d, ks_two_sample_p(d, n1, n2) if n1 and n2 else None))
+    return out
+
+
+def _ks_drift(path: Path) -> bool:
+    alpha = THRESHOLDS["ks_p_warning"]
+    return any(d > THRESHOLDS["ks_warning"] and (p is None or p < alpha) for d, p in _ks_rows(path))
+
+
 def _drift_detected(path: Path) -> bool:
-    return (
-        max_value(path, "psi") > THRESHOLDS["psi_warning"]
-        or max_value(path, "ks", "ks_stat") > THRESHOLDS["ks_warning"]
-    )
+    return max_value(path, "psi") > THRESHOLDS["psi_warning"] or _ks_drift(path)
 
 
 def _drift_summary(path: Path) -> dict:
+    ks = _ks_rows(path)
+    tested = [p for _, p in ks if p is not None]
     return {
         "rows": len(rows(path)),
         "max_psi": round(max_value(path, "psi"), 4),
         "max_ks": round(max_value(path, "ks", "ks_stat"), 4),
+        "ks_rows_with_p_value": len(tested),
+        "min_ks_p_value": round(min(tested), 6) if tested else None,
+        "ks_significance": ("tested (asymptotic two-sample KS)" if tested
+                            else "not assessed: add n_reference and n_current"),
     }
 
 

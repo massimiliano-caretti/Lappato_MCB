@@ -200,3 +200,50 @@ def test_shifted_scores_fire_with_a_gain(tmp_path):
     s = ph._decision_threshold_summary(p)
     assert s["youden_j_at_current"] == 0.0 and s["best_youden_j"] == 1.0
     assert s["best_threshold"] == 0.4      # the J = 1 threshold closest to 0.5
+
+
+# ******************************************************************************
+# ** DRIFT: NOT ON LAPPATO'S OWN FILES; KS WITH SAMPLE SIZES
+# ******************************************************************************
+
+
+def test_cross_cycle_drift_ignores_the_meta_log(tmp_path):
+    # 2.1: the meta-log's n_papers_kept series (slope 9.97, p 0.0) fired cross_cycle_drift
+    meta = "cycle,ts_started_iso,wall_seconds,n_active_weaknesses,n_papers_kept\n" + "".join(
+        f"{c},2026-01-01T00:00:{c:02d},1.0,3,{10 * c}\n" for c in range(1, 13))
+    d = _status("pipeline_health", tmp_path, {"pipeline_health_lappato_mcb_meta.csv": meta})
+    assert d["cross_cycle_drift"].status == "absent"   # it reads pipeline_metric_history.csv
+    history = "cycle,primary_metric\n" + "".join(f"{c},{0.90 - 0.02 * c}\n" for c in range(12))
+    d = _status("pipeline_health", tmp_path, {"pipeline_metric_history.csv": history})
+    assert d["cross_cycle_drift"].status == "detected"
+
+
+def test_lappato_outputs_are_never_evidence(tmp_path):
+    from lappato_mcb.detection import detect
+    (tmp_path / "x_lappato_mcb_meta.csv").write_text("v\n1\n")
+    rule = {"id": "w", "title": "w", "evidence": "x_lappato_mcb_meta.csv",
+            "evidence_check": lambda p: True, "severity": "low", "queries": []}
+    d = detect([rule], tmp_path)[0]
+    assert d.status == "invalid_input" and "written by LAPPATO_MCB itself" in d.input_problems[0]
+
+
+def test_ks_needs_significance_when_sizes_are_given(tmp_path):
+    from lappato_mcb.manifests import tabular_generic as tg
+    # 2.1: KS 0.15 fired whatever the sample size
+    p = _csv(tmp_path, "tabular_drift.csv", "feature,ks,n_reference,n_current\nx,0.15,50,50\n")
+    assert tg._drift_detected(p) is False                 # p ~ 0.64 with 50 vs 50
+    p.write_text("feature,ks,n_reference,n_current\nx,0.15,5000,5000\n")
+    assert tg._drift_detected(p) is True
+    s = tg._drift_summary(p)
+    assert s["ks_rows_with_p_value"] == 1 and s["min_ks_p_value"] < 1e-6
+    p.write_text("feature,ks\nx,0.15\n")                  # no sizes: effect size only, as before
+    assert tg._drift_detected(p) is True
+    assert tg._drift_summary(p)["ks_significance"].startswith("not assessed")
+
+
+def test_ks_p_value_reference():
+    from lappato_mcb.foundation.stats import ks_two_sample_p
+    # 1.36 / sqrt(n_e) is the classic 5% critical value of the asymptotic test
+    ne = 2000 * 2000 / 4000
+    p = ks_two_sample_p(1.36 / ne ** 0.5, 2000, 2000)
+    assert 0.045 < p < 0.055

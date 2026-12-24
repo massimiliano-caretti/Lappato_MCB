@@ -90,6 +90,28 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   takes the maximum closest to it, fires only when J improves, and reports
   the gain and a note that the optimum is estimated on the evaluated rows.
   `y_true` and `p_positive` are bounded to [0, 1].
+- **Drift read from the audit's own output.** `cross_cycle_drift`
+  (pipeline_health) read LAPPATO_MCB's meta-log and regressed the harvested-paper
+  or active-weakness count on the cycle index, so the growth of the audit was
+  reported as model drift. It now reads `pipeline_metric_history.csv`, written
+  by the pipeline (`cycle` or `step`/`epoch`/`period`, and `primary_metric` or
+  `metric_value`/`score`/`metric`). A file LAPPATO_MCB writes itself (log,
+  cards, papers, meta-log, corpus) is refused as evidence for every detector,
+  with the status `invalid_input` (`detection.own_output`). Data drift
+  (`drift_detected`, input distributions), model drift (`cross_cycle_drift`,
+  the headline metric over cycles) and changes in the bibliographic sources
+  (meta-log, never evidence) are therefore separate.
+- **KS drift without sample sizes (tabular_generic).** The KS statistic alone
+  decided, so KS = 0.15 fired with 100 rows as with 100 000. With
+  `n_reference` and `n_current` the rule also requires the asymptotic
+  two-sample p-value to be below `ks_p_warning` (new, 0.05); without them the
+  statistic decides as before and the summary says the significance was not
+  assessed. The summary reports the rows with a p-value and the smallest one.
+  New helper `foundation.stats.ks_two_sample_p` (Kolmogorov distribution with
+  Stephens' small-sample correction). Against SciPy's exact two-sample test
+  it is slightly smaller, so slightly anti-conservative: 0.508 against 0.549
+  for D = 0.16 with 50 and 50 rows, 0.0104 against 0.0118 with 200 and 200,
+  0.0295 against 0.0310 with 100 and 400.
 
 ### Changed
 

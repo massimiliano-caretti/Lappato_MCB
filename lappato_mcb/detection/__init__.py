@@ -17,8 +17,9 @@ from .evaluate import (
     gate,
     grade,
     is_composite,
+    own_output,
     summarise,
 )
 
 __all__ = ["STATUSES", "Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_check",
-           "evidence_problems", "gate", "grade", "is_composite", "summarise"]
+           "evidence_problems", "gate", "grade", "is_composite", "own_output", "summarise"]
