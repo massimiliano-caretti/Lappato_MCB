@@ -186,6 +186,17 @@ export function detectionStatus(d) {
   return h("span", { class: `badge ${status === "detected" ? "write" : ""}`, title: why }, STATUS_LABELS[status] || status);
 }
 
+/** Thresholds a detector compared with: `name = value`, unsourced ones marked. */
+export function thresholdList(thresholds) {
+  const entries = Object.entries(thresholds || {});
+  if (!entries.length) return "—";
+  return h("span", { class: "small" }, entries.map(([name, t], i) => h("span", {
+    title: t.kind === "unsourced" ? "No stated source: chosen by the manifest author" : `${t.kind}: ${t.source}`,
+  }, i ? "; " : "", h("span", { class: "mono" }, `${name} = ${t.value}`),
+  t.kind === "unsourced" ? h("span", { class: "muted" }, " (no stated source)") : h("span", { class: "muted" }, ` (${t.kind})`),
+  t.overridden ? h("span", { class: "muted" }, `, default ${t.default}`) : null)));
+}
+
 export function weaknessCard(card, { showPapers = true } = {}) {
   const level = card.severity || "";
   const node = h("article", { class: "panel wcard", style: { "--sev-c": level ? `var(--sev-${level})` : "var(--text-3)" } },
@@ -198,7 +209,8 @@ export function weaknessCard(card, { showPapers = true } = {}) {
     card.why_it_matters ? h("div", { class: "small" }, card.why_it_matters) : null,
     card.transplant ? h("div", { class: "transplant" }, h("b", {}, "Suggested change: "), card.transplant) : null,
     bulletList("Next checks", card.next_checks),
-    bulletList("Success criteria", card.success_criteria));
+    bulletList("Success criteria", card.success_criteria),
+    card.thresholds && Object.keys(card.thresholds).length ? h("div", { class: "small" }, h("b", {}, "Thresholds: "), thresholdList(card.thresholds)) : null);
   if (card.raw_hits_by_source && Object.keys(card.raw_hits_by_source).length) {
     node.append(h("div", { class: "row small muted" },
       `${fmt.int(card.n_papers_kept)} papers kept from ${fmt.int(card.n_raw_hits)} hits`,

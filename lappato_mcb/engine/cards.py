@@ -67,6 +67,7 @@ def build_card(
         "previous_severity": previous_severity,
         "severity_changed": bool(previous_severity and previous_severity != detection.severity),
         "evidence_summary": detection.evidence_summary,
+        "thresholds": detection.thresholds,
         "queries": queries,
         "raw_hits_by_source": raw_hits_by_source,
         "n_raw_hits": int(sum(raw_hits_by_source.values())),
@@ -148,9 +149,21 @@ def weakness_markdown(
     summary = ", ".join(f"{k}={v}" for k, v in detection.evidence_summary.items() if v not in (None, ""))
     if summary:
         lines.append(f"**Evidence summary:** {summary}")
+    if detection.thresholds:
+        lines.append(f"**Thresholds:** {threshold_markdown(detection.thresholds)}")
     lines.append(f"**Severity:** {detection.severity}")
     lines.append(f"**Transplant sketch:** {weakness.get('transplant', '')}\n")
     return lines
+
+
+def threshold_markdown(thresholds: dict[str, dict[str, Any]]) -> str:
+    """``name = value (kind: source)`` for each threshold, unsourced ones marked as such."""
+    parts = []
+    for name, t in thresholds.items():
+        changed = f", default {t['default']}" if t.get("overridden") else ""
+        where = "no stated source" if t["kind"] == "unsourced" else f"{t['kind']}: {t['source']}"
+        parts.append(f"`{name}` = {t['value']} ({where}{changed})")
+    return "; ".join(parts)
 
 
 _STATUS_LABELS = {

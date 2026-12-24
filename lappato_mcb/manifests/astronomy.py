@@ -37,7 +37,12 @@ DEFAULT_THRESHOLDS = {
     "low_signal_sigma_warning": 5.0,
     "resolution_to_structure_ratio_warning": 0.5,
 }
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "low_signal_sigma_warning": ("convention", "5-sigma detection convention"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

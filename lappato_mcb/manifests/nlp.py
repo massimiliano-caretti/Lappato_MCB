@@ -52,7 +52,20 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
 }
 
 
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "f1_spread_warning": ("citation",
+        "long-tail text classification (Yang et al. 2020), as cited by the "
+        "manifest"),
+    "f1_spread_high": ("citation",
+        "'severe spread' in the same studies (Yang et al. 2020), as cited by "
+        "the manifest"),
+    "confusion_top_warning": ("demo",
+        "about 1 in 12 test rows confused; a binary specialist becomes cost- "
+        "effective on 20 Newsgroups (the bundled demo)"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

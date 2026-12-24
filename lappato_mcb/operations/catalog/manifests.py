@@ -10,6 +10,7 @@ from typing import Any
 from ... import manifests
 from ...detection import is_composite
 from ...foundation.errors import SchemaNotFoundError
+from ...foundation.thresholds import Provenance
 from ...validation import list_schema_domains, load_schema
 from ..context import OperationContext
 from ..registry import Domain, operation
@@ -110,17 +111,31 @@ async def get_thresholds(ctx: OperationContext, domain: Domain) -> dict[str, Any
     Args:
         domain: Domain id.
 
+    Each threshold also says where its default comes from: ``kind`` is
+    ``citation``, ``convention``, ``definition``, ``demo``, ``setting`` or
+    ``unsourced`` (no stated source), and ``source`` gives the citation or
+    rationale. Citations are the manifest authors'; LAPPATO_MCB has not
+    checked them against the cited texts.
+
+    Args:
+        domain: Domain id.
+
     Returns:
-        ``{"domain", "thresholds"}``; each threshold has ``name``, ``value``,
-        ``default`` and ``overridden``.
+        ``{"domain", "thresholds", "sources"}``; each threshold has ``name``,
+        ``value``, ``default``, ``overridden``, ``kind`` and ``source``;
+        ``sources`` counts the thresholds per kind.
     """
     current = manifests.thresholds(domain, ctx.settings)
-    defaults = dict(manifests.MODULES[domain].DEFAULT_THRESHOLDS)
-    return {
-        "domain": domain,
-        "thresholds": [
-            {"name": name, "value": current.get(name), "default": defaults.get(name),
-             "overridden": current.get(name) != defaults.get(name)}
-            for name in sorted(set(defaults) | set(current))
-        ],
-    }
+    module = manifests.MODULES[domain]
+    defaults = dict(module.DEFAULT_THRESHOLDS)
+    table = getattr(module, "THRESHOLDS", None)
+    rows = []
+    for name in sorted(set(defaults) | set(current)):
+        prov = table.provenance(name) if hasattr(table, "provenance") else Provenance()
+        rows.append({"name": name, "value": current.get(name), "default": defaults.get(name),
+                     "overridden": current.get(name) != defaults.get(name),
+                     "kind": prov.kind, "source": prov.describe()})
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+    return {"domain": domain, "thresholds": rows, "sources": counts}

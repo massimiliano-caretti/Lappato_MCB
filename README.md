@@ -330,10 +330,12 @@ there, not in the engine:
 ```
 
 <sub>Abridged from <a href="lappato_mcb/manifests/timeseries.py"><code>lappato_mcb/manifests/timeseries.py</code></a>.
-Thresholds live in each manifest's <code>THRESHOLDS</code> table. The wdbc, nlp and timeseries manifests explain
-each value in a comment (a citation, or a calibration on the bundled demo). pipeline_health comments the thresholds
-of its later detectors (one citation, Guo et al. 2017) and gives its first 16 values, among them
-<code>min_minority_n</code> = 1000, without a source; the other 31 manifests give the values without a stated source. Every weakness lists literature on the weakness itself in <code>references</code>.
+Thresholds live in each manifest's <code>THRESHOLDS</code> table, and <code>THRESHOLD_SOURCES</code> says where each
+default comes from: of the 171 thresholds, 12 cite a published source (as written by the manifest authors; not
+checked against the cited texts), 8 are conventions (such as alpha = 0.05), 10 follow from the defect's definition
+(threshold 0: any occurrence), 1 is calibrated on a demo, 1 is a setting of your pipeline, and 139 have no stated
+source. Every detection lists the thresholds its detector compared with and their provenance (card field
+<code>thresholds</code>, the cycle log, the GUI, <code>lappato-mcb get-thresholds</code>). Every weakness lists literature on the weakness itself in <code>references</code>.
 An entry with <code>"composite": fn</code> and no evidence file is a composite rule: detection calls
 <code>fn(detected_ids)</code> after the other rules, with the ids detected from evidence in the same cycle
 (structural reminders excluded), and expects <code>(fired, summary_dict)</code>.</sub>
@@ -363,7 +365,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | --- | --- | --- |
 | Detectors are fail-closed: a missing CSV, a file that fails its schema, or a check that raises keeps them silent | [`detection/evaluate.py`](lappato_mcb/detection/evaluate.py), [`validation/evidence.py`](lappato_mcb/validation/evidence.py) | [`test_evaluate.py`](tests/unit/detection/test_evaluate.py), [`test_input_validation.py`](tests/unit/detection/test_input_validation.py), [`test_schema_reads.py`](tests/unit/manifests/test_schema_reads.py) |
 | Evidence files computed from in-memory results, schema-valid, metrics equal to scikit-learn's | [`capture/`](lappato_mcb/capture/) | [`test_capture.py`](tests/unit/capture/test_capture.py), [`test_metrics.py`](tests/unit/capture/test_metrics.py), [`test_models.py`](tests/unit/capture/test_models.py) |
-| Thresholds are documented and overridable (code, TOML, environment) | `THRESHOLDS`, `override_thresholds()` in every manifest; `[thresholds.<domain>]` | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py), [`test_thresholds.py`](tests/unit/foundation/test_thresholds.py) |
+| Thresholds are overridable (code, TOML, environment); each has a declared provenance and every detection reports the thresholds it read | `THRESHOLDS`, `THRESHOLD_SOURCES`, `override_thresholds()` in every manifest; `[thresholds.<domain>]`; [`foundation/thresholds.py`](lappato_mcb/foundation/thresholds.py) | [`test_detector_thresholds.py`](tests/unit/manifests/test_detector_thresholds.py), [`test_registry.py`](tests/unit/manifests/test_registry.py), [`test_settings.py`](tests/unit/foundation/test_settings.py), [`test_thresholds.py`](tests/unit/foundation/test_thresholds.py) |
 | Per-host lanes, concurrent across hosts, ordered results | [`sources/scheduler.py`](lappato_mcb/sources/scheduler.py) | [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py) |
 | Retries only for HTTP 408, 425, 429, 500, 502, 503, 504 and network errors, waiting at least `Retry-After` (a longer wait than `max_retry_after_s`, 60 s, ends the retries); a failing source never stops the others | [`sources/gateway.py`](lappato_mcb/sources/gateway.py) | [`test_identity_and_new_adapters.py`](tests/unit/sources/test_identity_and_new_adapters.py), [`test_gateway_and_scheduler.py`](tests/unit/sources/test_gateway_and_scheduler.py), [`test_auditor.py`](tests/unit/engine/test_auditor.py) |
 | HTTP transport: keep-alive connections, gzip, redirects (credentials dropped on a change of host), response cache, advertised rate limits, per-host spacing across calls and retries | [`sources/http.py`](lappato_mcb/sources/http.py) | [`test_http.py`](tests/unit/sources/test_http.py) (against a local HTTP server) |
@@ -382,7 +384,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1534 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1538 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the capture tests with scikit-learn and SciPy on 3.13, the GUI tests on 3.13,
 the relevance-score validation (Spearman ≥ 0.70) and `ruff check`.
@@ -837,7 +839,7 @@ files under `checkpoints/`. "Network" means it may query the online sources.
 | --- | --- | :-: | :-: | --- |
 | `list_manifests` | domains, run tags, detector counts | | | `lappato-mcb list-manifests` |
 | `describe_manifest` | weaknesses, evidence files, queries, remediation, schema | | | `lappato-mcb describe-manifest --domain timeseries` |
-| `get_thresholds` | thresholds with defaults and overrides | | | `lappato-mcb get-thresholds --domain wdbc` |
+| `get_thresholds` | thresholds with defaults, overrides and where each default comes from (citation, convention, definition, demo, setting, unsourced) | | | `lappato-mcb get-thresholds --domain wdbc` |
 | `evidence_templates` | per evidence file: columns and code that writes it | | | `lappato-mcb evidence-templates --domain pipeline_health` |
 | `validate_evidence` | per-file report and fix snippets | | | `lappato-mcb validate-evidence --domain wdbc --project-root .` |
 | `capture_evidence_files` | evidence files of pipeline_health, tabular_generic and fairness computed from a predictions CSV (and a features CSV); what was written, what was missing | ✓ | | `lappato-mcb capture-evidence-files --predictions predictions.csv --project-root .` |
@@ -1236,9 +1238,9 @@ not by measurements.
   run, the top hit for *text-classifier calibration* was a paper on magnetic-tweezer force
   calibration.
 - **Thresholds are generic.** The defaults are set by the manifest authors, not from your data.
-  Only 3 of the 35 manifests (wdbc, nlp, timeseries) state where each value comes from;
-  pipeline_health gives 16 of its 26 values without a source. Some documented values are
-  calibrated on the synthetic demo. A detector that
+  139 of the 171 have no stated source, among them `min_minority_n` = 1000; the 12 citations
+  are the authors' and have not been checked against the cited texts. Each detection names the
+  thresholds it used and their provenance, so an unsourced value is visible where it decides. A detector that
   does not fire is not evidence that the weakness is absent.
 - **Statistics stay within one detector.** Holm adjusts the tests inside one file; the
   detectors of a cycle are not adjusted against each other, so with many evidence files some

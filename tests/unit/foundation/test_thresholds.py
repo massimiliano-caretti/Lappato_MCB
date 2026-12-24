@@ -114,3 +114,64 @@ def test_process_override_is_visible_to_every_audit_until_reset(ece_folder):
     finally:
         tabular_generic.THRESHOLDS.reset()
     assert _calibration_active(ece_folder, _settings(None)) is True
+
+
+# ******************************************************************************
+# ** PROVENANCE OF THE DEFAULTS AND THRESHOLDS READ BY A DETECTOR
+# ******************************************************************************
+
+
+def test_every_threshold_has_a_known_provenance_kind():
+    from lappato_mcb.foundation.thresholds import SOURCE_KINDS, TABLES
+    kinds = {}
+    for domain in manifests.DOMAINS:          # other tests register tables of their own
+        table = TABLES[domain]
+        for name, default in table.defaults.items():
+            prov = table.provenance(name)
+            assert prov.kind in SOURCE_KINDS
+            kinds[prov.kind] = kinds.get(prov.kind, 0) + 1
+            if prov.kind == "definition":
+                assert default == 0.0, (domain, name)
+            if prov.kind == "convention" and "alpha = 0.05" in prov.source:
+                assert default == 0.05, (domain, name)
+            if prov.kind != "unsourced":
+                assert prov.source, (domain, name)
+    assert sum(kinds.values()) == 171
+    assert kinds == {"unsourced": 139, "citation": 12, "convention": 8, "definition": 10,
+                     "demo": 1, "setting": 1}
+
+
+def test_provenance_for_an_unknown_threshold_is_refused():
+    from lappato_mcb.foundation.thresholds import ThresholdTable
+    with pytest.raises(ValueError, match="unknown threshold"):
+        ThresholdTable("test_provenance_domain", {"a": 1.0}, {"b": ("citation", "x")})
+    with pytest.raises(ValueError, match="unknown provenance kind"):
+        ThresholdTable("test_provenance_domain", {"a": 1.0}, {"a": ("folklore", "x")})
+
+
+def test_detection_reports_the_thresholds_it_read(tmp_path):
+    import dataclasses
+
+    from lappato_mcb import manifests
+    from lappato_mcb.detection import detect
+    from lappato_mcb.foundation.settings import get_settings
+    (tmp_path / "pipeline_class_counts.csv").write_text("class,count\nA,50\nB,40\n", encoding="utf-8")
+    manifest, _ = manifests.get("pipeline_health")
+    s = dataclasses.replace(get_settings(), thresholds={"pipeline_health": {"min_minority_n": 30.0}})
+    by_id = {d.weakness: d for d in detect(manifest, tmp_path, s)}
+    t = by_id["small_minority_class"].thresholds
+    assert set(t) == {"min_minority_n"}
+    assert t["min_minority_n"] == {"value": 30.0, "default": 1000.0, "overridden": True,
+                                   "kind": "unsourced",
+                                   "source": "no stated source: chosen by the manifest author"}
+    assert by_id["small_minority_class"].status == "passed"
+    assert by_id["train_test_overlap_detected"].thresholds == {}        # absent file: nothing read
+
+
+def test_threshold_markdown_marks_unsourced_values():
+    from lappato_mcb.engine.cards import threshold_markdown
+    text = threshold_markdown({
+        "a": {"value": 2.0, "default": 1.0, "overridden": True, "kind": "unsourced", "source": ""},
+        "b": {"value": 0.05, "default": 0.05, "overridden": False, "kind": "convention", "source": "alpha"},
+    })
+    assert text == "`a` = 2.0 (no stated source, default 1.0); `b` = 0.05 (convention: alpha)"

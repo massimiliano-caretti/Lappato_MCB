@@ -39,7 +39,12 @@ DEFAULT_THRESHOLDS = {
     "spread_skill_ratio_warning": 0.30,
     "downscaling_period_overlap_share_warning": 0.0,
 }
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "downscaling_period_overlap_share_warning": ("definition", "threshold 0: any occurrence is reported"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

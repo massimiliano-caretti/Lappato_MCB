@@ -4,7 +4,7 @@
 // ║           detector outcomes, and the code templates that write each CSV.
 // ╚═════════════════════════════════════════════════════════════════════════════
 import { h, icon, fmt } from "../dom.js";
-import { panel, table, severity, code, empty, tabs, detectionStatus } from "../components.js";
+import { panel, table, severity, code, empty, tabs, detectionStatus, thresholdList } from "../components.js";
 import { domainPicker, runner } from "./common.js";
 
 // *****************************************************************************
@@ -39,6 +39,7 @@ function detections(r) {
       { key: "status", label: "Outcome", render: (d) => detectionStatus(d) },
       { key: "evidence", label: "Evidence", render: (d) => (d.structural ? "—" : d.evidence) },
       { key: "severity", label: "Severity", render: (d) => severity(d.active ? d.severity : "") },
+      { key: "thresholds", label: "Thresholds", render: (d) => thresholdList(d.thresholds) },
       { key: "summary", label: "Evidence summary", render: (d) => h("span", { class: "mono small" }, Object.keys(d.evidence_summary || {}).length ? JSON.stringify(d.evidence_summary) : "—") },
     ], r.detections));
 }

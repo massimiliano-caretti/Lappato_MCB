@@ -50,7 +50,19 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
 }
 
 
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "class_gap_warning": ("citation",
+        "5% absolute gap flagged in clinical-prediction reporting checklists "
+        "(TRIPOD-AI; Steyerberg 2019, ch. 15), as cited by the manifest"),
+    "brier_warning": ("citation",
+        "'well-calibrated binary classifier' boundary (Steyerberg 2019; Riley "
+        "et al. 2019), as cited by the manifest"),
+    "brier_high": ("citation", "same sources as brier_warning, as cited by the manifest"),
+    "brier_critical": ("citation", "same sources as brier_warning, as cited by the manifest"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

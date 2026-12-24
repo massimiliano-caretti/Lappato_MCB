@@ -4,7 +4,7 @@
 // ║           detections, cycle metrics and weakness cards it produced.
 // ╚═════════════════════════════════════════════════════════════════════════════
 import { h, icon, fmt } from "../dom.js";
-import { panel, tile, table, severity, weaknessCard, empty, kv, detectionStatus } from "../components.js";
+import { panel, tile, table, severity, weaknessCard, empty, kv, detectionStatus, thresholdList } from "../components.js";
 import { getHealth } from "../store.js";
 import { domainPicker, runner } from "./common.js";
 
@@ -18,6 +18,7 @@ function detectionsTable(detections) {
     { key: "status", label: "Outcome", render: (d) => detectionStatus(d) },
     { key: "evidence", label: "Evidence file", render: (d) => (d.structural ? "—" : h("span", { class: "mono small" }, d.evidence || "—")) },
     { key: "severity", label: "Severity", render: (d) => severity(d.active ? d.severity : "") },
+    { key: "thresholds", label: "Thresholds", render: (d) => thresholdList(d.thresholds) },
   ], detections);
 }
 

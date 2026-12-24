@@ -39,7 +39,15 @@ DEFAULT_THRESHOLDS = {
     "equilibration_window_gap_warning": 0.10,
     "dimensional_mismatch_share_warning": 0.0,
 }
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "cfl_warning": ("citation",
+        "Courant number above 1 violates the CFL stability condition of "
+        "explicit schemes (Courant, Friedrichs and Lewy 1928)"),
+    "dimensional_mismatch_share_warning": ("definition", "threshold 0: any occurrence is reported"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

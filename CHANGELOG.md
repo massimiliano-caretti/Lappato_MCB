@@ -34,6 +34,23 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rows copied into train and a constant feature; the copied rows are found,
   the constant feature (1 of 31) stays below `dead_feature_share_warning`.
 - CI job running the capture tests with scikit-learn and SciPy.
+- **Provenance of every threshold.** `ThresholdTable` takes a
+  `THRESHOLD_SOURCES` mapping; each default is a `citation`, `convention`,
+  `definition` (threshold 0: any occurrence), `demo`, `setting` or
+  `unsourced` (`foundation.thresholds.SOURCE_KINDS`). Of the 171 thresholds:
+  12 citations (the 9 already in manifest comments, transcribed as written
+  and not checked against the cited texts, plus Staiger and Stock 1997 for
+  the first-stage F < 10, Austin 2009 for the standardized mean difference
+  0.1 and the CFL condition), 8 conventions (alpha = 0.05 five times, the
+  5-sigma detection, Cronbach's alpha 0.70, the 2/sqrt(N) ACF band), 10
+  definitions, 1 demo calibration, 1 setting (`decision_threshold_current`),
+  139 unsourced. `foundation.thresholds.record_reads()` records the
+  thresholds read inside a block; `Detection.thresholds` (and the card field
+  `thresholds`) lists, for each detector, the thresholds it compared with,
+  their value, default, whether they were overridden, and their provenance.
+  The cycle log prints them under each detected weakness, unsourced values
+  marked "no stated source"; the GUI shows them in the detection tables and
+  on the cards; `get_thresholds` returns `kind`, `source` and counts per kind.
 
 ## [2.2.0] — 2026-12-24
 

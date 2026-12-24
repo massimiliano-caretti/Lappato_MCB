@@ -37,7 +37,14 @@ DEFAULT_THRESHOLDS = {
     "rdd_bandwidth_estimate_swing_warning": 0.50,
     "panel_attrition_share_warning": 0.20,
 }
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "weak_instrument_F_warning": ("citation",
+        "first-stage F below 10 signals weak instruments (Staiger and Stock "
+        "1997, Econometrica 65(3))"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

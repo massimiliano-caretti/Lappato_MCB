@@ -19,12 +19,19 @@ Lookup order of ``table[name]``:
 
 Before 2.2.0 configured overrides were written into the module tables and
 never removed, so a later audit without them still used them.
+
+Every threshold also has a :class:`Provenance`: where its default value comes
+from (``SOURCE_KINDS``). A threshold without a declared provenance is
+``unsourced``. :func:`record_reads` records which thresholds the code inside
+it reads, so that detection can report, for each detector, the values it
+compared with and where they come from.
 """
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
@@ -33,8 +40,46 @@ from .errors import ConfigurationError
 _EMPTY: Mapping[str, Mapping[str, Any]] = MappingProxyType({})
 _SCOPED: ContextVar[Mapping[str, Mapping[str, Any]]] = ContextVar("lappato_mcb_thresholds", default=_EMPTY)
 
+_READS: ContextVar[dict[tuple[str, str], Any] | None] = ContextVar("lappato_mcb_threshold_reads", default=None)
+
 TABLES: dict[str, ThresholdTable] = {}
 """Domain id -> its table, filled as the manifest modules are imported."""
+
+
+# ******************************************************************************
+# ** PROVENANCE
+# ******************************************************************************
+SOURCE_KINDS: dict[str, str] = {
+    "citation": "a published source named by the manifest author (not checked against the cited text "
+                "by LAPPATO_MCB)",
+    "convention": "a conventional value used across a field (for example alpha = 0.05)",
+    "definition": "follows from the definition of the defect (threshold 0: any occurrence is reported)",
+    "demo": "calibrated on the bundled demo data",
+    "setting": "describes the user's pipeline, not a judgement (set it to your own value)",
+    "unsourced": "no stated source: chosen by the manifest author",
+}
+"""Kinds of :class:`Provenance`, with their meaning."""
+
+
+@dataclass(frozen=True)
+class Provenance:
+    """Where the default value of a threshold comes from.
+
+    Attributes:
+        kind: One key of :data:`SOURCE_KINDS`.
+        source: The citation, convention or rationale, in a few words.
+    """
+
+    kind: str = "unsourced"
+    source: str = ""
+
+    def __post_init__(self) -> None:
+        if self.kind not in SOURCE_KINDS:
+            raise ValueError(f"unknown provenance kind {self.kind!r}; expected one of {sorted(SOURCE_KINDS)}")
+
+    def describe(self) -> str:
+        """``source`` when there is one, else the meaning of ``kind``."""
+        return self.source or SOURCE_KINDS[self.kind]
 
 
 # ******************************************************************************
@@ -48,16 +93,36 @@ class ThresholdTable(MutableMapping[str, Any]):
     Args:
         domain: Domain id the table belongs to (the manifest module name).
         defaults: The manifest's ``DEFAULT_THRESHOLDS``; kept read-only.
+        sources: ``{name: Provenance or (kind, source)}``; names left out are
+            ``unsourced``.
 
     Item assignment and :meth:`override` write the process-wide layer;
     :meth:`reset` (also ``clear()``) empties it. Defaults cannot be deleted.
     """
 
-    def __init__(self, domain: str, defaults: Mapping[str, Any]):
+    def __init__(self, domain: str, defaults: Mapping[str, Any],
+                 sources: Mapping[str, Provenance | tuple[str, str]] | None = None):
         self.domain = domain
         self.defaults: Mapping[str, Any] = MappingProxyType(dict(defaults))
         self._process: dict[str, Any] = {}
+        provenance = {k: v if isinstance(v, Provenance) else Provenance(*v) for k, v in (sources or {}).items()}
+        unknown = sorted(set(provenance) - set(self.defaults))
+        if unknown:
+            raise ValueError(f"provenance given for unknown threshold(s) of {domain}: {unknown}")
+        self.sources: Mapping[str, Provenance] = MappingProxyType(provenance)
         TABLES[domain] = self
+
+    def provenance(self, name: str) -> Provenance:
+        """Provenance of the default value of ``name`` (``unsourced`` when undeclared)."""
+        return self.sources.get(name, Provenance())
+
+    def describe(self, name: str) -> dict[str, Any]:
+        """Value in effect, default, whether it is overridden, and the default's provenance."""
+        value = self[name]
+        default = self.defaults.get(name)
+        prov = self.provenance(name)
+        return {"value": value, "default": default, "overridden": value != default,
+                "kind": prov.kind, "source": prov.describe()}
 
     def _scoped(self) -> Mapping[str, Any]:
         return _SCOPED.get().get(self.domain, _EMPTY)
@@ -65,10 +130,15 @@ class ThresholdTable(MutableMapping[str, Any]):
     def __getitem__(self, name: str) -> Any:
         scoped = self._scoped()
         if name in scoped:
-            return scoped[name]
-        if name in self._process:
-            return self._process[name]
-        return self.defaults[name]
+            value = scoped[name]
+        elif name in self._process:
+            value = self._process[name]
+        else:
+            value = self.defaults[name]
+        reads = _READS.get()
+        if reads is not None:
+            reads[(self.domain, name)] = value
+        return value
 
     def __iter__(self) -> Iterator[str]:
         seen = dict.fromkeys(self.defaults)
@@ -144,10 +214,22 @@ def threshold_scope(tables: Mapping[str, Mapping[str, Any]]) -> Iterator[None]:
         _SCOPED.reset(token)
 
 
+@contextmanager
+def record_reads() -> Iterator[dict[tuple[str, str], Any]]:
+    """Record ``(domain, name) -> value`` of every threshold read inside the block."""
+    reads: dict[tuple[str, str], Any] = {}
+    token = _READS.set(reads)
+    try:
+        yield reads
+    finally:
+        _READS.reset(token)
+
+
 def effective(domain: str, tables: Mapping[str, Mapping[str, Any]] | None = None) -> dict[str, Any]:
     """Thresholds a run with configured ``tables`` would use for ``domain``."""
     with threshold_scope(tables or {}):
         return dict(TABLES[domain])
 
 
-__all__ = ["TABLES", "ThresholdTable", "effective", "threshold_scope", "validate"]
+__all__ = ["SOURCE_KINDS", "TABLES", "Provenance", "ThresholdTable", "effective", "record_reads",
+           "threshold_scope", "validate"]

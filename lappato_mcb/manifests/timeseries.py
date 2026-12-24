@@ -59,7 +59,21 @@ DEFAULT_THRESHOLDS: dict[str, float] = {
 }
 
 
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "acf_warning": ("convention",
+        "approximate 95% band 2/sqrt(N) for N = 100 (Box-Jenkins); N = 100 is "
+        "the length of the bundled demo series: use 2/sqrt(N) for yours"),
+    "var_ratio_warning": ("citation",
+        "Box-Cox or GARCH typically improves interval coverage above a 50% "
+        "growth (Hyndman and Athanasopoulos 2021, ch. 8), as cited by the "
+        "manifest"),
+    "horizon_mape_ratio_warning": ("citation",
+        "recursive rollouts start losing to direct strategies (Makridakis et "
+        "al. 2022, M5), as cited by the manifest"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

@@ -98,7 +98,19 @@ DEFAULT_THRESHOLDS = {
     "drift_total_change_warning": 0.05,
     "drift_p_warning": 0.05,
 }
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "train_test_overlap_warning": ("definition", "threshold 0: any occurrence is reported"),
+    "subgroup_disparity_p_warning": ("convention", "conventional significance level alpha = 0.05"),
+    "failure_clustering_p_warning": ("convention", "conventional significance level alpha = 0.05"),
+    "drift_p_warning": ("convention", "conventional significance level alpha = 0.05"),
+    "calibration_bin_gap_warning": ("citation",
+        "'reliably miscalibrated' bins (Guo et al. 2017, On Calibration of "
+        "Modern Neural Networks), as cited by the manifest"),
+    "decision_threshold_current": ("setting", "operating threshold of your classifier (default 0.5)"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:

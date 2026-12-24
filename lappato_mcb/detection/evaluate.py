@@ -16,7 +16,7 @@ from typing import Any
 from ..foundation.concurrency import offload
 from ..foundation.settings import Settings, get_settings
 from ..foundation.structured_logging import get_logger
-from ..foundation.thresholds import threshold_scope
+from ..foundation.thresholds import TABLES, record_reads, threshold_scope
 from ..foundation.tracing import span
 from ..validation.evidence import check_evidence, spec_for_evidence
 
@@ -58,6 +58,10 @@ class Detection:
             when not given (``insufficient`` is only set by detection).
         composite: True for a rule over other detections (manifest key
             ``composite``); it has no evidence file and is not structural.
+        thresholds: Thresholds the check (and the grader, when it fired)
+            read: ``{name: {"value", "default", "overridden", "kind", "source"}}``,
+            ``kind`` being where the default comes from
+            (:data:`lappato_mcb.foundation.thresholds.SOURCE_KINDS`).
     """
 
     weakness: str
@@ -72,6 +76,7 @@ class Detection:
     input_problems: list[str] = field(default_factory=list)
     status: str = ""
     composite: bool = False
+    thresholds: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.status:
@@ -304,8 +309,12 @@ def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
                 input_problems=list(found["problems"]),
                 status="invalid_input" if found["problems"] else "insufficient",
             )
-    result, error = _run_check(weakness, checkpoints)
-    active = bool(result)
+    with record_reads() as reads:
+        result, error = _run_check(weakness, checkpoints)
+        active = bool(result)
+        severity = grade(weakness, checkpoints, settings) if active else ""
+        summary = summarise(weakness, checkpoints) if active else {}
+    used = _thresholds_used(reads)
     if result is None and not error:
         return Detection(
             weakness=weakness["id"],
@@ -315,6 +324,7 @@ def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
             evidence_present=True,
             active=False,
             status="insufficient",
+            thresholds=used,
         )
     return Detection(
         weakness=weakness["id"],
@@ -323,10 +333,22 @@ def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
         structural=path is None,
         evidence_present=True if path is None else path.exists(),
         active=active,
-        severity=grade(weakness, checkpoints, settings) if active else "",
-        evidence_summary=summarise(weakness, checkpoints) if active else {},
+        severity=severity,
+        evidence_summary=summary,
         error=error,
+        thresholds=used,
     )
+
+
+def _thresholds_used(reads: dict[tuple[str, str], Any]) -> dict[str, dict[str, Any]]:
+    """Value and provenance of every threshold read, keyed by name."""
+    out: dict[str, dict[str, Any]] = {}
+    for (domain, name), value in reads.items():
+        table = TABLES.get(domain)
+        info = table.describe(name) if table is not None else {"default": None, "kind": "unsourced",
+                                                                "source": ""}
+        out[name] = {**info, "value": value, "overridden": value != info.get("default")}
+    return out
 
 
 def detect(

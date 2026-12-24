@@ -24,7 +24,14 @@ DEFAULT_THRESHOLDS = {
     "min_propensity_warning": 0.05,
     "placebo_effect_abs_warning": 0.05,
 }
-THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS)
+# Where each default comes from (kinds: foundation.thresholds.SOURCE_KINDS);
+# a threshold not listed here is reported as unsourced.
+THRESHOLD_SOURCES = {
+    "standardized_mean_difference_warning": ("citation",
+        "absolute standardized difference above 0.1 marks covariate imbalance "
+        "(Austin 2009, Statistics in Medicine 28)"),
+}
+THRESHOLDS = ThresholdTable(__name__.rsplit(".", 1)[-1], DEFAULT_THRESHOLDS, THRESHOLD_SOURCES)
 
 
 def override_thresholds(overrides: Mapping[str, float]) -> None:
