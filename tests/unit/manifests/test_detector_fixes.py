@@ -114,3 +114,89 @@ def test_overlap_share_is_over_the_test_set(tmp_path):
     assert ph._train_test_overlap_detected(p) is True
     p.write_text("id,train,test\na,1,0\nb,0,1\n")
     assert ph._train_test_overlap_detected(p) is False
+
+
+# ******************************************************************************
+# ** CALIBRATION: ECE, NOT BRIER ALONE; RELIABILITY CURVE
+# ******************************************************************************
+
+
+def _status(domain, folder, files):
+    from lappato_mcb import manifests
+    from lappato_mcb.detection import detect
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return {d.weakness: d for d in detect(manifests.get(domain)[0], folder)}
+
+
+def test_brier_alone_is_not_miscalibration(tmp_path):
+    # 2.1: Brier 0.25 with ECE 0 fired probability_calibration
+    d = _status("tabular_generic", tmp_path, {"tabular_calibration.csv": "brier,ece\n0.25,0\n"})
+    assert d["probability_calibration"].status == "passed"
+    d = _status("tabular_generic", tmp_path, {"tabular_calibration.csv": "brier\n0.25\n"})
+    assert d["probability_calibration"].status == "insufficient"
+    d = _status("tabular_generic", tmp_path, {"tabular_calibration.csv": "brier,ece\n0.05,0.08\n"})
+    assert d["probability_calibration"].status == "detected"
+
+
+def test_subgroup_calibration_gap_needs_ece(tmp_path):
+    d = _status("fairness", tmp_path, {"fairness_calibration.csv": "group,brier\na,0.05\nb,0.30\n"})
+    assert d["subgroup_calibration_gap"].status == "invalid_input"   # 2.1 read Brier as ECE
+    d = _status("fairness", tmp_path, {"fairness_calibration.csv": "group,ece\na,0.01\nb,0.12\n"})
+    assert d["subgroup_calibration_gap"].status == "detected"
+
+
+def test_wilson_interval_reference_values():
+    from lappato_mcb.foundation.stats import wilson_interval
+    lo, hi = wilson_interval(8, 10)
+    assert (round(lo, 4), round(hi, 4)) == (0.4902, 0.9433)
+    lo, hi = wilson_interval(0, 10)
+    assert lo == 0.0 and round(hi, 4) == 0.2775
+
+
+def test_murphy_identity_on_binned_forecast():
+    from lappato_mcb.foundation.stats import reliability_decomposition
+    bins = [(40, 0.1, 0.15), (30, 0.5, 0.40), (30, 0.9, 0.80)]
+    d = reliability_decomposition(bins)
+    total = sum(n for n, _, _ in bins)
+    direct = sum(n * (o * (1 - c) ** 2 + (1 - o) * c ** 2) for n, c, o in bins) / total
+    assert abs(d["brier_binned"] - direct) < 1e-12
+    assert abs(d["ece"] - (40 * 0.05 + 30 * 0.10 + 30 * 0.10) / 100) < 1e-12
+
+
+def test_bin_gap_summary_reports_the_curve(tmp_path):
+    p = _csv(tmp_path, "pipeline_reliability_diagram.csv",
+             "bin_lo,bin_hi,count,mean_confidence,accuracy\n0.0,0.5,200,0.30,0.31\n0.5,1.0,200,0.90,0.70\n")
+    s = ph._calibration_bin_gap_summary(p)
+    assert s["n_bins"] == 2 and len(s["bins"]) == 2
+    assert s["bins"][0]["confidence_outside_ci"] is False
+    assert s["bins"][1]["confidence_outside_ci"] is True
+    assert s["bins_outside_ci"] == 1
+    assert abs(s["ece"] - 0.105) < 1e-9
+
+
+# ******************************************************************************
+# ** DECISION THRESHOLD: GAIN OVER THE CURRENT THRESHOLD, TIES
+# ******************************************************************************
+
+
+def _predictions(tmp_path, pairs):
+    lines = ["item_id,y_true,p_positive"] + [f"i{k},{y},{p}" for k, (y, p) in enumerate(pairs)]
+    return _csv(tmp_path, "pipeline_predictions_with_probs.csv", "\n".join(lines) + "\n")
+
+
+def test_perfect_classifier_is_not_told_to_move(tmp_path):
+    # 2.1: best threshold 0.15 (first of the J = 1 plateau), distance 0.35, fired
+    p = _predictions(tmp_path, [(1, 0.95)] * 50 + [(0, 0.05)] * 50)
+    assert ph._decision_threshold_suboptimal(p) is False
+    s = ph._decision_threshold_summary(p)
+    assert s["best_threshold"] == 0.5 and s["youden_j_gain"] == 0.0
+
+
+def test_shifted_scores_fire_with_a_gain(tmp_path):
+    # positives score 0.35-0.45: at 0.5 they are all missed, at 0.30 all caught
+    p = _predictions(tmp_path, [(1, 0.40)] * 40 + [(0, 0.10)] * 40)
+    assert ph._decision_threshold_suboptimal(p) is True
+    s = ph._decision_threshold_summary(p)
+    assert s["youden_j_at_current"] == 0.0 and s["best_youden_j"] == 1.0
+    assert s["best_threshold"] == 0.4      # the J = 1 threshold closest to 0.5

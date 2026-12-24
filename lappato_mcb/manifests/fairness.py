@@ -52,11 +52,16 @@ def _equal_opportunity_summary(path: Path) -> dict:
 
 
 def _calibration_gap(path: Path) -> bool:
-    return spread(path, "ece", "brier") > THRESHOLDS["calibration_gap_warning"]
+    """Spread of per-subgroup ECE.
+
+    2.1 fell back to the Brier score, whose subgroup differences also reflect
+    different base rates (the uncertainty term), not only calibration.
+    """
+    return spread(path, "ece") > THRESHOLDS["calibration_gap_warning"]
 
 
 def _calibration_summary(path: Path) -> dict:
-    return summary(path, "calibration_gap", spread(path, "ece", "brier"))
+    return summary(path, "calibration_gap", spread(path, "ece"))
 
 
 # ******************************************************************************
@@ -106,7 +111,7 @@ MANIFEST = [
         "transplant": "Report calibration curves by subgroup and compare multi-calibration or subgroup recalibration.",
         "why_it_matters": "Equal scores should mean comparable risk across groups.",
         "next_checks": ["Plot reliability by group.", "Compare subgroup recalibration."],
-        "success_criteria": ["Subgroup ECE/Brier gap falls below 0.05."],
+        "success_criteria": ["Subgroup ECE gap falls below 0.05."],
         "references": ["calibration fairness", "multi-calibration", "risk prediction"],
     },
     {

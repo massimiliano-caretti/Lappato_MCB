@@ -42,11 +42,11 @@ caso osservato e un controllo di segno opposto.
    generale: ogni alias dichiarato viene letto.
 8. [x] **Sovrapposizione train/test con entrambi i denominatori**, ID distinti e
    righe di test, con i conteggi.
-9. **Calibrazione.** Brier separato da ECE, decomposizione di Murphy
+9. [x] **Calibrazione.** Brier separato da ECE, decomposizione di Murphy
    (affidabilità, risoluzione, incertezza), curva di affidabilità con conteggi
    per bin, numero di bin dichiarato. Oggi Brier 0,25 con ECE 0 viene segnalato
    come problema di calibrazione.
-10. **Soglia decisionale.** Si misura il guadagno rispetto alla soglia corrente
+10. [x] **Soglia decisionale.** Si misura il guadagno rispetto alla soglia corrente
     e si gestiscono i pareggi. Il classificatore perfetto non deve più essere
     segnalato. Avviso se la soglia è scelta sullo stesso insieme di test.
 11. **Drift.**

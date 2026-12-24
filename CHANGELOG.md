@@ -68,6 +68,28 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
 - **Train/test overlap (pipeline_health)** is the share of test ids that are
   also in train; it was divided by every id listed, so it fell as train ids
   were added. The summary reports the counts and both shares.
+- **Brier score read as calibration.** `probability_calibration`
+  (tabular_generic) fired on Brier > 0.10 even with ECE 0 (Brier 0.25, ECE 0
+  fired). It now fires on ECE only; a file with a Brier score and no ECE gives
+  the status `insufficient`, because the Brier score mixes calibration with
+  discrimination and the base rate (Murphy 1973). `subgroup_calibration_gap`
+  (fairness) compares ECE only; the schema had declared `brier` as an alias of
+  `ece`, now a separate optional column. The WDBC Brier rule keeps its
+  threshold but no longer calls itself a calibration finding ("Probabilistic
+  predictions are inaccurate (mean Brier > 0.10)"). An evidence check may
+  return None to report `insufficient`.
+- **Reliability curve.** The `calibration_bin_gap` summary (pipeline_health)
+  adds the bins with a 95% Wilson interval on the observed accuracy, the
+  number of bins, the count-weighted ECE and the binned Murphy decomposition
+  (reliability, resolution, uncertainty). New helpers
+  `foundation.stats.wilson_interval` and `reliability_decomposition`.
+- **Decision threshold (pipeline_health).** Among thresholds with the maximal
+  Youden's J the first one won, so a perfect classifier (J = 1 from 0.15 to
+  0.95) was told to move its threshold to 0.15. The sweep now compares with
+  the current threshold (new `decision_threshold_current`, default 0.5),
+  takes the maximum closest to it, fires only when J improves, and reports
+  the gain and a note that the optimum is estimated on the evaluated rows.
+  `y_true` and `p_positive` are bounded to [0, 1].
 
 ### Changed
 

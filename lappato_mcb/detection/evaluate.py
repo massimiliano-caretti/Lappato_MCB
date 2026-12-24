@@ -28,7 +28,8 @@ STATUSES: dict[str, str] = {
     "passed": "the evidence file was read and the statistic did not cross its threshold",
     "absent": "the evidence file does not exist, so nothing was measured",
     "invalid_input": "the evidence file failed its schema and no detector read it",
-    "insufficient": "the evidence file is valid but has no data in the columns the schema lists",
+    "insufficient": ("the evidence file is valid but cannot answer the detector's question "
+                     "(no data in the schema's columns, or the detector says the measure given is not enough)"),
     "error": "the detector raised; the weakness stays inactive",
     "reminder": "structural weakness with no evidence file: listed every cycle, never measured",
 }
@@ -120,6 +121,24 @@ def evidence_path(weakness: dict, checkpoints: Path) -> Path | None:
     return Path(checkpoints) / name if name else None
 
 
+def _run_check(weakness: dict, checkpoints: Path) -> tuple[bool | None, str]:
+    """Raw result of the evidence check: True, False, or None (cannot judge)."""
+    check = weakness.get("evidence_check")
+    path = evidence_path(weakness, checkpoints)
+    if check is None or path is None:
+        return True, ""
+    if not path.exists():
+        return False, ""
+    try:
+        result = check(path)
+    except Exception as exc:
+        _LOG.warning("evidence check raised; weakness kept inactive",
+                     extra={"event": "detector_error", "weakness": weakness.get("id")},
+                     exc_info=True)
+        return False, f"{type(exc).__name__}: {exc}"
+    return (None if result is None else bool(result)), ""
+
+
 def gate(weakness: dict, checkpoints: Path) -> tuple[bool, str]:
     """Evaluate the evidence check of one weakness.
 
@@ -131,21 +150,13 @@ def gate(weakness: dict, checkpoints: Path) -> tuple[bool, str]:
         ``(active, error)``: structural weaknesses are always active; a
         missing evidence file yields ``(False, "")`` without calling the
         check; a check that raises yields ``(False, "<Type>: <message>")``
-        (fail-closed).
+        (fail-closed). A check may return None when the file cannot answer
+        its question (for example a Brier score without ECE for a
+        calibration check): ``gate`` then gives False, and detection reports
+        the status ``insufficient``.
     """
-    check = weakness.get("evidence_check")
-    path = evidence_path(weakness, checkpoints)
-    if check is None or path is None:
-        return True, ""
-    if not path.exists():
-        return False, ""
-    try:
-        return bool(check(path)), ""
-    except Exception as exc:
-        _LOG.warning("evidence check raised; weakness kept inactive",
-                     extra={"event": "detector_error", "weakness": weakness.get("id")},
-                     exc_info=True)
-        return False, f"{type(exc).__name__}: {exc}"
+    result, error = _run_check(weakness, checkpoints)
+    return bool(result), error
 
 
 def grade(weakness: dict, checkpoints: Path, settings: Settings | None = None) -> str:
@@ -280,7 +291,18 @@ def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
                 input_problems=list(found["problems"]),
                 status="invalid_input" if found["problems"] else "insufficient",
             )
-    active, error = gate(weakness, checkpoints)
+    result, error = _run_check(weakness, checkpoints)
+    active = bool(result)
+    if result is None and not error:
+        return Detection(
+            weakness=weakness["id"],
+            title=weakness.get("title", weakness["id"]),
+            evidence=weakness.get("evidence") or None,
+            structural=False,
+            evidence_present=True,
+            active=False,
+            status="insufficient",
+        )
     return Detection(
         weakness=weakness["id"],
         title=weakness.get("title", weakness["id"]),

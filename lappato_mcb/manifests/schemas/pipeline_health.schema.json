@@ -129,8 +129,8 @@
       "description": "Per-item predicted positive-class probability and ground-truth label.  v1.6 introduced this file for the decision-threshold-suboptimal detector, which sweeps the binary cut-off and reports the Youden's-J optimum.",
       "columns": [
         {"name": "item_id", "aliases": ["id", "biopsy_id", "sample_id"], "type": "string", "required": false},
-        {"name": "y_true", "aliases": ["true", "label"], "type": "number", "required": true},
-        {"name": "p_positive", "aliases": ["p_pos", "p_tumor", "prob", "score"], "type": "number", "required": true}
+        {"name": "y_true", "aliases": ["true", "label"], "type": "number", "required": true, "minimum": 0, "maximum": 1},
+        {"name": "p_positive", "aliases": ["p_pos", "p_tumor", "prob", "score"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
       ],
       "used_by_detectors": ["decision_threshold_suboptimal"]
     },

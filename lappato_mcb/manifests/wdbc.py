@@ -196,7 +196,7 @@ MANIFEST: list[dict] = [
     },
     {
         "id": "low_calibration",
-        "title": "Probabilistic output is poorly calibrated (Brier > 0.10)",
+        "title": "Probabilistic predictions are inaccurate (mean Brier > 0.10)",
         "evidence": "wdbc_calibration.csv",
         "evidence_check": _calibration_poor,
         "evidence_summary": _calibration_summary,
@@ -212,9 +212,10 @@ MANIFEST: list[dict] = [
             "decomposition (Murphy 1973)."
         ),
         "why_it_matters": (
-            "Clinical model probabilities are often consumed as risk estimates; "
-            "poor calibration can make a well-discriminating classifier unsafe "
-            "for threshold-based decisions."
+            "Clinical model probabilities are often consumed as risk estimates. "
+            "The Brier score combines calibration, discrimination and the base "
+            "rate (Murphy 1973), so a high value is a reason to examine "
+            "calibration, not evidence of miscalibration by itself."
         ),
         "next_checks": [
             "Plot reliability diagram by fold.",

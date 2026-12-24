@@ -43,18 +43,27 @@ def override_thresholds(overrides: Mapping[str, float]) -> None:
 # ** EVIDENCE CHECKERS
 # ** Detectors, summaries and severity graders over the domain's evidence CSVs.
 # ******************************************************************************
-def _calibration_poor(path: Path) -> bool:
-    return (
-        max_value(path, "brier", "brier_score") > THRESHOLDS["brier_warning"]
-        or max_value(path, "ece") > THRESHOLDS["ece_warning"]
-    )
+def _calibration_poor(path: Path) -> bool | None:
+    """ECE above ``ece_warning``; None (insufficient) when the file has no ECE.
+
+    The Brier score mixes calibration with discrimination and with the base
+    rate (Murphy 1973: Brier = reliability - resolution + uncertainty), so a
+    high Brier score alone does not show miscalibration. Before 2.2.0 Brier
+    0.25 with ECE 0 fired this detector.
+    """
+    if not values(path, "ece"):
+        return None
+    return max_value(path, "ece") > THRESHOLDS["ece_warning"]
 
 
 def _calibration_summary(path: Path) -> dict:
+    brier = max_value(path, "brier", "brier_score")
     return {
         "rows": len(rows(path)),
-        "max_brier": round(max_value(path, "brier", "brier_score"), 4),
         "max_ece": round(max_value(path, "ece"), 4),
+        "max_brier": round(brier, 4),
+        # reported, not used to fire: Brier is not a calibration measure on its own
+        "brier_above_brier_warning": brier > THRESHOLDS["brier_warning"],
     }
 
 
@@ -108,7 +117,7 @@ MANIFEST = [
             "isotonic Platt calibration gradient boosting tabular",
         ],
         "sources": ["arXiv", "OpenAlex", "Crossref"],
-        "transplant": "Add held-out calibration and report Brier, ECE and reliability curves.",
+        "transplant": "Add held-out calibration and report ECE with its binning, reliability curves and the Brier decomposition.",
         "why_it_matters": "Poor probability calibration makes threshold-based tabular decisions brittle.",
         "next_checks": ["Plot reliability by fold.", "Compare sigmoid, isotonic and beta calibration."],
         "success_criteria": ["ECE falls below 0.05.", "Brier score improves without AUC loss."],

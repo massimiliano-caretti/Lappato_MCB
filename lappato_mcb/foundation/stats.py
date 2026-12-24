@@ -392,7 +392,68 @@ def required_sample_size_for_proportion(
     return int(math.ceil(num / (delta * delta)))
 
 
+# ******************************************************************************
+# ** INTERVALS AND CALIBRATION DECOMPOSITION
+# ******************************************************************************
+
+
+def wilson_interval(successes: float, n: float, *, confidence: float = 0.95) -> tuple[float, float]:
+    """Wilson score interval of a binomial proportion (Wilson 1927).
+
+    Better behaved than the normal (Wald) interval for small ``n`` and for
+    proportions near 0 or 1 (Brown, Cai and DasGupta, Stat. Sci. 2001).
+
+    Returns:
+        ``(low, high)``; ``(0.0, 1.0)`` when ``n`` is not positive.
+    """
+    if n <= 0:
+        return 0.0, 1.0
+    z = _normal_inv_cdf(1.0 - (1.0 - confidence) / 2.0)
+    phat = min(max(successes / n, 0.0), 1.0)
+    denom = 1.0 + z * z / n
+    centre = (phat + z * z / (2.0 * n)) / denom
+    half = z * math.sqrt(phat * (1.0 - phat) / n + z * z / (4.0 * n * n)) / denom
+    return max(0.0, centre - half), min(1.0, centre + half)
+
+
+def reliability_decomposition(bins: Sequence[tuple[float, float, float]]) -> dict[str, float]:
+    """ECE and the binned Murphy (1973) decomposition of a reliability table.
+
+    Args:
+        bins: ``(count, mean_confidence, observed_frequency)`` per bin, with
+            confidence and frequency of the positive (or predicted) class.
+
+    Returns:
+        ``n``, ``ece`` (count-weighted mean |frequency - confidence|),
+        ``reliability`` (sum of n_k/N (conf_k - freq_k)^2, lower is better),
+        ``resolution`` (sum of n_k/N (freq_k - base_rate)^2, higher is better),
+        ``uncertainty`` (base_rate (1 - base_rate)) and ``brier_binned``
+        (reliability - resolution + uncertainty). With binned confidences the
+        identity holds for the binned forecast; the Brier score of the raw
+        probabilities differs by the within-bin variance of the forecasts.
+    """
+    usable = [(n, c, o) for n, c, o in bins if n > 0]
+    total = sum(n for n, _, _ in usable)
+    if total <= 0:
+        return {"n": 0, "ece": 0.0, "reliability": 0.0, "resolution": 0.0,
+                "uncertainty": 0.0, "brier_binned": 0.0}
+    base = sum(n * o for n, _, o in usable) / total
+    rel = sum(n * (c - o) ** 2 for n, c, o in usable) / total
+    res = sum(n * (o - base) ** 2 for n, _, o in usable) / total
+    unc = base * (1.0 - base)
+    return {
+        "n": int(total),
+        "ece": sum(n * abs(o - c) for n, c, o in usable) / total,
+        "reliability": rel,
+        "resolution": res,
+        "uncertainty": unc,
+        "brier_binned": rel - res + unc,
+    }
+
+
 __all__ = [
+    "reliability_decomposition",
+    "wilson_interval",
     "chi2_p_value",
     "fisher_exact_2x2",
     "t_test_p_value",

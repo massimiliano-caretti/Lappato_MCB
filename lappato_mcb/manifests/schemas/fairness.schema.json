@@ -23,7 +23,8 @@
     "fairness_calibration.csv": {
       "description": "Per-subgroup calibration error.",
       "columns": [
-        {"name": "ece", "aliases": ["brier"], "type": "number", "required": true, "minimum": 0, "maximum": 1}
+        {"name": "ece", "aliases": [], "type": "number", "required": true, "minimum": 0, "maximum": 1},
+        {"name": "brier", "aliases": [], "type": "number", "required": false, "minimum": 0}
       ],
       "used_by_detectors": ["subgroup_calibration_gap"]
     }

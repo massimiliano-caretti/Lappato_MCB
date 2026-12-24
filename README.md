@@ -357,7 +357,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1429 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1436 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
 and `ruff check`.
@@ -394,10 +394,11 @@ of the design. Most sections are collapsed; click to expand.
    ```
 
 6. **Read the result.** Open `checkpoints/wdbc_lappato_mcb_log.md`, or run
-   `lappato-mcb get-weakness-cards --domain wdbc`. In the run of 2026-10-22 the model
-   was well calibrated (mean Brier 0.0272 < 0.10). The calibration detector therefore
+   `lappato-mcb get-weakness-cards --domain wdbc`. In the run of 2026-10-22 the mean
+   Brier score was 0.0272, below the 0.10 threshold. The Brier detector therefore
    stayed silent, and only the two structural cards appeared. That is the expected
-   behaviour, not a failure.
+   behaviour, not a failure. (A low Brier score does not by itself show good calibration:
+   it also reflects discrimination and the base rate.)
 
 ### How-to guides
 

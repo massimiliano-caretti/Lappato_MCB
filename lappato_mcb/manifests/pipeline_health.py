@@ -85,6 +85,8 @@ DEFAULT_THRESHOLDS = {
     # this distance from 0.5 (i.e. the binary decision rule is
     # operating sub-optimally for the held-out set).
     "decision_threshold_distance_warning": 0.05,
+    # operating threshold the pipeline uses; the sweep is compared with it
+    "decision_threshold_current": 0.5,
     # failure-clustering: chi-square p-value below which we declare
     # the misclassifications are NOT randomly distributed across groups.
     "failure_clustering_p_warning": 0.05,
@@ -1160,7 +1162,31 @@ def _calibration_bin_gap_present(path: Path) -> bool:
     return False
 
 
+def _reliability_bins(path: Path) -> list[dict]:
+    """The reliability curve: one entry per usable bin, with a 95% Wilson
+    interval on the observed accuracy."""
+    from ..foundation.stats import wilson_interval
+    out: list[dict] = []
+    for row in rows(path):
+        cnt  = f(row, "count", "n", "size")
+        conf = f(row, "mean_confidence", "mean_conf", "confidence", "conf")
+        acc  = f(row, "accuracy", "acc", "fraction_correct")
+        if cnt is None or conf is None or acc is None or cnt <= 0:
+            continue
+        lo, hi = wilson_interval(acc * cnt, cnt)
+        out.append({
+            "bin_lo": f(row, "bin_lo", "lo", "low"), "bin_hi": f(row, "bin_hi", "hi", "high"),
+            "count": int(cnt), "mean_confidence": round(conf, 4), "accuracy": round(acc, 4),
+            "accuracy_ci95": [round(lo, 4), round(hi, 4)],
+            "confidence_outside_ci": not (lo <= conf <= hi),
+        })
+    return out
+
+
 def _calibration_bin_gap_summary(path: Path) -> dict:
+    from ..foundation.stats import reliability_decomposition
+    bins = _reliability_bins(path)
+    murphy = reliability_decomposition([(b["count"], b["mean_confidence"], b["accuracy"]) for b in bins])
     out_rows = rows(path)
     worst = {"bin": "", "gap": 0.0, "count": 0}
     for row in out_rows:
@@ -1180,6 +1206,15 @@ def _calibration_bin_gap_summary(path: Path) -> dict:
         "max_bin_gap":     round(worst["gap"], 4),
         "worst_bin":       worst["bin"],
         "worst_bin_count": worst.get("count", 0),
+        # reliability curve and binned Murphy (1973) decomposition, added in 2.2.0
+        "n_bins":          len(bins),
+        "ece":             round(murphy["ece"], 4),
+        "reliability":     round(murphy["reliability"], 5),
+        "resolution":      round(murphy["resolution"], 5),
+        "uncertainty":     round(murphy["uncertainty"], 5),
+        "brier_binned":    round(murphy["brier_binned"], 5),
+        "bins_outside_ci": sum(b["confidence_outside_ci"] for b in bins),
+        "bins":            bins,
     }
 
 
@@ -1190,11 +1225,18 @@ def _calibration_bin_gap_summary(path: Path) -> dict:
 # (item_id, y_true, p_positive).
 # Sweeps the binary decision threshold over [0.05, 0.95] and reports the
 # one maximising Youden's J = sens(+) + sens(-) − 1.  Fires when the
-# optimum is ≥ ``decision_threshold_distance_warning`` away from 0.5.
+# optimum is ≥ ``decision_threshold_distance_warning`` away from the
+# current threshold (``decision_threshold_current``, default 0.5) and J improves.
 # Use case: would have flagged our 0.36 threshold tuning opportunity.
 
-def _decision_threshold_optimum(path: Path) -> tuple[float, float, int, int]:
-    """Sweep thresholds → (best_threshold, best_J, n_pos, n_neg)."""
+def _decision_threshold_sweep(path: Path) -> dict:
+    """Youden's J on the grid 0.05, 0.10, ..., 0.95 and at the current threshold.
+
+    Among thresholds with the maximal J the one closest to the current
+    threshold is taken, so a plateau that contains the current threshold
+    gives no gain. Before 2.2.0 the first maximum won: a perfect classifier
+    (J = 1 from 0.15 to 0.95) was told to move its threshold to 0.15.
+    """
     p_pos:  list[float] = []
     y_true: list[int]   = []
     for row in rows(path):
@@ -1204,45 +1246,58 @@ def _decision_threshold_optimum(path: Path) -> tuple[float, float, int, int]:
             continue
         p_pos.append(float(p))
         y_true.append(int(y))
-    if len(p_pos) < 10:
-        return 0.5, 0.0, 0, 0
     n_pos = sum(1 for y in y_true if y == 1)
     n_neg = sum(1 for y in y_true if y == 0)
-    if n_pos == 0 or n_neg == 0:
-        return 0.5, 0.0, n_pos, n_neg
-    best_t, best_j = 0.5, 0.0
-    # 0.05-step sweep — coarse enough for stdlib speed yet adequate.
-    t = 0.05
-    while t <= 0.95:
+    current = float(THRESHOLDS["decision_threshold_current"])
+    out = {"n_pos": n_pos, "n_neg": n_neg, "current": current, "best": current,
+           "j_current": 0.0, "j_best": 0.0, "n_at_max": 0}
+    if len(p_pos) < 10 or n_pos == 0 or n_neg == 0:
+        return out
+
+    def youden(t: float) -> float:
         tp = sum(1 for p, y in zip(p_pos, y_true) if y == 1 and p >= t)
-        fp = sum(1 for p, y in zip(p_pos, y_true) if y == 0 and p >= t)
-        tn = n_neg - fp
-        sens_p = tp / n_pos if n_pos > 0 else 0.0
-        sens_n = tn / n_neg if n_neg > 0 else 0.0
-        j = sens_p + sens_n - 1.0
-        if j > best_j:
-            best_j, best_t = j, float(t)
-        t += 0.05
-    return best_t, best_j, n_pos, n_neg
+        tn = sum(1 for p, y in zip(p_pos, y_true) if y == 0 and p < t)
+        return tp / n_pos + tn / n_neg - 1.0
+
+    grid = [k / 20 for k in range(1, 20)]
+    js = {t: youden(t) for t in grid}
+    j_max = max(js.values())
+    at_max = [t for t in grid if js[t] >= j_max - 1e-12]
+    j_current = youden(current)
+    best = current if j_current >= j_max - 1e-12 else min(at_max, key=lambda t: (abs(t - current), t))
+    out.update(best=best, j_current=j_current, j_best=max(j_max, j_current), n_at_max=len(at_max))
+    return out
+
+
+def _decision_threshold_optimum(path: Path) -> tuple[float, float, int, int]:
+    """(best_threshold, best_J, n_pos, n_neg); see :func:`_decision_threshold_sweep`."""
+    s = _decision_threshold_sweep(path)
+    return s["best"], s["j_best"], s["n_pos"], s["n_neg"]
 
 
 def _decision_threshold_suboptimal(path: Path) -> bool:
-    best_t, _, n_pos, n_neg = _decision_threshold_optimum(path)
-    if n_pos == 0 or n_neg == 0:
+    s = _decision_threshold_sweep(path)
+    if s["n_pos"] == 0 or s["n_neg"] == 0:
         return False
     delta = float(THRESHOLDS["decision_threshold_distance_warning"])
-    return abs(best_t - 0.5) >= delta
+    return abs(s["best"] - s["current"]) >= delta and s["j_best"] > s["j_current"]
 
 
 def _decision_threshold_summary(path: Path) -> dict:
-    best_t, best_j, n_pos, n_neg = _decision_threshold_optimum(path)
+    s = _decision_threshold_sweep(path)
     return {
-        "rows":            n_pos + n_neg,
-        "n_positive":      n_pos,
-        "n_negative":      n_neg,
-        "best_threshold":  round(best_t, 3),
-        "best_youden_j":   round(best_j, 4),
-        "distance_from_05": round(abs(best_t - 0.5), 3),
+        "rows":                s["n_pos"] + s["n_neg"],
+        "n_positive":          s["n_pos"],
+        "n_negative":          s["n_neg"],
+        "current_threshold":   s["current"],
+        "youden_j_at_current": round(s["j_current"], 4),
+        "best_threshold":      round(s["best"], 3),
+        "best_youden_j":       round(s["j_best"], 4),
+        "youden_j_gain":       round(s["j_best"] - s["j_current"], 4),
+        "thresholds_at_max":   s["n_at_max"],
+        "distance_from_current": round(abs(s["best"] - s["current"]), 3),
+        "note": ("The optimum is estimated on these same rows; confirm it on an "
+                 "independent split before adopting it."),
     }
 
 
