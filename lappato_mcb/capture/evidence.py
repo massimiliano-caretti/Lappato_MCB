@@ -16,7 +16,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import os
-import tempfile
+import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -70,16 +70,17 @@ class CaptureReport:
 def _write(report: CaptureReport, filename: str, columns: list[str], rows: list[dict]) -> None:
     """Write atomically (a reader never sees a half-written file), then validate."""
     path = report.checkpoints / filename
-    fd, tmp = tempfile.mkstemp(prefix=f".{filename}.", dir=report.checkpoints)
+    # a fresh name opened with "x" respects the umask (mkstemp would create the file 0600)
+    tmp = report.checkpoints / f".{filename}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     try:
-        with os.fdopen(fd, "w", newline="", encoding="utf-8") as fh:
+        with tmp.open("x", newline="", encoding="utf-8") as fh:
             writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
             writer.writeheader()
             for row in rows:
                 writer.writerow({k: _cell(v) for k, v in row.items()})
         os.replace(tmp, path)
     except BaseException:
-        Path(tmp).unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
         raise
     report.written[filename] = len(rows)
     report.skipped.pop(filename, None)

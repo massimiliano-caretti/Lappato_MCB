@@ -34,6 +34,10 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   rows copied into train and a constant feature; the copied rows are found,
   the constant feature (1 of 31) stays below `dead_feature_share_warning`.
 - CI job running the capture tests with scikit-learn and SciPy.
+- Evidence files are written through a temporary file created with the
+  process umask, so they get the same permissions as any other file the
+  pipeline writes (an earlier draft used `tempfile.mkstemp`, which creates
+  files readable only by their owner).
 - **Provenance of every threshold.** `ThresholdTable` takes a
   `THRESHOLD_SOURCES` mapping; each default is a `citation`, `convention`,
   `definition` (threshold 0: any occurrence), `demo`, `setting` or

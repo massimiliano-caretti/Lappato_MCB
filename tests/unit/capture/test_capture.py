@@ -177,3 +177,13 @@ def test_files_are_replaced_atomically(tmp_path):
     capture_evidence(tmp_path, y_true=[0, 1])
     assert sum(int(r["count"]) for r in _read(tmp_path / "pipeline_class_counts.csv")) == 2
     assert not [p for p in tmp_path.iterdir() if p.name.startswith(".")]
+
+
+def test_files_get_the_usual_permissions(tmp_path):
+    import os
+    import stat
+    capture_evidence(tmp_path, y_true=[0, 1])
+    mode = stat.S_IMODE((tmp_path / "pipeline_class_counts.csv").stat().st_mode)
+    umask = os.umask(0)
+    os.umask(umask)
+    assert mode == 0o666 & ~umask
