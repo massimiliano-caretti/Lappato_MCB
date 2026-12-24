@@ -65,8 +65,12 @@ caso osservato e un controllo di segno opposto.
       (survival) e nel KS per feature (tabular_generic).
     - `underpowered_cohort` calcolato per split.
     - Nessuna affermazione sulla potenza ricavata dai soli conteggi.
-13. **Incertezza nei riepiloghi.** Intervalli di Wilson per le proporzioni,
-    effect size dove sono calcolabili, metodo dichiarato.
+13. [x] **Incertezza nei riepiloghi.** Intervalli di Wilson per le proporzioni,
+    effect size dove sono calcolabili, metodo dichiarato. Fatto dove l'evidenza
+    ha conteggi o valori ripetuti (seed, disaccordo, prevalenza, pendenza del
+    drift, sottogruppi, bin di calibrazione, minoritaria per split). Le
+    proporzioni su elenchi completi restano senza intervallo; le metriche
+    fornite senza n (AUC esterna, gap accuracy/BAC) non ne possono avere.
 14. **Casi di controllo per ogni detector.** Ognuno dei 154 detector che leggono
     un CSV, e la regola composita, ha un caso positivo e uno negativo costruiti, eseguiti in CI.
 

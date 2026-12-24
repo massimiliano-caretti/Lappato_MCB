@@ -311,3 +311,44 @@ def test_minority_per_split_needs_a_split_column(tmp_path):
     p = _csv(tmp_path, "pipeline_class_counts.csv", "class,count\nA,50\nB,40\n")
     assert ph._underpowered_cohort_present(p) is None
     assert ph._small_minority_class(p) is True
+
+
+# ******************************************************************************
+# ** UNCERTAINTY IN THE SUMMARIES
+# ******************************************************************************
+
+
+def test_seed_spread_reports_its_interval(tmp_path):
+    p = _csv(tmp_path, "pipeline_cv_metrics.csv", "seed,auc\n1,0.80\n2,0.84\n3,0.88\n")
+    out = ph._seed_variance_summary(p)
+    assert out["metric"] == "auc" and out["metric_std"] == 0.04
+    assert out["metric_std_ci95"] == (0.0208, 0.2514)
+    assert "chi-square" in out["method"]
+
+
+def test_label_disagreement_reports_counts_and_interval(tmp_path):
+    p = _csv(tmp_path, "pipeline_label_noise.csv",
+             "item,annotators_agree\n" + "".join(f"{i},{0 if i < 12 else 1}\n" for i in range(100)))
+    out = ph._label_noise_summary(p)
+    assert (out["items_disagree"], out["items_flagged"]) == (12, 100)
+    low, high = out["disagreement_rate_ci95"]
+    assert low < 0.12 < high
+    q = _csv(tmp_path, "pipeline_label_noise.csv", "disagreement_rate\n0.2\n")
+    assert "no interval" in ph._label_noise_summary(q)["method"]
+
+
+def test_prevalence_gap_reports_difference_interval_and_effect_size(tmp_path):
+    p = _csv(tmp_path, "pipeline_class_counts.csv",
+             "split,class,count\ntrain,pos,30\ntrain,neg,70\ntest,pos,10\ntest,neg,90\n")
+    gap = ph._prevalence_shift_summary(p)["largest_gap"]
+    # Two classes: pos 0.3 vs 0.1 and neg 0.9 vs 0.7 tie; the first class in order is kept.
+    assert gap["class"] == "neg" and gap["splits"] == ("test", "train")
+    assert gap["difference"] == 0.2
+    assert gap["difference_ci95"] == (0.09, 0.3058)
+    assert gap["cohens_h"] == 0.5158
+
+
+def test_drift_slope_reports_its_interval(tmp_path):
+    p = _csv(tmp_path, "pipeline_metric_history.csv",
+             "cycle,primary_metric\n0,0.0\n1,1.1\n2,1.9\n3,3.2\n4,3.9\n")
+    assert ph._cross_cycle_drift_summary(p)["slope_ci95"] == (0.839603, 1.140397)

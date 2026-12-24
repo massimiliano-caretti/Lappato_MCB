@@ -186,8 +186,11 @@ def _small_minority_class_summary(path: Path) -> dict:
 # ******************************************************************************
 # ** DETECTOR 2 — HIGH CROSS-SEED VARIANCE
 # ******************************************************************************
+_SEED_METRICS = ("balanced_accuracy", "bac", "f1", "auc", "accuracy")
+
+
 def _seed_metric_values(path: Path) -> list[float]:
-    return values(path, "balanced_accuracy", "bac", "f1", "auc", "accuracy")
+    return values(path, *_SEED_METRICS)
 
 
 def _high_cross_seed_variance(path: Path) -> bool:
@@ -196,8 +199,17 @@ def _high_cross_seed_variance(path: Path) -> bool:
 
 
 def _seed_variance_summary(path: Path) -> dict:
+    from ..foundation.stats import stdev_interval
     vals = _seed_metric_values(path)
-    return {"rows": len(vals), "metric_std": round(_stdev(vals), 4)}
+    sd = _stdev(vals)
+    out = {"rows": len(vals), "metric": column_used(path, *_SEED_METRICS),
+           "metric_std": round(sd, 4)}
+    if len(vals) >= 2:
+        low, high = stdev_interval(sd, len(vals))
+        out.update({"metric_mean": round(mean(vals), 4),
+                    "metric_std_ci95": (round(low, 4), round(high, 4)),
+                    "method": "sample SD over seeds; chi-square interval, assumes normal scores"})
+    return out
 
 
 # ******************************************************************************
@@ -386,16 +398,11 @@ def _train_test_overlap_summary(path: Path) -> dict:
 # ******************************************************************************
 # ** DETECTOR 10 — LABEL NOISE / INTER-ANNOTATOR DISAGREEMENT
 # ******************************************************************************
-def _label_disagreement_rate(path: Path) -> float:
-    direct = values(path, "disagreement", "disagreement_rate", "noise_rate")
-    if direct:
-        return max(direct)
-    items = rows(path)
-    if not items:
-        return 0.0
+def _label_disagreement_counts(path: Path) -> tuple[int, int]:
+    """(items whose annotators disagree, items with an agreement flag)."""
     bad = 0
     total = 0
-    for row in items:
+    for row in rows(path):
         v = row.get("annotators_agree") or row.get("agree")
         if v is None or v == "":
             continue
@@ -405,6 +412,14 @@ def _label_disagreement_rate(path: Path) -> float:
                 bad += 1
         except (TypeError, ValueError):
             continue
+    return bad, total
+
+
+def _label_disagreement_rate(path: Path) -> float:
+    direct = values(path, "disagreement", "disagreement_rate", "noise_rate")
+    if direct:
+        return max(direct)
+    bad, total = _label_disagreement_counts(path)
     return (bad / total) if total else 0.0
 
 
@@ -413,7 +428,18 @@ def _label_noise_detected(path: Path) -> bool:
 
 
 def _label_noise_summary(path: Path) -> dict:
-    return summary(path, "disagreement_rate", _label_disagreement_rate(path))
+    from ..foundation.stats import wilson_interval
+    out = summary(path, "disagreement_rate", _label_disagreement_rate(path))
+    if values(path, "disagreement", "disagreement_rate", "noise_rate"):
+        out["method"] = "rate supplied by the pipeline; no count, no interval"
+        return out
+    bad, total = _label_disagreement_counts(path)
+    if total:
+        low, high = wilson_interval(bad, total)
+        out.update({"items_disagree": bad, "items_flagged": total,
+                    "disagreement_rate_ci95": (round(low, 4), round(high, 4)),
+                    "method": "share of items whose annotators disagree; 95% Wilson interval"})
+    return out
 
 
 # ******************************************************************************
@@ -476,7 +502,7 @@ def _prediction_distribution_summary(path: Path) -> dict:
 def _prevalence_by_split(path: Path) -> dict[str, dict[str, float]]:
     out: dict[str, dict[str, float]] = {}
     for row in rows(path):
-        split = (row.get("split") or row.get("set") or "").strip().lower()
+        split = text(row, "split", "set").lower()
         cls = text(row, *_CLASS_COLUMNS)
         cnt = f(row, "count", "support", "n", "size")
         if not split or cls in ("",) or cnt is None:
@@ -509,8 +535,36 @@ def _train_eval_prevalence_shift(path: Path) -> bool:
     return _max_prevalence_delta(path) > THRESHOLDS["prevalence_shift_warning"]
 
 
+def _largest_prevalence_gap(path: Path) -> dict | None:
+    """Class and pair of splits with the largest prevalence difference."""
+    from ..foundation.stats import cohens_h, newcombe_difference
+    by_split = _prevalence_by_split(path)
+    best: dict | None = None
+    sizes = {s: sum(d.values()) for s, d in by_split.items()}
+    classes = sorted(set().union(*(d.keys() for d in by_split.values()))) if by_split else []
+    for cls in classes:
+        for a in by_split:
+            for b in by_split:
+                if a == b or sizes[a] <= 0 or sizes[b] <= 0:
+                    continue
+                ka, kb = by_split[a].get(cls, 0.0), by_split[b].get(cls, 0.0)
+                d, low, high = newcombe_difference(ka, sizes[a], kb, sizes[b])
+                if d > 0 and (best is None or d > best["difference"]):
+                    best = {"class": cls, "splits": (a, b),
+                            "prevalence": (round(ka / sizes[a], 4), round(kb / sizes[b], 4)),
+                            "difference": d, "difference_ci95": (round(low, 4), round(high, 4)),
+                            "cohens_h": round(cohens_h(ka / sizes[a], kb / sizes[b]), 4)}
+    return best
+
+
 def _prevalence_shift_summary(path: Path) -> dict:
-    return summary(path, "max_prevalence_delta", _max_prevalence_delta(path))
+    out = summary(path, "max_prevalence_delta", _max_prevalence_delta(path))
+    gap = _largest_prevalence_gap(path)
+    if gap:
+        gap["difference"] = round(gap["difference"], 4)
+        out.update({"largest_gap": gap,
+                    "method": "difference of proportions with the Newcombe hybrid score interval; Cohen's h"})
+    return out
 
 
 # ******************************************************************************
@@ -1433,12 +1487,14 @@ def _cross_cycle_drift_summary(path: Path) -> dict:
     xs, ys = _cross_cycle_drift_series(path)
     if len(xs) < 2:
         return {"rows": len(xs)}
-    from ..foundation.stats import linear_regression_slope_p
+    from ..foundation.stats import linear_regression_slope_p, slope_interval
     slope, intercept, p = linear_regression_slope_p(xs, ys)
+    ci = slope_interval(xs, ys)
     return {
         "rows":          len(xs),
         "n_cycles":      int(max(xs) - min(xs)) if xs else 0,
         "slope":         round(slope, 6),
+        "slope_ci95":    (round(ci[0], 6), round(ci[1], 6)) if ci else None,
         "p_value":       round(p, 6),
         "metric_range":  round((max(ys) - min(ys)) if ys else 0.0, 4),
     }

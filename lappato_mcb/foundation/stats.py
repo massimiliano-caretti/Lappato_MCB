@@ -416,6 +416,90 @@ def wilson_interval(successes: float, n: float, *, confidence: float = 0.95) -> 
     return max(0.0, centre - half), min(1.0, centre + half)
 
 
+def _bisect(fn, low: float, high: float, target: float, *, increasing: bool = True) -> float:
+    """Root of fn(x) = target on [low, high] for a monotone fn, by halving."""
+    for _ in range(200):
+        mid = (low + high) / 2.0
+        if (fn(mid) < target) == increasing:
+            low = mid
+        else:
+            high = mid
+        if high - low <= 1e-12 * max(1.0, abs(mid)):
+            break
+    return (low + high) / 2.0
+
+
+def t_quantile(q: float, dof: float) -> float:
+    """Quantile of Student's t with ``dof`` degrees of freedom (0 < q < 1)."""
+    if q == 0.5:
+        return 0.0
+    if q < 0.5:
+        return -t_quantile(1.0 - q, dof)
+    # P(T > t) = p_two_sided(t) / 2 decreases in t.
+    upper = 1.0
+    while t_test_p_value(upper, int(dof)) / 2.0 > 1.0 - q:
+        upper *= 2.0
+    return _bisect(lambda t: t_test_p_value(t, int(dof)) / 2.0, 0.0, upper, 1.0 - q, increasing=False)
+
+
+def chi2_quantile(q: float, dof: float) -> float:
+    """Quantile of the chi-square distribution with ``dof`` degrees of freedom."""
+    upper = max(1.0, dof)
+    while _gammp(dof / 2.0, upper / 2.0) < q:
+        upper *= 2.0
+    return _bisect(lambda x: _gammp(dof / 2.0, x / 2.0), 0.0, upper, q)
+
+
+def stdev_interval(sd: float, n: int, *, confidence: float = 0.95) -> tuple[float, float]:
+    """Interval of a standard deviation from ``n`` normal observations.
+
+    sqrt((n − 1) s² / χ²) at the two tail quantiles; assumes normality.
+    ``(0.0, inf)`` when n < 2.
+    """
+    if n < 2:
+        return 0.0, math.inf
+    alpha = 1.0 - confidence
+    k = n - 1
+    return (math.sqrt(k * sd * sd / chi2_quantile(1.0 - alpha / 2.0, k)),
+            math.sqrt(k * sd * sd / chi2_quantile(alpha / 2.0, k)))
+
+
+def slope_interval(xs: Sequence[float], ys: Sequence[float], *,
+                   confidence: float = 0.95) -> tuple[float, float] | None:
+    """OLS slope ± t quantile × standard error; None with fewer than 3 points."""
+    n = len(xs)
+    if n < 3 or len(ys) != n:
+        return None
+    mean_x, mean_y = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    if sxx <= 0.0:
+        return None
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / sxx
+    intercept = mean_y - slope * mean_x
+    sse = sum((y - intercept - slope * x) ** 2 for x, y in zip(xs, ys))
+    half = t_quantile(1.0 - (1.0 - confidence) / 2.0, n - 2) * math.sqrt(sse / (n - 2) / sxx)
+    return slope - half, slope + half
+
+
+def newcombe_difference(k1: float, n1: float, k2: float, n2: float, *,
+                        confidence: float = 0.95) -> tuple[float, float, float]:
+    """p1 − p2 with the Newcombe (1998, method 10) hybrid score interval.
+
+    Built from the two Wilson intervals; returns ``(difference, low, high)``.
+    """
+    p1, p2 = k1 / n1, k2 / n2
+    l1, u1 = wilson_interval(k1, n1, confidence=confidence)
+    l2, u2 = wilson_interval(k2, n2, confidence=confidence)
+    d = p1 - p2
+    return (d, d - math.sqrt((p1 - l1) ** 2 + (u2 - p2) ** 2),
+            d + math.sqrt((u1 - p1) ** 2 + (p2 - l2) ** 2))
+
+
+def cohens_h(p1: float, p2: float) -> float:
+    """Cohen's h effect size of two proportions: 2 asin √p1 − 2 asin √p2."""
+    return 2.0 * math.asin(math.sqrt(p1)) - 2.0 * math.asin(math.sqrt(p2))
+
+
 def reliability_decomposition(bins: Sequence[tuple[float, float, float]]) -> dict[str, float]:
     """ECE and the binned Murphy (1973) decomposition of a reliability table.
 
@@ -492,7 +576,13 @@ def ks_two_sample_p(d: float, n1: float, n2: float) -> float:
 
 
 __all__ = [
+    "chi2_quantile",
+    "cohens_h",
     "holm_adjust",
+    "newcombe_difference",
+    "slope_interval",
+    "stdev_interval",
+    "t_quantile",
     "ks_two_sample_p",
     "reliability_decomposition",
     "wilson_interval",

@@ -145,6 +145,21 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
   statement. The syndrome text cited "Riley et al., BMJ 2019"; the papers are
   Stat Med 2019 and BMJ 2020. `min_minority_n` (1000) still has no cited
   source (TODO item 18).
+- **Uncertainty in the summaries (pipeline_health).** Where the evidence
+  holds counts or repeated values, the summary now gives an interval and the
+  method: `high_cross_seed_variance` reports the metric used, its mean, and a
+  95% chi-square interval of the SD across seeds (assumes normal scores; SD
+  0.04 from 3 seeds gives 0.021–0.251); `label_noise` reports the disagreeing
+  and flagged items with a 95% Wilson interval (a supplied rate is marked as
+  having no interval); `train_eval_prevalence_shift` reports the class and
+  pair of splits with the largest prevalence difference, its Newcombe hybrid
+  score interval and Cohen's h; `cross_cycle_drift` reports the 95% interval
+  of the slope. The firing rules are unchanged. Proportions over a complete
+  list (overlapping ids, studies without a correction) get no interval: they
+  are counts, not estimates. New helpers in `foundation.stats`:
+  `t_quantile`, `chi2_quantile`, `stdev_interval`, `slope_interval`,
+  `newcombe_difference`, `cohens_h`, checked against SciPy 1.17 and
+  statsmodels with and without SciPy installed.
 
 ### Changed
 
