@@ -137,20 +137,21 @@ def _value_problem(raw: str, col_spec: dict) -> str | None:
     return None
 
 
-def _scan(path: Path, checks: list[tuple[str, dict]]) -> tuple[list[str], int, list[str]]:
-    """Read the whole file: header, number of data rows, value problems."""
+def _scan(path: Path, checks: list[tuple[str, dict]]) -> tuple[int, int, list[str]]:
+    """Read the whole file: data rows, non-missing cells in the checked columns, value problems."""
     problems: dict[str, list[str]] = {}
     counts: dict[str, int] = {}
-    n_rows = 0
+    n_rows = n_values = 0
     with path.open(newline="", encoding="utf-8") as fh:
         reader = csv.DictReader(fh)
-        header = list(reader.fieldnames or [])
         for line, row in enumerate(reader, start=2):
             n_rows += 1
             for column, col_spec in checks:
                 raw = row.get(column)
                 if raw is None:
                     continue
+                if raw.strip().lower() not in _MISSING:
+                    n_values += 1
                 why = _value_problem(raw, col_spec)
                 if why is None:
                     continue
@@ -162,7 +163,7 @@ def _scan(path: Path, checks: list[tuple[str, dict]]) -> tuple[list[str], int, l
         extra = counts[column] - len(items)
         tail = f" (and {extra} more)" if extra > 0 else ""
         out.append(f"column {column!r}: " + "; ".join(items) + tail)
-    return header, n_rows, out
+    return n_rows, n_values, out
 
 
 def _header(path: Path) -> list[str]:
@@ -174,7 +175,8 @@ def validate_file(path: Path, file_spec: dict) -> dict:
     """Validate a single CSV against its file spec entry.
 
     Returns:
-        ``file``, ``present``, ``rows`` (data rows), ``missing_required``
+        ``file``, ``present``, ``rows`` (data rows), ``values`` (non-empty
+        cells in the schema's columns), ``missing_required``
         (canonical names; ``"a or b"`` for an unmet ``required_any`` group),
         ``accepted_columns``, ``extra_columns``, ``invalid_values`` (one entry
         per column, up to three offending lines each), ``type_warnings`` (same
@@ -185,6 +187,7 @@ def validate_file(path: Path, file_spec: dict) -> dict:
         "file": str(path),
         "present": path.exists(),
         "rows": 0,
+        "values": 0,
         "missing_required": [],
         "accepted_columns": [],
         "extra_columns": [],
@@ -225,12 +228,13 @@ def validate_file(path: Path, file_spec: dict) -> dict:
             missing_required.append(" or ".join(group))
 
     try:
-        _, n_rows, invalid = _scan(path, checks)
+        n_rows, n_values, invalid = _scan(path, checks)
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
-        n_rows, invalid = 0, [f"file cannot be read as UTF-8 CSV: {exc}"]
+        n_rows, n_values, invalid = 0, 0, [f"file cannot be read as UTF-8 CSV: {exc}"]
 
     result.update(
         rows=n_rows,
+        values=n_values,
         missing_required=missing_required,
         accepted_columns=accepted,
         extra_columns=[h for h in header if h not in matched_columns],
@@ -241,21 +245,36 @@ def validate_file(path: Path, file_spec: dict) -> dict:
     return result
 
 
+def check_evidence(path: Path, file_spec: dict | None) -> dict:
+    """What detection needs to know about one evidence file.
+
+    Returns:
+        ``{"present", "problems", "insufficient"}``: ``problems`` lists the
+        reasons to keep the file away from the detectors (missing required
+        columns, invalid values); ``insufficient`` is True for a valid file
+        with no data row, or with no value in any of the schema's columns.
+        Without a spec only readability and the row count are checked.
+    """
+    path = Path(path)
+    if not path.exists():
+        return {"present": False, "problems": [], "insufficient": False}
+    spec = file_spec or {"columns": []}
+    report = validate_file(path, spec)
+    problems = []
+    if report["missing_required"]:
+        problems.append("missing required column(s): " + ", ".join(report["missing_required"]))
+    problems.extend(report["invalid_values"])
+    empty = report["rows"] == 0 or (bool(spec.get("columns")) and report["values"] == 0)
+    return {"present": True, "problems": problems, "insufficient": not problems and empty}
+
+
 def input_problems(path: Path, file_spec: dict | None) -> list[str]:
     """Reasons to keep ``path`` away from the detectors; empty when it may be read.
 
     A missing file yields no problem here (its detectors stay inactive on
     their own); without a spec only readability is checked.
     """
-    path = Path(path)
-    if not path.exists():
-        return []
-    report = validate_file(path, file_spec or {"columns": []})
-    out = []
-    if report["missing_required"]:
-        out.append("missing required column(s): " + ", ".join(report["missing_required"]))
-    out.extend(report["invalid_values"])
-    return out
+    return check_evidence(path, file_spec)["problems"]
 
 
 # ******************************************************************************

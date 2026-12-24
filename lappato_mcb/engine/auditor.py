@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from ..detection import Detection, detect
+from ..detection import STATUSES, Detection, detect
 from ..foundation.concurrency import offload, run_sync
 from ..foundation.errors import InvalidArgumentError
 from ..foundation.settings import Settings, get_settings
@@ -68,14 +68,31 @@ class CycleReport:
 
     @property
     def active_weaknesses(self) -> list[str]:
-        """Ids of the weaknesses that fired."""
+        """Ids of the active weaknesses: detected ones and structural reminders."""
         return [d.weakness for d in self.detections if d.active]
+
+    @property
+    def detected(self) -> list[str]:
+        """Ids of the weaknesses whose evidence crossed a threshold (measured)."""
+        return [d.weakness for d in self.detections if d.status == "detected"]
+
+    @property
+    def reminders(self) -> list[str]:
+        """Ids of the structural weaknesses (always listed, never measured)."""
+        return [d.weakness for d in self.detections if d.status == "reminder"]
+
+    @property
+    def status_counts(self) -> dict[str, int]:
+        """Number of detectors per status (every key of ``STATUSES``)."""
+        return {status: sum(d.status == status for d in self.detections) for status in STATUSES}
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serialisable view."""
         return {
             "cycle": self.cycle, "run_tag": self.run_tag, "offline": self.offline,
             "stopped": self.stopped, "active_weaknesses": self.active_weaknesses,
+            "detected": self.detected, "reminders": self.reminders,
+            "status_counts": self.status_counts,
             "detections": [d.to_dict() for d in self.detections],
             "cards": self.cards, "metrics": self.metrics,
         }
@@ -295,7 +312,7 @@ class LAPPATO_MCB:
             metrics.n_active_weaknesses = len(plans)
             metrics.n_queries_executed = sum(len(p.queries) for p in plans) if s.stages.search else 0
 
-            sections: list[str] = []
+            sections: dict[str, list[str]] = {"detected": [], "reminder": []}
             cards: list[dict] = []
             stopped = False
             async with aclosing(self._fetch_all(plans)) as answers:
@@ -306,10 +323,10 @@ class LAPPATO_MCB:
                     stopped = stopped or plan.answered < len(plan.requests)
                     card, lines = await self._finalise(plan, cycle)
                     cards.append(card)
-                    sections.extend(lines)
+                    sections[plan.detection.status].extend(lines)
 
             row = metrics.finalise()
-            await offload(self._persist_cycle, cycle, started, plans, sections, row)
+            await offload(self._persist_cycle, cycle, started, detections, sections, row)
             trace.update(n_active=len(plans), n_papers=metrics.n_papers_kept, stopped=stopped)
         return CycleReport(cycle, self._run_tag, self._offline, detections, cards, row, stopped)
 
@@ -441,14 +458,13 @@ class LAPPATO_MCB:
             self._cache.record_many(rows)
         self._writer.record_card(card, persist=stages.write_cards)
 
-    def _persist_cycle(self, cycle: int, started: datetime, plans: list[_WeaknessPlan],
-                       sections: list[str], row: dict) -> None:
+    def _persist_cycle(self, cycle: int, started: datetime, detections: list[Detection],
+                       sections: dict[str, list[str]], row: dict) -> None:
         stages = self._settings.stages
         if stages.write_log:
             evidence = sorted({w["evidence"] for w in self._manifest if w.get("evidence")})
             visible = [(name, (self._checkpoints / name).exists()) for name in evidence]
-            active = [p.detection.weakness for p in plans]
-            self._writer.append_log(render.cycle_markdown(cycle, started, visible, sections, active))
+            self._writer.append_log(render.cycle_markdown(cycle, started, visible, detections, sections))
         if stages.write_meta_log:
             self._meta.append(row)
 

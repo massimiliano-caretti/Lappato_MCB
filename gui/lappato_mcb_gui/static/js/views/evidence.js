@@ -4,7 +4,7 @@
 // ║           detector outcomes, and the code templates that write each CSV.
 // ╚═════════════════════════════════════════════════════════════════════════════
 import { h, icon, fmt } from "../dom.js";
-import { panel, table, severity, code, empty, tabs } from "../components.js";
+import { panel, table, severity, code, empty, tabs, detectionStatus } from "../components.js";
 import { domainPicker, runner } from "./common.js";
 
 // *****************************************************************************
@@ -32,12 +32,13 @@ function validation(r) {
 
 function detections(r) {
   return h("div", { class: "stack" },
-    h("div", { class: "muted small" }, `${r.n_active} active of ${r.detections.length} · ${fmt.path(r.checkpoints)}`),
+    h("div", { class: "muted small" }, `${r.detected ? r.detected.length : r.n_active} detected from evidence, ${r.reminders ? r.reminders.length : 0} structural reminders, of ${r.detections.length} · ${fmt.path(r.checkpoints)}`),
     table([
       { key: "weakness", label: "Weakness", render: (d) => h("span", { class: "mono" }, d.weakness) },
       { key: "title", label: "Title" },
-      { key: "evidence", label: "Evidence", render: (d) => (d.structural ? "structural" : `${d.evidence}${d.evidence_present ? "" : " (missing)"}`) },
-      { key: "severity", label: "Severity", render: (d) => (d.error ? h("span", { class: "badge write", title: d.error }, "error") : severity(d.active ? d.severity : "")) },
+      { key: "status", label: "Outcome", render: (d) => detectionStatus(d) },
+      { key: "evidence", label: "Evidence", render: (d) => (d.structural ? "—" : d.evidence) },
+      { key: "severity", label: "Severity", render: (d) => severity(d.active ? d.severity : "") },
       { key: "summary", label: "Evidence summary", render: (d) => h("span", { class: "mono small" }, Object.keys(d.evidence_summary || {}).length ? JSON.stringify(d.evidence_summary) : "—") },
     ], r.detections));
 }

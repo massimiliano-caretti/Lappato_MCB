@@ -18,9 +18,22 @@ from ..foundation.settings import Settings, get_settings
 from ..foundation.structured_logging import get_logger
 from ..foundation.thresholds import threshold_scope
 from ..foundation.tracing import span
-from ..validation.evidence import input_problems, spec_for_evidence
+from ..validation.evidence import check_evidence, spec_for_evidence
 
 _LOG = get_logger("detection")
+
+
+STATUSES: dict[str, str] = {
+    "detected": "the evidence file was read and the statistic crossed its threshold",
+    "passed": "the evidence file was read and the statistic did not cross its threshold",
+    "absent": "the evidence file does not exist, so nothing was measured",
+    "invalid_input": "the evidence file failed its schema and no detector read it",
+    "insufficient": "the evidence file is valid but has no data in the columns the schema lists",
+    "error": "the detector raised; the weakness stays inactive",
+    "reminder": "structural weakness with no evidence file: listed every cycle, never measured",
+}
+"""Outcome of a detector, from :attr:`Detection.status`. Only ``detected`` and
+``reminder`` make a weakness active; only ``detected`` rests on a measurement."""
 
 
 @dataclass(frozen=True)
@@ -40,6 +53,8 @@ class Detection:
         input_problems: Why the evidence file was rejected before any detector
             read it (missing required columns, invalid values); the weakness
             then stays inactive.
+        status: One key of :data:`STATUSES`; derived from the other fields
+            when not given (``insufficient`` is only set by detection).
     """
 
     weakness: str
@@ -52,6 +67,29 @@ class Detection:
     evidence_summary: dict[str, Any] = field(default_factory=dict)
     error: str = ""
     input_problems: list[str] = field(default_factory=list)
+    status: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.status:
+            object.__setattr__(self, "status", self._derived_status())
+        elif self.status not in STATUSES:
+            raise ValueError(f"unknown detection status {self.status!r}")
+
+    def _derived_status(self) -> str:
+        if self.structural:
+            return "reminder"
+        if self.input_problems:
+            return "invalid_input"
+        if self.error:
+            return "error"
+        if not self.evidence_present:
+            return "absent"
+        return "detected" if self.active else "passed"
+
+    @property
+    def measured(self) -> bool:
+        """True when a detector read valid evidence (``detected`` or ``passed``)."""
+        return self.status in ("detected", "passed")
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-serialisable view."""
@@ -78,13 +116,17 @@ def gate(weakness: dict, checkpoints: Path) -> tuple[bool, str]:
         checkpoints: Folder holding the evidence CSVs.
 
     Returns:
-        ``(active, error)``: structural weaknesses are always active; a check
-        that raises yields ``(False, "<Type>: <message>")`` (fail-closed).
+        ``(active, error)``: structural weaknesses are always active; a
+        missing evidence file yields ``(False, "")`` without calling the
+        check; a check that raises yields ``(False, "<Type>: <message>")``
+        (fail-closed).
     """
     check = weakness.get("evidence_check")
     path = evidence_path(weakness, checkpoints)
     if check is None or path is None:
         return True, ""
+    if not path.exists():
+        return False, ""
     try:
         return bool(check(path)), ""
     except Exception as exc:
@@ -164,28 +206,38 @@ def evaluate(weakness: dict, checkpoints: Path, settings: Settings | None = None
         return _evaluate(weakness, Path(checkpoints), s, {})
 
 
-def evidence_problems(weakness: dict, checkpoints: Path) -> list[str]:
-    """Reasons to reject the weakness's evidence file before its detector runs.
+def evidence_check(weakness: dict, checkpoints: Path) -> dict[str, Any]:
+    """Validate the weakness's evidence file before its detector runs.
 
     The file is checked against ``weakness["evidence_spec"]`` when given, else
     against the shipped schema that lists the file name; a file no schema
     lists is only checked for being readable.
+
+    Returns:
+        ``{"present", "problems", "insufficient"}`` (see
+        :func:`lappato_mcb.validation.check_evidence`).
     """
     path = evidence_path(weakness, checkpoints)
     if path is None:
-        return []
+        return {"present": False, "problems": [], "insufficient": False}
     spec = weakness.get("evidence_spec") or spec_for_evidence(path.name)
-    return input_problems(path, spec)
+    return check_evidence(path, spec)
+
+
+def evidence_problems(weakness: dict, checkpoints: Path) -> list[str]:
+    """Reasons to reject the weakness's evidence file before its detector runs."""
+    return evidence_check(weakness, checkpoints)["problems"]
 
 
 def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
-              checked: dict[str, list[str]]) -> Detection:
+              checked: dict[str, dict[str, Any]]) -> Detection:
     path = evidence_path(weakness, checkpoints)
     if path is not None and path.exists():
         key = f"{path.name}\0{id(weakness.get('evidence_spec'))}"
         if key not in checked:
-            checked[key] = evidence_problems(weakness, checkpoints)
-        if checked[key]:
+            checked[key] = evidence_check(weakness, checkpoints)
+        found = checked[key]
+        if found["problems"] or found["insufficient"]:
             return Detection(
                 weakness=weakness["id"],
                 title=weakness.get("title", weakness["id"]),
@@ -193,7 +245,8 @@ def _evaluate(weakness: dict, checkpoints: Path, settings: Settings,
                 structural=False,
                 evidence_present=True,
                 active=False,
-                input_problems=list(checked[key]),
+                input_problems=list(found["problems"]),
+                status="invalid_input" if found["problems"] else "insufficient",
             )
     active, error = gate(weakness, checkpoints)
     return Detection(
@@ -229,9 +282,10 @@ def detect(
     """
     s = settings or get_settings()
     with span("detection.detect", n_weaknesses=len(manifest)) as trace, threshold_scope(s.thresholds):
-        checked: dict[str, list[str]] = {}  # each evidence file is validated once per call
+        checked: dict[str, dict[str, Any]] = {}  # each evidence file is validated once per call
         results = [_evaluate(w, Path(checkpoints), s, checked) for w in manifest]
-        trace["n_rejected"] = sum(bool(d.input_problems) for d in results)
+        for status in STATUSES:
+            trace[f"n_{status}"] = sum(d.status == status for d in results)
         trace["n_active"] = sum(d.active for d in results)
     return results
 
@@ -245,4 +299,5 @@ async def adetect(
     return await offload(detect, manifest, checkpoints, settings)
 
 
-__all__ = ["Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_problems", "gate", "grade", "summarise"]
+__all__ = ["STATUSES", "Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_check",
+           "evidence_problems", "gate", "grade", "summarise"]

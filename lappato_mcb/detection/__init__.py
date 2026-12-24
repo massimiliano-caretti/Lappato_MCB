@@ -5,6 +5,19 @@
 """Decide which weaknesses are active, and how severe, from evidence CSVs."""
 from __future__ import annotations
 
-from .evaluate import Detection, adetect, csv_shape, detect, evaluate, gate, grade, summarise
+from .evaluate import (
+    STATUSES,
+    Detection,
+    adetect,
+    csv_shape,
+    detect,
+    evaluate,
+    evidence_check,
+    evidence_problems,
+    gate,
+    grade,
+    summarise,
+)
 
-__all__ = ["Detection", "adetect", "csv_shape", "detect", "evaluate", "gate", "grade", "summarise"]
+__all__ = ["STATUSES", "Detection", "adetect", "csv_shape", "detect", "evaluate", "evidence_check",
+           "evidence_problems", "gate", "grade", "summarise"]

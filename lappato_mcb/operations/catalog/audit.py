@@ -70,8 +70,11 @@ async def run_audit(
 
     Returns:
         The cycle report: ``domain``, ``run_tag``, ``cycle``, ``offline``,
-        ``stopped``, ``active_weaknesses``, ``detections``, ``cards``,
-        ``metrics`` and ``artefacts`` (paths of the output files).
+        ``stopped``, ``active_weaknesses`` (detected plus structural
+        reminders), ``detected`` (measured from evidence), ``reminders``
+        (structural, never measured), ``status_counts``, ``detections`` (each
+        with its ``status``), ``cards``, ``metrics`` and ``artefacts`` (paths
+        of the output files).
     """
     manifest, run_tag = manifests.get(domain, ctx.settings)
     root = Path(project_root)

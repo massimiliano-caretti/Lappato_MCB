@@ -175,10 +175,22 @@ function bulletList(title, items) {
 }
 
 /** Weakness card as written by the auditor (or a manifest weakness when `card.id`). */
+const STATUS_LABELS = {
+  detected: "detected", passed: "passed", absent: "evidence absent", invalid_input: "invalid input",
+  insufficient: "insufficient evidence", error: "detector error", reminder: "structural reminder",
+};
+
+export function detectionStatus(d) {
+  const status = d.status || (d.structural ? "reminder" : d.error ? "error" : !d.evidence_present ? "absent" : d.active ? "detected" : "passed");
+  const why = (d.input_problems || []).join("; ") || d.error || "";
+  return h("span", { class: `badge ${status === "detected" ? "write" : ""}`, title: why }, STATUS_LABELS[status] || status);
+}
+
 export function weaknessCard(card, { showPapers = true } = {}) {
   const level = card.severity || "";
   const node = h("article", { class: "panel wcard", style: { "--sev-c": level ? `var(--sev-${level})` : "var(--text-3)" } },
     h("div", { class: "row" }, severity(level),
+      card.status === "reminder" ? h("span", { class: "badge", title: "Structural reminder: no evidence file, not measured" }, "reminder") : null,
       card.severity_changed ? h("span", { class: "badge" }, `was ${card.previous_severity || "inactive"}`) : null,
       h("span", { class: "spacer" }),
       card.cycle !== undefined ? h("span", { class: "muted small" }, `cycle ${card.cycle}`) : null),

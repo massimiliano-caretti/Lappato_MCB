@@ -42,9 +42,10 @@ _PAGE = (8.27, 11.69)  # A4 portrait inches
 # emits unconditionally). Domain captions live inside each pack.
 _FRAMEWORK_CAPTIONS = {
     "weakness_severity":
-        "Evidence-Gated Literature Retrieval cards grouped by latest "
-        "severity. Each card links a measured pipeline weakness to "
-        "evidence, rendered queries, harvested papers and a transplant sketch.",
+        "Weakness cards grouped by latest severity. A card of a detected "
+        "weakness links a measured statistic to its evidence file, queries, "
+        "harvested papers and a transplant sketch; a structural reminder "
+        "(severity info) has no evidence file and is not a measurement.",
     "cumulative_papers":
         "Cumulative unique papers harvested by LAPPATO_MCB vs poll cycle "
         "number. Saturation indicates the manifest's recall ceiling.",
@@ -113,6 +114,8 @@ def _cover_page(bundle: dict[str, Any]) -> Figure:
     if card_summary:
         block += [
             ("Weakness cards", str(card_summary.get("n_cards", 0))),
+            ("Latest: detected / structural reminders",
+             f"{card_summary.get('n_detected_latest', 0)} / {card_summary.get('n_reminders_latest', 0)}"),
             ("High/critical latest cards",
              str(card_summary.get("n_high_or_critical", 0))),
             ("New papers vs previous runs",

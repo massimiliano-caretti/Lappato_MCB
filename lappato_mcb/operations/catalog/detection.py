@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ... import manifests
-from ...detection import adetect
+from ...detection import STATUSES, adetect
 from ..context import OperationContext
 from ..registry import Domain, ProjectPath, operation
 
@@ -29,9 +29,15 @@ async def detect_weaknesses(ctx: OperationContext, domain: Domain,
 
     Returns:
         ``{"domain", "run_tag", "checkpoints", "n_active", "active_weaknesses",
-        "detections"}``; each detection has ``weakness``, ``title``,
-        ``evidence``, ``structural``, ``evidence_present``, ``active``,
-        ``severity``, ``evidence_summary`` and ``error`` (set when a detector raised; the weakness then stays inactive).
+        "detected", "reminders", "status_counts", "detections"}``.
+        ``active_weaknesses`` holds the detected weaknesses and the structural
+        reminders; ``detected`` only those measured from evidence. Each
+        detection has ``weakness``, ``title``, ``evidence``, ``structural``,
+        ``evidence_present``, ``active``, ``severity``, ``evidence_summary``,
+        ``error`` (a detector raised), ``input_problems`` (the evidence file
+        failed its schema) and ``status``: ``detected``, ``passed``,
+        ``absent``, ``invalid_input``, ``insufficient``, ``error`` or
+        ``reminder``.
     """
     manifest, run_tag = manifests.get(domain, ctx.settings)
     checkpoints = ctx.checkpoints(Path(project_root))
@@ -42,5 +48,8 @@ async def detect_weaknesses(ctx: OperationContext, domain: Domain,
         "checkpoints": str(checkpoints),
         "n_active": sum(d.active for d in detections),
         "active_weaknesses": [d.weakness for d in detections if d.active],
+        "detected": [d.weakness for d in detections if d.status == "detected"],
+        "reminders": [d.weakness for d in detections if d.status == "reminder"],
+        "status_counts": {status: sum(d.status == status for d in detections) for status in STATUSES},
         "detections": [d.to_dict() for d in detections],
     }

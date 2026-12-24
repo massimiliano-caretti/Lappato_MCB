@@ -63,6 +63,7 @@ data by <a href="docs/figures/build_figures.py"><code>docs/figures/build_figures
 | --- | --- |
 | Read CSV files your pipeline writes to `checkpoints/`: per-fold metrics, calibration, residuals, class counts and similar. | Instrument, wrap or modify your model or training loop. |
 | Evaluate **evidence-gated detectors**. Each one fires only when its CSV exists and a statistic crosses a threshold written in the manifest. | Fire on a missing, empty or unparsable CSV, or when a check raises (fail-closed). Read a file that fails its schema: before any detector runs, every row is checked for the required columns, numeric and finite values, and the column's range (proportions in [0, 1]); a rejected file is named in the cycle log. With a two-column numeric file in place of every evidence file, 0 of the 155 evidence-gated detectors fire (6 did before 2.2.0). The check covers what the schemas declare; a file with the right columns and plausible but wrong numbers still passes. |
+| Report one outcome per detector: `detected`, `passed`, `absent` (no file), `invalid_input` (file failed its schema), `insufficient` (valid file without data), `error` (the check raised) or `reminder` (structural). Only `detected` rests on a measurement; reminders are listed in a separate section of the log, the cards and the GUI. | Count a structural reminder, an absent file or a rejected file as a finding. |
 | Grade each active weakness (`info`, `low`, `medium`, `high`, `critical`) with the manifest's own rules. | Use a learned model, an LLM or any paid service to decide anything. |
 | Send the manifest's queries to the sources each detector names (arXiv, OpenAlex and Crossref for every shipped detector, JOSS for 15 of them), drop retracted works and their copies, deduplicate across sources and score the hits. | Summarise papers, rank them by meaning, or vouch for them. |
 | Search the web through a SearXNG instance you run or the Brave Search API, once you enable one; web hits are labelled `kind = "web"`. | Treat a web page as a scholarly source: web sources are off by default and the shipped manifests do not query them. |
@@ -146,8 +147,10 @@ auditor.stop()
 
 ```python
 report = LAPPATO_MCB(Path("."), manifest=manifest, run_tag=run_tag).run_once()
-report.active_weaknesses      # ids of the weaknesses that fired
-report.cards                  # one card per active weakness
+report.detected               # ids measured from evidence
+report.reminders              # structural reminders (always listed, never measured)
+report.status_counts          # detectors per outcome: detected, passed, absent, ...
+report.cards                  # one card per detected weakness or reminder
 ```
 
 **C. From the shell:**
@@ -159,8 +162,8 @@ lappato-mcb run-audit --domain wdbc --project-root . --offline
 ```
 
 A fresh clone has no evidence files and no corpus: `validate-evidence` then
-reports the absent files as absent (not as errors), and the offline audit finds
-only the structural weaknesses, with no papers. Run a demo first (below) to
+reports the absent files as absent (not as errors), and the offline audit detects
+nothing: it lists only the structural reminders, with no papers. Run a demo first (below) to
 have evidence and a corpus to work on.
 
 **D. From an AI assistant** (MCP, stdio transport):
@@ -351,7 +354,7 @@ Each statement in this section maps to code you can read and to a test that exer
 | Structured JSON logging with latency spans | [`foundation/structured_logging.py`](lappato_mcb/foundation/structured_logging.py), [`foundation/tracing.py`](lappato_mcb/foundation/tracing.py) | [`test_observability.py`](tests/unit/foundation/test_observability.py) |
 | Library never imports the MCP server or the GUI | layer map | [`test_layout.py`](tests/architecture/test_layout.py), [`gui/tests/test_static_and_independence.py`](gui/tests/test_static_and_independence.py) |
 
-The test suite has 1367 tests for the library and 35 for the GUI. CI runs the
+The test suite has 1374 tests for the library and 35 for the GUI. CI runs the
 library tests on Python 3.11 to 3.14, once more on 3.11 without any optional
 extra, the GUI tests on 3.13, the relevance-score validation (Spearman ≥ 0.70)
 and `ruff check`.
@@ -807,7 +810,7 @@ Arguments left at `None` take their value from the configuration.
 | Member | Behaviour |
 | --- | --- |
 | `start()`, `stop(timeout=None)`, `is_running()` | Daemon thread lifecycle. `stop()` interrupts a cycle in progress. |
-| `run_once()`, `await arun_once()` | One cycle on the current evidence; returns a `CycleReport` (`cycle`, `detections`, `cards`, `metrics`, `stopped`, `active_weaknesses`, `to_dict()`). |
+| `run_once()`, `await arun_once()` | One cycle on the current evidence; returns a `CycleReport` (`cycle`, `detections` with their `status`, `cards`, `metrics`, `stopped`, `active_weaknesses` = `detected` + `reminders`, `status_counts`, `to_dict()`). |
 | `artefacts` | `RunArtefacts` with the paths `log`, `papers_jsonl`, `meta_log`, `cards_jsonl`, `cards_latest`. |
 </details>
 
@@ -928,8 +931,10 @@ list of tools with their read-only and network flags.
 ### Explanation: design choices
 
 - **Evidence first.** A detector reads a number your pipeline measured; it does not guess.
-  The 38 structural detectors are the exception. They are labelled `info`, and they raise a
-  design question on every run (for example, "is there a probabilistic forecast?").
+  The 38 structural detectors are the exception. They are labelled `info`, have the status
+  `reminder`, and raise a design question on every run (for example, "is there a probabilistic
+  forecast?"). Since 2.2.0 they are reported apart from the detections, because they are not
+  measurements: in the three frozen demo runs they account for 288 of the 319 harvested records.
 - **Standard library only.** The core can be dropped into any environment without
   dependency conflicts. Optional features sit behind extras or in the separate GUI package.
 - **One catalogue.** Each capability is written once, as a documented async function. The

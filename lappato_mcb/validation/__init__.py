@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from .evidence import (
     SCHEMA_DIR,
+    check_evidence,
     input_problems,
     list_schema_domains,
     load_schema,
@@ -22,6 +23,7 @@ from .evidence import (
 
 __all__ = [
     "SCHEMA_DIR",
+    "check_evidence",
     "input_problems",
     "list_schema_domains",
     "load_schema",

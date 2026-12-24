@@ -45,6 +45,24 @@ Correctness work from the competitive analysis of 2026-12-24 (work list in
 - A static test checks that every column a detector reads is declared in the
   schema of its file; it found the two defects above.
 
+### Changed
+
+- **One outcome per detector.** `Detection.status` is `detected`, `passed`,
+  `absent`, `invalid_input`, `insufficient` (valid file with no data row, or
+  no value in the schema's columns), `error` or `reminder` (structural);
+  `detection.STATUSES` describes each. Only `detected` rests on a
+  measurement. A missing evidence file no longer calls the check.
+  `CycleReport` adds `detected`, `reminders` and `status_counts` (also in
+  `to_dict()`, `run_audit` and `detect_weaknesses`); `active_weaknesses` keeps
+  its meaning (detected plus reminders). Cards carry `status`. The cycle log
+  counts the outcomes, lists detected weaknesses under "Detected from
+  evidence" and structural ones under "Structural reminders (not measured)",
+  and its heading reads `detected: … · reminders: n` instead of `active: …`.
+  The GUI shows the outcome of every detector; the PDF caption no longer
+  calls every card a measured weakness and the cover counts detected and
+  reminder cards. The meta-log keeps its columns (`n_active_weaknesses` still
+  counts both).
+
 ## [2.1.1] — 2026-12-08
 
 Verification release. The README and the other documents were checked

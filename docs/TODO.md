@@ -22,7 +22,7 @@ caso osservato e un controllo di segno opposto.
    esempio probabilità in [0, 1]). Un file non valido non arriva ai detector.
    *Fatto quando:* il CSV `x,y` attiva 0 detector su 155 (oggi 6–7), anche nel
    daemon.
-3. **Esiti separati.** Gli esiti possibili sono: rilevato, superato, non
+3. [x] **Esiti separati.** Gli esiti possibili sono: rilevato, superato, non
    applicabile (evidenza assente), input non valido, evidenza insufficiente,
    errore del detector, promemoria strutturale. Compaiono in report, card, CLI,
    MCP e GUI. I 38 promemoria strutturali stanno in una sezione propria.

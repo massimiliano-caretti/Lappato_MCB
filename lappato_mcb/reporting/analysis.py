@@ -144,6 +144,8 @@ def summarise_weakness_cards(cards: list[dict]) -> dict[str, Any]:
             "by_severity": {},
             "latest_by_weakness": {},
             "total_new_vs_previous_runs": 0,
+            "n_detected_latest": 0,
+            "n_reminders_latest": 0,
         }
     order = {"info": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
     latest: dict[str, dict] = {}
@@ -164,7 +166,14 @@ def summarise_weakness_cards(cards: list[dict]) -> dict[str, Any]:
         "by_severity": dict(by_severity),
         "latest_by_weakness": latest,
         "total_new_vs_previous_runs": total_new,
+        # structural reminders have no evidence file (cards before 2.2.0 have no "status")
+        "n_detected_latest": sum(1 for c in latest.values() if _card_status(c) == "detected"),
+        "n_reminders_latest": sum(1 for c in latest.values() if _card_status(c) == "reminder"),
     }
+
+
+def _card_status(card: dict) -> str:
+    return str(card.get("status") or ("reminder" if not card.get("evidence") else "detected"))
 
 
 def cumulative_papers_by_cycle(papers: list[dict]) -> list[tuple[int, int]]:

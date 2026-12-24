@@ -4,7 +4,7 @@
 // ║           detections, cycle metrics and weakness cards it produced.
 // ╚═════════════════════════════════════════════════════════════════════════════
 import { h, icon, fmt } from "../dom.js";
-import { panel, tile, table, severity, weaknessCard, empty, kv } from "../components.js";
+import { panel, tile, table, severity, weaknessCard, empty, kv, detectionStatus } from "../components.js";
 import { getHealth } from "../store.js";
 import { domainPicker, runner } from "./common.js";
 
@@ -15,9 +15,9 @@ function detectionsTable(detections) {
   return table([
     { key: "weakness", label: "Weakness", render: (d) => h("span", { class: "mono" }, d.weakness) },
     { key: "title", label: "Title" },
-    { key: "kind", label: "Kind", render: (d) => h("span", { class: "badge" }, d.structural ? "structural" : "evidence") },
-    { key: "evidence", label: "Evidence file", render: (d) => (d.structural ? "—" : h("span", { class: "mono small" }, `${d.evidence || "—"}${d.evidence_present ? "" : " (missing)"}`)) },
-    { key: "severity", label: "Severity", render: (d) => (d.error ? h("span", { class: "badge write", title: d.error }, "error") : severity(d.active ? d.severity : "")) },
+    { key: "status", label: "Outcome", render: (d) => detectionStatus(d) },
+    { key: "evidence", label: "Evidence file", render: (d) => (d.structural ? "—" : h("span", { class: "mono small" }, d.evidence || "—")) },
+    { key: "severity", label: "Severity", render: (d) => severity(d.active ? d.severity : "") },
   ], detections);
 }
 
@@ -27,13 +27,13 @@ function renderCycle(report, out) {
   return h("div", { class: "stack" },
     h("div", { class: "grid grid-tiles" },
       tile("Cycle", fmt.int(report.cycle), report.run_tag, true),
-      tile("Active weaknesses", fmt.int(report.active_weaknesses?.length), `of ${fmt.int(report.detections?.length)} detectors`),
+      tile("Detected from evidence", fmt.int(report.detected?.length ?? report.active_weaknesses?.length), `${fmt.int(report.reminders?.length ?? 0)} structural reminders · ${fmt.int(report.detections?.length)} detectors`),
       tile("Papers kept", fmt.int(metrics.n_papers_kept ?? cards.reduce((a, c) => a + (c.n_papers_kept || 0), 0)), report.offline ? "offline corpus" : "online sources"),
       tile("Duration", fmt.ms(out.duration_ms), report.wrote_outputs === false ? "dry run: nothing written" : "outputs appended")),
     panel("Detections", "Every detector of the manifest, active or not.", detectionsTable(report.detections || [])),
     cards.length
       ? h("div", { class: "grid grid-cards" }, cards.map((c) => weaknessCard(c)))
-      : panel("Weakness cards", "", empty("No cards", "No weakness was active in this cycle.")),
+      : panel("Weakness cards", "", empty("No cards", "No weakness was detected and the manifest has no structural reminders.")),
     metrics && Object.keys(metrics).length
       ? h("details", { class: "acc" }, h("summary", {}, h("b", {}, "Cycle metrics"), h("span", { class: "muted small" }, "one row of the meta-log")),
         h("div", { class: "body" }, kv(Object.entries(metrics).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]))))

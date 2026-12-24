@@ -61,6 +61,7 @@ def build_card(
         "title": detection.title,
         "evidence": detection.evidence,
         "evidence_present": detection.evidence_present,
+        "status": detection.status,
         "severity": detection.severity,
         "previous_severity": previous_severity,
         "severity_changed": bool(previous_severity and previous_severity != detection.severity),
@@ -128,9 +129,12 @@ def weakness_markdown(
     abstract_chars: int,
     searched: bool,
 ) -> list[str]:
-    """Markdown section of one active weakness."""
-    lines = [f"\n### {detection.title}",
-             f"_Evidence: `{detection.evidence or '(structural — always active)'}`_\n"]
+    """Markdown section of one active weakness (detected or structural reminder)."""
+    if detection.status == "reminder":
+        lines = [f"\n### {detection.title}",
+                 "_Structural reminder: no evidence file, not measured; listed every cycle._\n"]
+    else:
+        lines = [f"\n### {detection.title}", f"_Evidence: `{detection.evidence}`_\n"]
     if papers:
         for source, paper in papers[:top_n]:
             lines.extend(paper_markdown(source, paper, abstract_chars))
@@ -145,15 +149,35 @@ def weakness_markdown(
     return lines
 
 
+_STATUS_LABELS = {
+    "detected": "detected", "passed": "passed", "absent": "evidence absent",
+    "invalid_input": "invalid input", "insufficient": "insufficient evidence",
+    "error": "detector error", "reminder": "structural reminders",
+}
+
+
 def cycle_markdown(cycle: int, started: datetime, evidence: list[tuple[str, bool]],
-                   sections: list[str], active_ids: list[str]) -> str:
-    """Full Markdown chunk of one cycle."""
+                   detections: list[Detection], sections: dict[str, list[str]]) -> str:
+    """Full Markdown chunk of one cycle.
+
+    Weaknesses detected from evidence and structural reminders are listed
+    under separate headings, after a count of every detector outcome.
+    """
+    detected = [d.weakness for d in detections if d.status == "detected"]
+    n_reminders = sum(d.status == "reminder" for d in detections)
+    counts = {label: sum(d.status == status for d in detections) for status, label in _STATUS_LABELS.items()}
     body = [f"_Cycle started {started.strftime('%Y-%m-%d %H:%M:%S')}_\n",
             "**Evidence visible in `checkpoints/`:**\n"]
     body += [f"- {'✓' if present else '–'}  `{name}`" for name, present in evidence]
     body.append("")
-    body += sections if active_ids else ["_No active weaknesses this cycle._"]
-    title = f"## Cycle {cycle}  ·  active: {', '.join(active_ids) if active_ids else '∅'}"
+    body.append("**Detectors:** " + ", ".join(f"{n} {label}" for label, n in counts.items() if n) + "\n")
+    body.append("#### Detected from evidence\n")
+    body += sections.get("detected") or ["_No weakness detected from evidence this cycle._"]
+    if sections.get("reminder"):
+        body.append("\n#### Structural reminders (not measured)\n")
+        body += sections["reminder"]
+    title = (f"## Cycle {cycle}  ·  detected: {', '.join(detected) if detected else '∅'}"
+             f"  ·  reminders: {n_reminders}")
     return f"\n{title}\n\n" + "\n".join(body) + "\n"
 
 
